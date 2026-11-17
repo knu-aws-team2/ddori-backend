@@ -16,6 +16,8 @@ out/
 # IntelliJ
 .idea/
 *.iml
+*.iws
+*.ipr
 
 # VS Code
 .vscode/
