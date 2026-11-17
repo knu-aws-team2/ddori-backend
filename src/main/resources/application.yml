@@ -1,3 +1,15 @@
 spring:
   application:
     name: backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/dodam}
+    username: ${DB_USERNAME:dodam}
+    password: ${DB_PASSWORD:dodam}
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+
+logging:
+  level:
+    org.hibernate.SQL: debug
