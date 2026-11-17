@@ -9,7 +9,7 @@ dodam-safe(가칭) 백엔드 레포다.
 
 ## 지금 상태
 
-아직 코드가 없다. Spring Boot 프로젝트는 #1에서 추가한다.
+Spring Boot 초기 프로젝트만 있다. 기능은 이슈 순서대로 추가한다.
 
 ## 구성
 
@@ -44,7 +44,7 @@ JDK는 EC2, Lambda와 같은 Amazon Corretto 21로 맞춘다. 다른 JDK가 있�
 
 ## API 명세
 
-Swagger로 제공한다. 주소는 서버를 띄운 뒤 여기에 적는다.
+Swagger로 제공한다. 로컬에서 실행한 뒤 http://localhost:8080/swagger-ui/index.html 에서 본다.
 
 ## 작업 방법
 
