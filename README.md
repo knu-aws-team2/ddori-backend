@@ -9,7 +9,7 @@ dodam-safe(가칭) 백엔드 레포다.
 
 ## 지금 상태
 
-아직 코드가 없다. 개발 환경을 정한 뒤 Spring Boot 프로젝트를 추가한다.
+아직 코드가 없다. Spring Boot 프로젝트는 #1에서 추가한다.
 
 ## 구성
 
@@ -17,6 +17,30 @@ dodam-safe(가칭) 백엔드 레포다.
 |---|---|---|
 | Spring Boot | EC2 | API, 응답 저장, Bedrock·Polly 호출, 보호자 알림 |
 | Lambda (`lambda/`) | AWS Lambda | 재난문자 수집 |
+
+## 개발 환경
+
+| 항목 | 버전·도구 |
+|---|---|
+| Spring Boot | 4.1.2 |
+| Java | 21 (Amazon Corretto) |
+| 빌드 | Gradle, Groovy 문법. 프로젝트에 들어 있는 `gradlew`를 쓴다. |
+| 패키지 | `com.knuawsteam2.backend` |
+| IDE | IntelliJ IDEA |
+| Lambda | Python. 버전은 #13에서 정한다. |
+
+Spring Boot 4는 3.x와 달라진 부분이 있다. 3.x 기준 자료의 코드가 그대로 안 되면 버전 차이부터 확인한다.
+
+### 설치
+
+JDK는 EC2, Lambda와 같은 Amazon Corretto 21로 맞춘다. 다른 JDK가 있으면 IntelliJ의 Project SDK를 Corretto 21로 바꾼다.
+
+| OS | 설치 |
+|---|---|
+| macOS | `brew install --cask corretto@21` |
+| Windows | `winget install Amazon.Corretto.21.JDK` |
+
+빌드는 macOS에서 `./gradlew build`, Windows에서 `gradlew.bat build`로 한다. Gradle은 따로 설치하지 않는다.
 
 ## API 명세
 

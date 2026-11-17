@@ -7,8 +7,13 @@ backend 레포에서 작업할 때 따르는 규칙이다.
 ## 레포 구성
 
 - Spring Boot 애플리케이션과 Lambda 코드를 이 레포에서 같이 관리한다.
-- Lambda 코드는 `lambda/` 폴더에 둔다.
-- 개발 환경(Spring Boot·Java 버전, 빌드 도구)은 아직 정하지 않았다. 정하면 [README.md](README.md)에 적는다.
+- Lambda 코드는 `lambda/` 폴더에 Python으로 작성한다.
+- 개발 환경은 [README.md](README.md#개발-환경)에 있다. 바꿀 때는 README도 같이 고친다.
+
+## 코드 작성
+
+- 패키지는 기능별로 나눈다. (예: `account`, `alert`, `guardian`, 공통은 `global`)
+- Lombok은 쓰되, 엔티티에는 `@Data`를 쓰지 않는다.
 
 ## 학습
 
