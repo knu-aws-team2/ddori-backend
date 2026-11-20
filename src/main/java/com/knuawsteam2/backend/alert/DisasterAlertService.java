@@ -1,0 +1,34 @@
+package com.knuawsteam2.backend.alert;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 재난문자를 받아 재난 알림을 만드는 곳.
+ * 모의 재난문자 API와 SQS 수신(#13)이 모두 이 서비스를 부른다.
+ */
+@Service
+@RequiredArgsConstructor
+public class DisasterAlertService {
+
+    private final DisasterAlertRepository disasterAlertRepository;
+
+    /**
+     * 같은 일련번호로 이미 만든 알림이 있으면 새로 만들지 않고 그 알림을 돌려준다.
+     * 수집 Lambda는 1분마다 최근 목록을 보내서 같은 문자가 여러 번 들어오고, SQS도 같은 메시지를 두 번 줄 수 있다.
+     * 동시에 같은 문자가 들어오는 경우는 DB의 UNIQUE 제약이 막는다.
+     */
+    @Transactional
+    public ReceiveResult receive(DisasterMessage message) {
+        return disasterAlertRepository.findBySerialNumber(message.serialNumber())
+                .map(existing -> new ReceiveResult(existing, false))
+                .orElseGet(() -> new ReceiveResult(disasterAlertRepository.save(new DisasterAlert(message)), true));
+    }
+
+    /**
+     * @param created 이번에 새로 만들었으면 true, 이미 있던 알림이면 false
+     */
+    public record ReceiveResult(DisasterAlert alert, boolean created) {
+    }
+}
