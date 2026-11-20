@@ -64,6 +64,14 @@ DB 접속 정보는 `compose.yaml`과 `application.yml`에 있다. 다른 DB에 
 | `docker compose stop` | DB를 끈다. 데이터는 남는다. |
 | `docker compose down -v` | DB와 데이터를 모두 지운다. |
 
+### DB 마이그레이션
+
+테이블은 Flyway로 관리한다. 서버를 켜면 Flyway가 `src/main/resources/db/migration`의 SQL 중 아직 실행하지 않은 파일을 번호 순서대로 실행한다. JPA는 테이블을 만들지 않고 엔티티와 테이블이 맞는지만 확인한다(`ddl-auto: validate`).
+
+- 파일 이름은 `V{번호}__{설명}.sql`이다. (예: `V2__create_disaster_message.sql`)
+- 새 파일을 만들기 전에 `main`을 pull해서 마지막 번호를 확인하고 다음 번호를 쓴다.
+- 머지된 파일은 고치지 않는다. 테이블을 바꿀 때는 새 파일을 추가한다.
+
 ### 테스트
 
 테스트는 Testcontainers로 PostgreSQL 컨테이너를 따로 띄워서 쓴다. `docker compose up` 없이 Docker만 켜져 있으면 된다.

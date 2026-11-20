@@ -6,6 +6,8 @@ spring:
     username: ${DB_USERNAME:dodam}
     password: ${DB_PASSWORD:dodam}
   jpa:
+    hibernate:
+      ddl-auto: validate
     properties:
       hibernate:
         format_sql: true
