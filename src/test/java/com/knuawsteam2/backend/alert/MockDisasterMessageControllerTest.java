@@ -1,0 +1,109 @@
+package com.knuawsteam2.backend.alert;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.knuawsteam2.backend.TestcontainersConfiguration;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+@Transactional
+class MockDisasterMessageControllerTest {
+
+    private static final String URL = "/api/mock/disaster-messages";
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    DisasterAlertRepository disasterAlertRepository;
+
+    @Test
+    void 모의_재난문자를_보내면_재난_알림이_만들어진다() throws Exception {
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "message": "[행정안전부] 대구 북구 지진 발생. 낙하물로부터 몸 보호에 유의 바랍니다.",
+                                  "regionName": "대구광역시 북구",
+                                  "emergencyStep": "긴급재난",
+                                  "disasterType": "지진"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.alertId").isNumber())
+                .andExpect(jsonPath("$.serialNumber").isNotEmpty())
+                .andExpect(jsonPath("$.created").value(true));
+
+        assertThat(disasterAlertRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void 일련번호를_지정하지_않으면_보낼_때마다_새_알림이_만들어진다() throws Exception {
+        String body = """
+                {
+                  "message": "[행정안전부] 화재 발생. 인근 주민은 대피 바랍니다.",
+                  "regionName": "대구광역시 북구",
+                  "emergencyStep": "긴급재난",
+                  "disasterType": "화재"
+                }
+                """;
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+
+        assertThat(disasterAlertRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void 같은_일련번호로_다시_보내면_알림을_만들지_않는다() throws Exception {
+        String body = """
+                {
+                  "serialNumber": "MOCK-dup-test",
+                  "message": "[행정안전부] 호우경보 발효. 하천변 접근을 자제하세요.",
+                  "regionName": "대구광역시 북구",
+                  "emergencyStep": "안전안내",
+                  "disasterType": "호우"
+                }
+                """;
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serialNumber").value("MOCK-dup-test"))
+                .andExpect(jsonPath("$.created").value(false));
+
+        assertThat(disasterAlertRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void 문자_내용이_비어_있으면_400을_돌려준다() throws Exception {
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "message": " ",
+                                  "regionName": "대구광역시 북구",
+                                  "emergencyStep": "긴급재난",
+                                  "disasterType": "지진"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertThat(disasterAlertRepository.count()).isZero();
+    }
+}
