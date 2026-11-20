@@ -6,10 +6,11 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record MockDisasterMessageRequest(
-        @Schema(description = "일련번호. 비우면 서버가 MOCK-으로 시작하는 번호를 붙인다. 중복 제거를 시연할 때만 넣는다.",
+        // 실제 재난문자의 일련번호(SN)는 숫자다. MOCK-으로 시작하게 강제해서 모의 문자가 실제 문자 번호를 차지하지 않게 한다.
+        @Schema(description = "일련번호. 비우면 서버가 MOCK-으로 시작하는 번호를 붙인다. 중복 제거를 시연할 때만 MOCK-으로 시작하는 값을 넣는다.",
                 example = "MOCK-demo-1", nullable = true)
         @Size(max = 50)
-        @Pattern(regexp = ".*\\S.*", message = "일련번호를 넣을 때는 공백만 넣을 수 없습니다.")
+        @Pattern(regexp = "MOCK-\\S+", message = "일련번호는 MOCK-으로 시작하고 공백이 없어야 합니다.")
         String serialNumber,
 
         @Schema(description = "재난문자 내용",
@@ -23,7 +24,7 @@ public record MockDisasterMessageRequest(
 
         @Schema(description = "긴급단계명", example = "긴급재난", allowableValues = {"위급재난", "긴급재난", "안전안내"})
         @NotBlank
-        @Size(max = 20)
+        @Pattern(regexp = "위급재난|긴급재난|안전안내", message = "긴급단계는 위급재난, 긴급재난, 안전안내 중 하나입니다.")
         String emergencyStep,
 
         @Schema(description = "재해구분명", example = "지진")

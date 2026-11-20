@@ -91,6 +91,44 @@ class MockDisasterMessageControllerTest {
     }
 
     @Test
+    void 일련번호가_MOCK으로_시작하지_않으면_400을_돌려준다() throws Exception {
+        // 실제 재난문자 번호(숫자)를 모의 문자가 먼저 차지하면 나중에 들어온 실제 문자가 중복으로 버려진다.
+        for (String serialNumber : new String[] {"218001", "", "MOCK-demo 1"}) {
+            mockMvc.perform(post(URL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "serialNumber": "%s",
+                                      "message": "[행정안전부] 지진 발생.",
+                                      "regionName": "대구광역시 북구",
+                                      "emergencyStep": "긴급재난",
+                                      "disasterType": "지진"
+                                    }
+                                    """.formatted(serialNumber)))
+                    .andExpect(status().isBadRequest());
+        }
+
+        assertThat(disasterAlertRepository.count()).isZero();
+    }
+
+    @Test
+    void 긴급단계가_정해진_값이_아니면_400을_돌려준다() throws Exception {
+        mockMvc.perform(post(URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "message": "[행정안전부] 지진 발생.",
+                                  "regionName": "대구광역시 북구",
+                                  "emergencyStep": "긴급",
+                                  "disasterType": "지진"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertThat(disasterAlertRepository.count()).isZero();
+    }
+
+    @Test
     void 문자_내용이_비어_있으면_400을_돌려준다() throws Exception {
         mockMvc.perform(post(URL)
                         .contentType(MediaType.APPLICATION_JSON)
