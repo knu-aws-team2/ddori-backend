@@ -26,6 +26,8 @@ Spring Boot 초기 프로젝트만 있다. 기능은 이슈 순서대로 추가�
 | Java | 21 (Amazon Corretto) |
 | 빌드 | Gradle, Groovy 문법. 프로젝트에 들어 있는 `gradlew`를 쓴다. |
 | 패키지 | `com.knuawsteam2.backend` |
+| DB | PostgreSQL 17. 로컬은 Docker로 띄운다. |
+| 컨테이너 | Docker Desktop |
 | IDE | IntelliJ IDEA |
 | Lambda | Python. 버전은 #13에서 정한다. |
 
@@ -40,7 +42,31 @@ JDK는 EC2, Lambda와 같은 Amazon Corretto 21로 맞춘다. 다른 JDK가 있�
 | macOS | `brew install --cask corretto@21` |
 | Windows | `winget install Amazon.Corretto.21.JDK` |
 
+로컬 DB와 테스트에 Docker를 쓴다. [Docker Desktop](https://www.docker.com/products/docker-desktop/)을 설치한다.
+
 빌드는 macOS에서 `./gradlew build`, Windows에서 `gradlew.bat build`로 한다. Gradle은 따로 설치하지 않는다.
+
+### 로컬 실행
+
+1. DB를 띄운다.
+
+   ```
+   docker compose up -d
+   ```
+
+2. 서버를 실행한다. macOS는 `./gradlew bootRun`, Windows는 `gradlew.bat bootRun`. IntelliJ에서는 `BackendApplication`을 실행해도 된다.
+3. 로그에 `HikariPool-1 - Start completed`가 나오면 DB에 연결된 것이다.
+
+DB 접속 정보는 `compose.yaml`과 `application.yml`에 있다. 다른 DB에 붙일 때는 코드를 바꾸지 않고 환경변수 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 넣는다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `docker compose stop` | DB를 끈다. 데이터는 남는다. |
+| `docker compose down -v` | DB와 데이터를 모두 지운다. |
+
+### 테스트
+
+테스트는 Testcontainers로 PostgreSQL 컨테이너를 따로 띄워서 쓴다. `docker compose up` 없이 Docker만 켜져 있으면 된다.
 
 ## API 명세
 
