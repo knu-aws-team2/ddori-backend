@@ -17,6 +17,7 @@ jwt:
   # 기본값은 로컬 개발용이다. 배포 서버에서는 반드시 환경변수 JWT_SECRET으로 바꾼다.
   secret: ${JWT_SECRET:VjpZEDC7r83CBPOS2XviJ35Ia23to+ozxQHDVX6NLxY=}
   access-token-expiry: 24h
+  child-access-token-expiry: 30d
 
 logging:
   level:

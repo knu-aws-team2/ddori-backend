@@ -26,7 +26,7 @@ public class JwtIssuer {
                 .subject(String.valueOf(id))
                 .claim(ROLE_CLAIM, role.name())
                 .issuedAt(now)
-                .expiresAt(now.plus(jwtProperties.accessTokenExpiry()))
+                .expiresAt(now.plus(jwtProperties.expiryOf(role)))
                 .build();
         return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
     }

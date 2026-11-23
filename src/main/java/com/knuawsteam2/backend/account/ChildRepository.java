@@ -1,7 +1,10 @@
 package com.knuawsteam2.backend.account;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
 public interface ChildRepository extends JpaRepository<Child, Long> {
 
@@ -9,4 +12,8 @@ public interface ChildRepository extends JpaRepository<Child, Long> {
     List<Child> findAllByGuardianIdOrderByIdAsc(Long guardianId);
 
     boolean existsByLinkCode(String linkCode);
+
+    // SELECT ... FOR UPDATE. 같은 코드로 동시에 로그인하면 한 요청이 끝날 때까지 다른 요청은 기다린다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Child> findByLinkCode(String linkCode);
 }

@@ -51,4 +51,19 @@ public class Child extends BaseTimeEntity {
         this.linkCode = linkCode;
         this.linkCodeExpiresAt = expiresAt;
     }
+
+    /**
+     * 코드가 있고 아직 만료되지 않았으면 true.
+     */
+    public boolean canLoginWithLinkCode(Instant now) {
+        return linkCode != null && now.isBefore(linkCodeExpiresAt);
+    }
+
+    /**
+     * 로그인에 쓴 코드를 지운다. 같은 코드로 다시 로그인할 수 없게 된다.
+     */
+    public void consumeLinkCode() {
+        this.linkCode = null;
+        this.linkCodeExpiresAt = null;
+    }
 }
