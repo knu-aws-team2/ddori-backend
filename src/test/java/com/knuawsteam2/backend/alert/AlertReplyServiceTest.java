@@ -56,7 +56,7 @@ class AlertReplyServiceTest {
         alertReplyService.reply(child.getId(), alert.getId(), new AlertReplyRequest(ReplyStatus.SAFE, null));
 
         assertThat(events.stream(AlertReplySavedEvent.class))
-                .containsExactly(new AlertReplySavedEvent(alert.getId(), child.getId(), ReplyStatus.SAFE));
+                .containsExactly(new AlertReplySavedEvent(alert.getId(), child.getId(), ReplyStatus.SAFE, true));
     }
 
     @Test
@@ -65,7 +65,7 @@ class AlertReplyServiceTest {
         alertReplyService.reply(child.getId(), alert.getId(), new AlertReplyRequest(ReplyStatus.HELP, LOCATION));
 
         assertThat(events.stream(AlertReplySavedEvent.class)).hasSize(2)
-                .last().isEqualTo(new AlertReplySavedEvent(alert.getId(), child.getId(), ReplyStatus.HELP));
+                .last().isEqualTo(new AlertReplySavedEvent(alert.getId(), child.getId(), ReplyStatus.HELP, true));
     }
 
     @Test
@@ -82,5 +82,16 @@ class AlertReplyServiceTest {
         alertReplyService.reply(child.getId(), alert.getId(), new AlertReplyRequest(ReplyStatus.HELP, null));
 
         assertThat(events.stream(AlertReplySavedEvent.class)).hasSize(1);
+    }
+
+    @Test
+    void HELP_위치만_바뀌면_상태_변경이_아닌_이벤트를_발행한다() {
+        alertReplyService.reply(child.getId(), alert.getId(), new AlertReplyRequest(ReplyStatus.HELP, LOCATION));
+        alertReplyService.reply(child.getId(), alert.getId(),
+                new AlertReplyRequest(ReplyStatus.HELP, new ReplyLocation(35.8859, 128.5829, 20.0)));
+
+        assertThat(events.stream(AlertReplySavedEvent.class)).containsExactly(
+                new AlertReplySavedEvent(alert.getId(), child.getId(), ReplyStatus.HELP, true),
+                new AlertReplySavedEvent(alert.getId(), child.getId(), ReplyStatus.HELP, false));
     }
 }
