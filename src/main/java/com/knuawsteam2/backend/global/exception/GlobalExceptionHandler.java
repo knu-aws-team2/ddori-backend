@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -32,6 +33,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthenticationException(AuthenticationException e) {
         return createProblemDetail(ErrorCode.UNAUTHORIZED);
+    }
+
+    // 로그인은 했지만 역할이 맞지 않으면 SecurityConfig의 AccessDeniedHandler가 이 처리기로 넘긴다.
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDeniedException(AccessDeniedException e) {
+        return createProblemDetail(ErrorCode.FORBIDDEN);
     }
 
     // 처리하지 못한 예외는 서버 로그에만 남기고, 응답에는 내부 메시지를 넣지 않는다.

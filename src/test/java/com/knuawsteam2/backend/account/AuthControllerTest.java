@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,12 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 class AuthControllerTest {
 
     private static final String SIGNUP_URL = "/api/auth/guardian/signup";
+    private static final String LOGIN_URL = "/api/auth/guardian/login";
 
     @Autowired
     MockMvc mockMvc;
 
     @Autowired
     GuardianRepository guardianRepository;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
 
     @Test
     void 가입에_성공하면_201과_id를_돌려준다() throws Exception {
@@ -116,5 +121,57 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.code").value("DUPLICATE_LOGIN_ID"));
 
         assertThat(guardianRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void 로그인에_성공하면_200과_토큰을_돌려준다() throws Exception {
+        guardianRepository.save(new Guardian("parent01", passwordEncoder.encode("password123"), "김보호"));
+
+        String body = """
+                {"loginId": "parent01", "password": "password123"}
+                """;
+
+        mockMvc.perform(post(LOGIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isString())
+                .andExpect(jsonPath("$.expiresIn").value(86400));
+    }
+
+    @Test
+    void 비밀번호가_틀려도_없는_아이디여도_같은_401_응답을_돌려준다() throws Exception {
+        guardianRepository.save(new Guardian("parent01", passwordEncoder.encode("password123"), "김보호"));
+
+        String wrongPassword = """
+                {"loginId": "parent01", "password": "wrong-password"}
+                """;
+        String unknownLoginId = """
+                {"loginId": "nobody01", "password": "password123"}
+                """;
+
+        for (String body : new String[] {wrongPassword, unknownLoginId}) {
+            mockMvc.perform(post(LOGIN_URL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"))
+                    .andExpect(jsonPath("$.detail").value("아이디 또는 비밀번호가 맞지 않아요."));
+        }
+    }
+
+    @Test
+    void 로그인_입력값이_비어_있으면_400과_INVALID_INPUT을_돌려준다() throws Exception {
+        String body = """
+                {"loginId": "", "password": ""}
+                """;
+
+        mockMvc.perform(post(LOGIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("loginId", "password")));
     }
 }

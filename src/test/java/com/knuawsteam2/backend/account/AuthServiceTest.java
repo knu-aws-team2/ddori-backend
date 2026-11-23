@@ -2,15 +2,21 @@ package com.knuawsteam2.backend.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
 
 import com.knuawsteam2.backend.TestcontainersConfiguration;
+import com.knuawsteam2.backend.global.security.JwtIssuer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,8 +31,11 @@ class AuthServiceTest {
     @MockitoSpyBean
     GuardianRepository guardianRepository;
 
-    @Autowired
+    @MockitoSpyBean
     PasswordEncoder passwordEncoder;
+
+    @Autowired
+    JwtDecoder jwtDecoder;
 
     @Test
     void 가입하면_보호자가_저장되고_비밀번호는_해시로_저장된다() {
@@ -69,6 +78,47 @@ class AuthServiceTest {
     @Test
     void 요청의_toString에는_비밀번호_원문이_없다() {
         SignupRequest request = new SignupRequest("parent01", "password123", "김보호");
+
+        assertThat(request.toString()).doesNotContain("password123");
+    }
+
+    @Test
+    void 아이디와_비밀번호가_맞으면_보호자_id와_역할이_담긴_토큰을_발급한다() {
+        Long id = authService.signup(new SignupRequest("parent01", "password123", "김보호"));
+
+        LoginResponse response = authService.login(new LoginRequest("parent01", "password123"));
+
+        Jwt jwt = jwtDecoder.decode(response.accessToken());
+        assertThat(jwt.getSubject()).isEqualTo(String.valueOf(id));
+        assertThat(jwt.getClaimAsString(JwtIssuer.ROLE_CLAIM)).isEqualTo("GUARDIAN");
+        assertThat(response.expiresIn()).isEqualTo(24 * 60 * 60);
+    }
+
+    @Test
+    void 없는_아이디로_로그인하면_예외가_발생한다() {
+        assertThatThrownBy(() -> authService.login(new LoginRequest("nobody01", "password123")))
+                .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    void 없는_아이디로_로그인해도_비밀번호_비교를_한_번_해서_응답_시간으로_가입_여부가_드러나지_않는다() {
+        assertThatThrownBy(() -> authService.login(new LoginRequest("nobody01", "password123")))
+                .isInstanceOf(InvalidCredentialsException.class);
+
+        verify(passwordEncoder).matches(eq("password123"), anyString());
+    }
+
+    @Test
+    void 비밀번호가_틀리면_없는_아이디와_같은_예외가_발생한다() {
+        authService.signup(new SignupRequest("parent01", "password123", "김보호"));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("parent01", "wrong-password")))
+                .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    void 로그인_요청의_toString에는_비밀번호_원문이_없다() {
+        LoginRequest request = new LoginRequest("parent01", "password123");
 
         assertThat(request.toString()).doesNotContain("password123");
     }
