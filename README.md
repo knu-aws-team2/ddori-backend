@@ -134,7 +134,7 @@ GET /api/children/me/alerts               (아이 토큰)
 ```
 
 - `/api/children/me/alerts`는 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. 지역이 없는 옛 아이는 빈 목록이다.
-- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 기간 제한은 없다. 없는 알림이나 내 지역이 아닌 알림은 `404`(`code`: `ALERT_NOT_FOUND`)이다.
+- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 기간 제한은 없다. 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
 - 수신 규칙: 알림의 수신 지역을 쉼표로 나눠 띄어쓰기 단위로 앞부분이 같으면 받는다. `전체`와 옛 시도 이름 별칭도 받는다.
 - 쉬운 말 변환이 끝나기 전(`PENDING`)이나 실패(`FAILED`)면 `easyMessage`에 재난 종류별 기본 문장을 넣고 `terms`는 빈 배열이다.
 
