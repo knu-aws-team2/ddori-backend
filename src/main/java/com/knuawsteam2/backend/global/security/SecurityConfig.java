@@ -8,6 +8,8 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
@@ -29,9 +31,29 @@ public class SecurityConfig {
                         // 시연용 모의 재난문자 API. 배포 전에 막을지 다시 정한다.
                         .requestMatchers("/api/mock/**").permitAll()
                         .anyRequest().authenticated())
+                // Authorization: Bearer 헤더의 JWT를 JwtDecoder(JwtConfig)로 검증한다.
+                // 토큰이 잘못되면 기본 처리기 대신 우리 진입점이 ProblemDetail 401로 응답한다.
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
+                        .authenticationEntryPoint(authenticationEntryPoint))
+                // 토큰 없이 보호된 주소를 부를 때도 같은 진입점이 응답한다.
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint(authenticationEntryPoint));
         return http.build();
+    }
+
+    /**
+     * 토큰의 role 클레임을 Spring Security 권한으로 바꾼다. (예: "GUARDIAN" → "ROLE_GUARDIAN")
+     * 기본 설정은 scope 클레임을 읽어서 바꿔 준다.
+     */
+    private JwtAuthenticationConverter jwtAuthenticationConverter() {
+        JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
+        authoritiesConverter.setAuthoritiesClaimName(JwtIssuer.ROLE_CLAIM);
+        authoritiesConverter.setAuthorityPrefix("ROLE_");
+
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
+        return converter;
     }
 
     @Bean

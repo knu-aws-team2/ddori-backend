@@ -84,6 +84,26 @@ Swagger로 제공한다. 로컬에서 실행한 뒤 http://localhost:8080/swagge
 
 Spring Security를 쓴다. 새로 만든 API는 기본으로 로그인이 필요하고, 로그인하지 않고 부르면 `401`(`code`: `UNAUTHORIZED`)을 돌려준다. 로그인 없이 열어 둘 주소는 `global/security/SecurityConfig`의 `permitAll()` 목록에 HTTP 메서드와 경로를 하나씩 추가한다. `/api/auth/**`처럼 넓게 열지 않는다.
 
+로그인하면 서버가 JWT(access token)를 발급한다. 보호된 API는 이 토큰을 헤더에 붙여 부른다.
+
+```
+POST /api/auth/guardian/login  {"loginId": "...", "password": "..."}
+→ 200 {"accessToken": "eyJ...", "expiresIn": 86400}
+
+GET /api/guardians/me
+Authorization: Bearer eyJ...
+```
+
+- 토큰은 HS256으로 서명하고, 유효기간은 `jwt.access-token-expiry`(기본 24시간)다. refresh token은 아직 없다.
+- 서명 키는 환경변수 `JWT_SECRET`(32바이트 이상, Base64)으로 넣는다. `application.yml`의 기본값은 로컬 개발용이라 배포 서버에서는 반드시 바꾼다. 만드는 법: `openssl rand -base64 32`
+- 토큰의 `sub`는 사용자 id, `role`은 역할(`GUARDIAN`)이다. 컨트롤러에서는 `@AuthenticationPrincipal Jwt jwt`로 받아 `jwt.getSubject()`로 id를 꺼낸다. 요청 값으로 id를 받지 않는다.
+- 로그인 실패는 아이디가 없을 때와 비밀번호가 틀릴 때 모두 `401`(`code`: `INVALID_CREDENTIALS`)이다.
+
+**프론트엔드에서 지킬 것**
+
+- `/api/auth/**`(가입, 로그인)에는 토큰을 붙이지 않는다. 잘못되거나 만료된 토큰이 붙어 있으면 열린 주소라도 `401`(`UNAUTHORIZED`)이 난다.
+- `UNAUTHORIZED`를 받으면 저장한 토큰을 지우고 로그인 화면으로 보낸다. `INVALID_CREDENTIALS`는 입력을 다시 받는다.
+
 ## 에러 응답
 
 에러는 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)의 `ProblemDetail` 형식에 `code` 필드를 더해 응답한다. 프론트엔드는 `detail` 문구가 아니라 `code`로 분기한다.
