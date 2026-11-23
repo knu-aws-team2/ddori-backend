@@ -73,6 +73,7 @@ DB 접속 정보는 `compose.yaml`과 `application.yml`에 있다. 다른 DB에 
 - 파일 이름은 `V{번호}__{설명}.sql`이다. (예: `V2__create_disaster_message.sql`)
 - 새 파일을 만들기 전에 `main`을 pull해서 마지막 번호를 확인하고 다음 번호를 쓴다.
 - 머지된 파일은 고치지 않는다. 테이블을 바꿀 때는 새 파일을 추가한다.
+- 예외: 행동 카드 초기 데이터는 반복 마이그레이션 `R__seed_action_cards.sql`이다. 내용이 바뀌면 Flyway가 다음 실행 때 다시 실행하므로, 이 파일은 고쳐도 된다. 버전 마이그레이션이 모두 끝난 뒤에 실행된다.
 
 ### 테스트
 
@@ -134,9 +135,23 @@ GET /api/children/me/alerts               (아이 토큰)
 ```
 
 - `/api/children/me/alerts`는 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. 지역이 없는 옛 아이는 빈 목록이다.
-- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 기간 제한은 없다. 목록과 같은 필드에 `myReply`(내가 남긴 응답, 없으면 `null`)가 더해진다. 목록에는 `myReply`가 없다. 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
+- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 기간 제한은 없다. 목록과 같은 필드에 `myReply`(내가 남긴 응답, 없으면 `null`)와 `actionCards`(따라 하기 행동 카드)가 더해진다. 목록에는 둘 다 없다. 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
 - 수신 규칙: 알림의 수신 지역을 쉼표로 나눠 띄어쓰기 단위로 앞부분이 같으면 받는다. `전체`와 옛 시도 이름 별칭도 받는다.
 - 쉬운 말 변환이 끝나기 전(`PENDING`)이나 실패(`FAILED`)면 `easyMessage`에 재난 종류별 기본 문장을 넣고 `terms`는 빈 배열이다.
+
+**행동 카드**
+
+단건 알림에는 재난 종류에 맞는 행동 카드가 순서대로 들어 있다. 아이는 한 장씩 보며 따라 한다.
+
+```
+GET /api/children/me/alerts/3             (아이 토큰)
+→ 200 {"id": 3, "disasterType": "지진", ..., "myReply": null,
+       "actionCards": [{"step": 1, "text": "흔들리면 책상 밑으로 들어가 책상 다리를 꼭 잡아요."}, ...]}
+```
+
+- 카드는 재난 종류(`disasterType`)로만 고른다. 재난문자 내용은 보지 않는다.
+- 카드 묶음은 지진(`지진`), 비·물(`호우`, `홍수`, `태풍`, `산사태`), 불(`화재`), 더위(`폭염`) 4개다. 그 밖의 재난 종류는 빈 배열이다.
+- 카드 문장과 근거 원문은 [data/action-cards/cards.md](data/action-cards/cards.md)에 있다. 카드를 바꿀 때는 이 파일과 `R__seed_action_cards.sql`을 같이 고친다.
 
 **아이 응답**
 
