@@ -41,7 +41,7 @@ public class ChildService {
      */
     @Transactional
     public LinkCodeResponse reissueLinkCode(Long guardianId, Long childId) {
-        Child child = childRepository.findByIdAndGuardianId(childId, guardianId)
+        Child child = childRepository.findForUpdateByIdAndGuardianId(childId, guardianId)
                 .orElseThrow(ChildNotFoundException::new);
 
         // 조회한 엔티티의 값만 바꾼다. 트랜잭션이 끝날 때 변경 감지로 UPDATE된다.
@@ -68,6 +68,9 @@ public class ChildService {
             }
         }
         // 여기까지 오면 코드가 거의 다 쓰인 비정상 상황이다. 500으로 응답하고 로그를 남긴다.
+        // 알려진 한계: 두 요청이 거의 동시에 같은 코드를 뽑으면 둘 다 위 검사를 통과하고,
+        // 한쪽이 uk_child_link_code 위반으로 500이 난다. PostgreSQL은 제약 위반이 나면 트랜잭션 전체가
+        // 중단돼 같은 트랜잭션 안에서 다시 뽑을 수 없고, 확률이 아주 낮아서(100만 분의 1 수준) 그대로 둔다.
         throw new IllegalStateException("겹치지 않는 연결 코드를 만들지 못했어요.");
     }
 }
