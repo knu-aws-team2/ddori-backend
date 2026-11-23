@@ -107,8 +107,8 @@ Authorization: Bearer eyJ...
 아이는 아이디·비밀번호가 없다. 보호자가 아이를 등록하거나 코드를 재발급하면 6자리 연결 코드를 받고, 아이 기기에서 그 코드로 로그인한다.
 
 ```
-POST /api/guardians/me/children  {"name": "김아이"}           (보호자 토큰)
-→ 201 {"id": 10, "name": "김아이", "linkCode": "482913", "linkCodeExpiresAt": "..."}
+POST /api/guardians/me/children  {"name": "김아이", "regionName": "대구광역시 북구"}   (보호자 토큰)
+→ 201 {"id": 10, "name": "김아이", "regionName": "대구광역시 북구", "linkCode": "482913", "linkCodeExpiresAt": "..."}
 
 POST /api/auth/child/login  {"linkCode": "482913"}           (토큰 없음)
 → 200 {"accessToken": "eyJ...", "expiresIn": 2592000}
@@ -116,6 +116,27 @@ POST /api/auth/child/login  {"linkCode": "482913"}           (토큰 없음)
 
 - 코드는 10분 동안 한 번만 쓸 수 있다. 로그인에 쓰거나 재발급하면 이전 코드는 바로 못 쓴다.
 - 코드가 없거나 만료됐거나 이미 썼으면 모두 `401`(`code`: `INVALID_LINK_CODE`)이다.
+
+**아이 지역과 재난 알림 조회**
+
+아이를 등록할 때 지역을 함께 고른다. 지역은 `GET /api/regions`가 돌려주는 목록의 값만 받는다. 없거나 목록 밖이면 `400`(`code`: `INVALID_INPUT`)이다.
+
+```
+GET /api/regions                          (로그인한 사용자 누구나)
+→ 200 [{"sido": "대구광역시", "regions": ["대구광역시 중구", "대구광역시 북구", ...]}, ...]
+
+GET /api/children/me                      (아이 토큰)
+→ 200 {"id": 10, "name": "김아이", "regionName": "대구광역시 북구"}
+
+GET /api/children/me/alerts               (아이 토큰)
+→ 200 [{"id": 3, "disasterType": "...", "emergencyStep": "...", "issuedAt": "...", "conversionStatus": "DONE",
+        "easyMessage": "...", "terms": [{"word": "...", "meaning": "..."}], "originalMessage": "..."}]
+```
+
+- `/api/children/me/alerts`는 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. 지역이 없는 옛 아이는 빈 목록이다.
+- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 기간 제한은 없다. 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
+- 수신 규칙: 알림의 수신 지역을 쉼표로 나눠 띄어쓰기 단위로 앞부분이 같으면 받는다. `전체`와 옛 시도 이름 별칭도 받는다.
+- 쉬운 말 변환이 끝나기 전(`PENDING`)이나 실패(`FAILED`)면 `easyMessage`에 재난 종류별 기본 문장을 넣고 `terms`는 빈 배열이다.
 
 **프론트엔드에서 지킬 것**
 

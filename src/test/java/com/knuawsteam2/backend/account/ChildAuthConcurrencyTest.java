@@ -53,7 +53,7 @@ class ChildAuthConcurrencyTest {
     @Test
     void 같은_코드로_동시에_로그인해도_한_번만_성공한다() throws Exception {
         guardian = guardianRepository.save(new Guardian("concurrency01", "encoded-password", "김보호"));
-        Child newChild = new Child(guardian, "김아이");
+        Child newChild = new Child(guardian, "김아이", "대구광역시 북구");
         newChild.issueLinkCode("654321", Instant.now().plusSeconds(600));
         child = childRepository.save(newChild);
 

@@ -1,0 +1,55 @@
+package com.knuawsteam2.backend.alert;
+
+import com.knuawsteam2.backend.account.Child;
+import com.knuawsteam2.backend.account.ChildRepository;
+import com.knuawsteam2.backend.global.exception.BusinessException;
+import com.knuawsteam2.backend.global.exception.ErrorCode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ChildAlertService {
+
+    static final Duration RECENT_PERIOD = Duration.ofDays(7);
+    static final int MAX_ALERTS = 20;
+
+    private final ChildRepository childRepository;
+    private final DisasterAlertRepository disasterAlertRepository;
+
+    /** 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. */
+    public List<ChildAlertResponse> getAlerts(Long childId) {
+        String regionName = findChild(childId).getRegionName();
+        if (regionName == null) {
+            return List.of();
+        }
+        Instant since = Instant.now().minus(RECENT_PERIOD);
+        return disasterAlertRepository.findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(since).stream()
+                .filter(alert -> RegionMatcher.matches(alert.getRegionName(), regionName))
+                .limit(MAX_ALERTS)
+                .map(ChildAlertResponse::from)
+                .toList();
+    }
+
+    /** 기간 제한 없이 아이 지역에 해당하는 알림 한 건을 돌려준다. */
+    public ChildAlertResponse getAlert(Long childId, Long alertId) {
+        String regionName = findChild(childId).getRegionName();
+        if (regionName == null) {
+            throw new AlertNotFoundException();
+        }
+        return disasterAlertRepository.findById(alertId)
+                .filter(alert -> RegionMatcher.matches(alert.getRegionName(), regionName))
+                .map(ChildAlertResponse::from)
+                .orElseThrow(AlertNotFoundException::new);
+    }
+
+    private Child findChild(Long childId) {
+        return childRepository.findById(childId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    }
+}

@@ -1,0 +1,1 @@
+ALTER TABLE child ADD COLUMN region_name VARCHAR(50);

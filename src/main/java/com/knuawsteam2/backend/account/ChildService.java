@@ -29,7 +29,7 @@ public class ChildService {
         Guardian guardian = guardianRepository.findById(guardianId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
 
-        Child child = new Child(guardian, request.name());
+        Child child = new Child(guardian, request.name(), request.regionName().trim());
         issueNewLinkCode(child);
 
         Child saved = childRepository.save(child);
