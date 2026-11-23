@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,5 +47,17 @@ public class ChildController {
     public List<ChildResponse> list(@AuthenticationPrincipal Jwt jwt) {
         Long guardianId = Long.valueOf(jwt.getSubject());
         return childService.getChildren(guardianId);
+    }
+
+    @Operation(
+            summary = "연결 코드 재발급",
+            description = """
+                    아이 기기를 바꾸거나 코드가 만료됐을 때 새 6자리 연결 코드를 발급한다. 이전 코드는 바로 못 쓰게 된다.
+                    새 코드도 10분 동안 쓸 수 있다. 보호자 토큰이 필요하다.
+                    내 아이가 아니거나 없는 아이면 404(CHILD_NOT_FOUND)를 돌려준다.""")
+    @PostMapping("/{childId}/link-code")
+    public LinkCodeResponse reissueLinkCode(@AuthenticationPrincipal Jwt jwt, @PathVariable Long childId) {
+        Long guardianId = Long.valueOf(jwt.getSubject());
+        return childService.reissueLinkCode(guardianId, childId);
     }
 }

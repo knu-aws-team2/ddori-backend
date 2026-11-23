@@ -83,6 +83,31 @@ class ChildServiceTest {
     }
 
     @Test
+    void 코드를_재발급하면_새_코드로_바뀌고_만료_시각도_다시_10분이_된다() {
+        Guardian guardian = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
+        given(linkCodeGenerator.generate()).willReturn("111111", "222222");
+        ChildCreateResponse created = childService.createChild(guardian.getId(), new ChildCreateRequest("김아이"));
+
+        Instant before = Instant.now();
+        LinkCodeResponse reissued = childService.reissueLinkCode(guardian.getId(), created.id());
+
+        assertThat(reissued.linkCode()).isEqualTo("222222");
+        assertThat(reissued.linkCodeExpiresAt()).isAfterOrEqualTo(before.plus(ChildService.LINK_CODE_TTL));
+        assertThat(childRepository.existsByLinkCode("111111")).isFalse();
+    }
+
+    @Test
+    void 다른_보호자의_아이_코드는_재발급할_수_없다() {
+        Guardian owner = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
+        Guardian other = guardianRepository.save(new Guardian("parent02", "encoded-password", "이보호"));
+        given(linkCodeGenerator.generate()).willReturn("111111");
+        ChildCreateResponse created = childService.createChild(owner.getId(), new ChildCreateRequest("김아이"));
+
+        assertThatThrownBy(() -> childService.reissueLinkCode(other.getId(), created.id()))
+                .isInstanceOf(ChildNotFoundException.class);
+    }
+
+    @Test
     void 아이_목록은_내_아이만_등록한_순서대로_돌려준다() {
         Guardian me = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
         Guardian other = guardianRepository.save(new Guardian("parent02", "encoded-password", "이보호"));

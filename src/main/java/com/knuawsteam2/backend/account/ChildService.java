@@ -30,10 +30,23 @@ public class ChildService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
 
         Child child = new Child(guardian, request.name());
-        child.issueLinkCode(newLinkCode(), Instant.now().plus(LINK_CODE_TTL));
+        issueNewLinkCode(child);
 
         Child saved = childRepository.save(child);
         return ChildCreateResponse.from(saved);
+    }
+
+    /**
+     * 아이 기기를 바꾸거나 코드가 만료됐을 때 새 코드를 발급한다. 이전 코드는 바로 못 쓰게 된다.
+     */
+    @Transactional
+    public LinkCodeResponse reissueLinkCode(Long guardianId, Long childId) {
+        Child child = childRepository.findByIdAndGuardianId(childId, guardianId)
+                .orElseThrow(ChildNotFoundException::new);
+
+        // 조회한 엔티티의 값만 바꾼다. 트랜잭션이 끝날 때 변경 감지로 UPDATE된다.
+        issueNewLinkCode(child);
+        return LinkCodeResponse.from(child);
     }
 
     @Transactional(readOnly = true)
@@ -41,6 +54,10 @@ public class ChildService {
         return childRepository.findAllByGuardianIdOrderByIdAsc(guardianId).stream()
                 .map(ChildResponse::from)
                 .toList();
+    }
+
+    private void issueNewLinkCode(Child child) {
+        child.issueLinkCode(newLinkCode(), Instant.now().plus(LINK_CODE_TTL));
     }
 
     private String newLinkCode() {

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.knuawsteam2.backend.TestcontainersConfiguration;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
@@ -75,6 +76,58 @@ class ChildControllerTest {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].name").value("김아이"))
                 .andExpect(jsonPath("$[0].linkCode").doesNotExist());
+    }
+
+    @Test
+    void 코드를_재발급하면_이전_코드로는_로그인할_수_없고_새_코드로는_된다() throws Exception {
+        String createResponse = mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "김아이"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Integer childId = JsonPath.read(createResponse, "$.id");
+        String oldCode = JsonPath.read(createResponse, "$.linkCode");
+
+        String reissueResponse = mockMvc.perform(post("/api/guardians/me/children/" + childId + "/link-code")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.linkCode").value(matchesPattern("^\\d{6}$")))
+                .andExpect(jsonPath("$.linkCodeExpiresAt").isString())
+                .andReturn().getResponse().getContentAsString();
+        String newCode = JsonPath.read(reissueResponse, "$.linkCode");
+
+        mockMvc.perform(post("/api/auth/child/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"linkCode\": \"" + oldCode + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_LINK_CODE"));
+
+        mockMvc.perform(post("/api/auth/child/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"linkCode\": \"" + newCode + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void 다른_보호자의_아이_코드를_재발급하면_404와_CHILD_NOT_FOUND를_돌려준다() throws Exception {
+        Guardian other = guardianRepository.save(new Guardian("parent02", "encoded-password", "이보호"));
+        String otherToken = jwtIssuer.issueAccessToken(other.getId(), Role.GUARDIAN);
+        String createResponse = mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "이아이"}
+                                """))
+                .andReturn().getResponse().getContentAsString();
+        Integer othersChildId = JsonPath.read(createResponse, "$.id");
+
+        mockMvc.perform(post("/api/guardians/me/children/" + othersChildId + "/link-code")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CHILD_NOT_FOUND"));
     }
 
     @Test
