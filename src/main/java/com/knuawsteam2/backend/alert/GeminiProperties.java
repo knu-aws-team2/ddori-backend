@@ -14,4 +14,12 @@ public record GeminiProperties(
         Duration connectTimeout,
         Duration readTimeout,
         Duration retryDelay) {
+
+    static final String DEFAULT_MODEL = "gemini-2.5-flash";
+
+    public GeminiProperties {
+        if (model == null || model.isBlank()) {
+            model = DEFAULT_MODEL;
+        }
+    }
 }

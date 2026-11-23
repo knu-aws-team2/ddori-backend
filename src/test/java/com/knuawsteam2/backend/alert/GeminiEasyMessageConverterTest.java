@@ -3,6 +3,7 @@ package com.knuawsteam2.backend.alert;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -67,6 +68,11 @@ class GeminiEasyMessageConverterTest {
                 .andExpect(header("x-goog-api-key", "test-key"))
                 .andExpect(jsonPath("$.generationConfig.responseMimeType").value("application/json"))
                 .andExpect(jsonPath("$.contents[0].parts[0].text").value(containsString("대구광역시 북구")))
+                .andExpect(jsonPath("$.systemInstruction").exists())
+                .andExpect(jsonPath("$.generationConfig.responseSchema.required").value(hasItems("sentence", "terms")))
+                .andExpect(jsonPath("$.generationConfig.temperature").value(0.2))
+                .andExpect(jsonPath("$.generationConfig.maxOutputTokens").value(1024))
+                .andExpect(jsonPath("$.generationConfig.thinkingConfig").doesNotExist())
                 .andRespond(withSuccess(body(GOOD_JSON, "STOP"), MediaType.APPLICATION_JSON));
 
         EasyMessage result = converter.convert(message);
@@ -162,6 +168,19 @@ class GeminiEasyMessageConverterTest {
             assertThatThrownBy(() -> noKey.convert(message))
                     .isInstanceOf(EasyMessageConversionException.class);
         }
+        server.verify();
+    }
+
+    @Test
+    void 모델이_비어_있으면_기본_모델로_요청한다() {
+        var props = new GeminiProperties("test-key", "  ", "http://gemini.test",
+                Duration.ofSeconds(3), Duration.ofSeconds(10), Duration.ZERO);
+        var blankModel = new GeminiEasyMessageConverter(builder, props, JsonMapper.builder().build());
+        server.expect(requestTo("http://gemini.test/v1beta/models/gemini-2.5-flash:generateContent"))
+                .andRespond(withSuccess(body(GOOD_JSON, "STOP"), MediaType.APPLICATION_JSON));
+
+        assertThat(blankModel.name()).isEqualTo("gemini/gemini-2.5-flash");
+        assertThat(blankModel.convert(message).sentence()).isEqualTo("땅이 흔들려요.");
         server.verify();
     }
 
