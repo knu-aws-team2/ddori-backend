@@ -49,6 +49,9 @@ class ChildAlertControllerTest {
     @Autowired
     DisasterAlertRepository disasterAlertRepository;
 
+    @Autowired
+    AlertReplyRepository alertReplyRepository;
+
     final AtomicInteger serial = new AtomicInteger();
     Guardian guardian;
     Child child;
@@ -254,6 +257,55 @@ class ChildAlertControllerTest {
         mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ALERT_NOT_FOUND"));
+    }
+
+    @Test
+    void 단건에_응답이_없으면_myReply는_null() throws Exception {
+        DisasterAlert alert = done(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofMinutes(5)));
+
+        mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(alert.getId()))
+                .andExpect(jsonPath("$.easyMessage").value("위에서 물건이 떨어질 수 있어요."))
+                .andExpect(jsonPath("$.alert").doesNotExist())
+                .andExpect(jsonPath("$.myReply").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void 단건에_내_응답이_나온다() throws Exception {
+        DisasterAlert alert = done(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofMinutes(5)));
+        alertReplyRepository.save(new AlertReply(
+                child, alert, ReplyStatus.HELP, new ReplyLocation(35.8858, 128.5828, 25.0), Instant.now()));
+
+        mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(alert.getId()))
+                .andExpect(jsonPath("$.myReply.alertId").value(alert.getId()))
+                .andExpect(jsonPath("$.myReply.status").value("HELP"))
+                .andExpect(jsonPath("$.myReply.location.latitude").value(35.8858))
+                .andExpect(jsonPath("$.myReply.respondedAt").exists());
+    }
+
+    @Test
+    void 단건에_다른_아이의_응답은_나오지_않는다() throws Exception {
+        DisasterAlert alert = done(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofMinutes(5)));
+        Child other = childRepository.save(new Child(guardian, "이아이", DAEGU_BUKGU));
+        alertReplyRepository.save(new AlertReply(other, alert, ReplyStatus.SAFE, null, Instant.now()));
+
+        mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.myReply").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void 목록에는_myReply가_없다() throws Exception {
+        DisasterAlert alert = done(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofMinutes(5)));
+        alertReplyRepository.save(new AlertReply(child, alert, ReplyStatus.SAFE, null, Instant.now()));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(alert.getId()))
+                .andExpect(jsonPath("$[0].myReply").doesNotExist());
     }
 
     @Test
