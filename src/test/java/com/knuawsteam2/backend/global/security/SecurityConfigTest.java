@@ -86,4 +86,44 @@ class SecurityConfigTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
+
+    @Test
+    void 보호자가_아닌_역할의_토큰으로_보호자_주소를_부르면_403과_FORBIDDEN을_돌려준다() throws Exception {
+        // 아이 토큰(#4)이 생겼을 때를 가정한다. 아이 1번 토큰으로 보호자 1번 정보를 볼 수 없어야 한다.
+        String childToken = tokenWith("1", "CHILD");
+
+        mockMvc.perform(get("/api/guardians/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.instance").value("/api/guardians/me"));
+    }
+
+    @Test
+    void 역할이_없는_토큰으로_보호자_주소를_부르면_403을_돌려준다() throws Exception {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject("1")
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(600))
+                .build();
+        String noRoleToken = jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
+
+        mockMvc.perform(get("/api/guardians/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + noRoleToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    private String tokenWith(String subject, String role) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject(subject)
+                .claim(JwtIssuer.ROLE_CLAIM, role)
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(600))
+                .build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
+    }
 }
