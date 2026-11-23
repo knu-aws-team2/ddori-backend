@@ -1,0 +1,119 @@
+package com.knuawsteam2.backend.alert;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Component;
+
+/**
+ * 변환 결과가 원문에 없는 내용을 지어내지 않았는지 검사한다. 어긋나면 {@link EasyMessageConversionException}.
+ */
+@Component
+public class EasyMessageValidator {
+
+    private static final int MAX_SENTENCE_LENGTH = 100;
+    private static final int MAX_SENTENCE_MARKS = 3;
+    private static final int MAX_TERMS = 5;
+    private static final int MAX_WORD_LENGTH = 20;
+    private static final int MAX_MEANING_LENGTH = 40;
+
+    private static final Pattern NUMBER = Pattern.compile("\\d+(\\.\\d+)?");
+    private static final Pattern PHONE = Pattern.compile("\\d{2,4}-\\d{3,4}-\\d{4}");
+    private static final Pattern HANGUL = Pattern.compile("[가-힣]");
+    private static final List<String> ACTION_KEYWORDS = List.of(
+            "대피", "대피소", "신고", "119", "112", "엘리베이터", "계단", "책상", "탁자",
+            "가스", "전기", "창문", "높은 곳", "지하", "밖으로", "실내");
+
+    public void validate(String originalMessage, EasyMessage output) {
+        if (output == null) {
+            throw reject("변환 결과가 없다");
+        }
+        String original = normalize(originalMessage);
+        validateSentence(original, output.sentence());
+        validateTerms(original, output.terms());
+    }
+
+    private void validateSentence(String original, String rawSentence) {
+        String sentence = normalize(rawSentence);
+        if (sentence.isEmpty()) {
+            throw reject("문장이 비어 있다");
+        }
+        if (sentence.codePointCount(0, sentence.length()) > MAX_SENTENCE_LENGTH) {
+            throw reject("문장이 너무 길다");
+        }
+        if (!HANGUL.matcher(sentence).find()) {
+            throw reject("문장에 한글이 없다");
+        }
+        if (sentence.chars().filter(c -> c == '.' || c == '!' || c == '?').count() > MAX_SENTENCE_MARKS) {
+            throw reject("문장 끝 기호가 너무 많다");
+        }
+        validateNumbers(original, sentence);
+        if (containsNew(original, sentence, "http") || containsNew(original, sentence, "www.")) {
+            throw reject("원문에 없는 주소가 있다");
+        }
+        Matcher phone = PHONE.matcher(sentence);
+        while (phone.find()) {
+            if (!original.contains(phone.group())) {
+                throw reject("원문에 없는 전화번호가 있다");
+            }
+        }
+        for (String keyword : ACTION_KEYWORDS) {
+            if (containsNew(original, sentence, keyword)) {
+                throw reject("원문에 없는 행동 안내가 있다: " + keyword);
+            }
+        }
+    }
+
+    private void validateTerms(String original, List<Term> terms) {
+        if (terms == null) {
+            throw reject("단어 목록이 없다");
+        }
+        if (terms.size() > MAX_TERMS) {
+            throw reject("단어가 너무 많다");
+        }
+        Set<String> seen = new HashSet<>();
+        for (Term term : terms) {
+            if (term == null) {
+                throw reject("단어가 비어 있다");
+            }
+            String word = normalize(term.word());
+            String meaning = normalize(term.meaning());
+            if (word.isEmpty() || word.codePointCount(0, word.length()) > MAX_WORD_LENGTH) {
+                throw reject("단어 길이가 맞지 않는다");
+            }
+            if (!original.contains(word)) {
+                throw reject("원문에 없는 단어다: " + word);
+            }
+            if (!seen.add(word)) {
+                throw reject("단어가 중복된다: " + word);
+            }
+            if (meaning.isEmpty() || meaning.codePointCount(0, meaning.length()) > MAX_MEANING_LENGTH) {
+                throw reject("뜻 길이가 맞지 않는다");
+            }
+            validateNumbers(original, meaning);
+        }
+    }
+
+    private void validateNumbers(String original, String text) {
+        Matcher matcher = NUMBER.matcher(text);
+        while (matcher.find()) {
+            if (!original.contains(matcher.group())) {
+                throw reject("원문에 없는 숫자가 있다: " + matcher.group());
+            }
+        }
+    }
+
+    private boolean containsNew(String original, String text, String token) {
+        return text.contains(token) && !original.contains(token);
+    }
+
+    private String normalize(String text) {
+        return text == null ? "" : text.replaceAll("\\s+", " ").trim();
+    }
+
+    private EasyMessageConversionException reject(String reason) {
+        return new EasyMessageConversionException("출력 검사 실패: " + reason);
+    }
+}
