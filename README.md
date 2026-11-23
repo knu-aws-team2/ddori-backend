@@ -78,6 +78,8 @@ DB 접속 정보는 `compose.yaml`과 `application.yml`에 있다. 다른 DB에 
 
 테스트는 Testcontainers로 PostgreSQL 컨테이너를 따로 띄워서 쓴다. `docker compose up` 없이 Docker만 켜져 있으면 된다.
 
+PR을 올리거나 `main`에 push하면 GitHub Actions(`.github/workflows/ci.yml`)가 `./gradlew build`와 Lambda 테스트(`pytest`)를 돌린다. 결과는 PR의 Checks 탭에서 본다. Spring 테스트가 실패하면 테스트 리포트를 Actions 실행 화면의 Artifacts(`test-report`)에서 내려받을 수 있다.
+
 ## API 명세
 
 Swagger로 제공한다. 로컬에서 실행한 뒤 http://localhost:8080/swagger-ui/index.html 에서 본다.
