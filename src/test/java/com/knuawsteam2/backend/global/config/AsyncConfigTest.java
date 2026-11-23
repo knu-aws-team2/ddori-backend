@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class AsyncConfigTest {
 
@@ -28,5 +29,13 @@ class AsyncConfigTest {
         assertThat(executor.getCorePoolSize()).isEqualTo(2);
         assertThat(executor.getMaxPoolSize()).isEqualTo(2);
         assertThat(executor.getThreadNamePrefix()).isEqualTo("easy-msg-");
+    }
+
+    @Test
+    void 종료할_때_진행_중인_작업을_30초까지_기다린다() {
+        ThreadPoolTaskExecutor executor = new AsyncConfig().easyMessageExecutor();
+
+        assertThat(ReflectionTestUtils.getField(executor, "waitForTasksToCompleteOnShutdown")).isEqualTo(true);
+        assertThat(ReflectionTestUtils.getField(executor, "awaitTerminationMillis")).isEqualTo(30_000L);
     }
 }

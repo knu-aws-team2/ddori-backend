@@ -2,6 +2,7 @@ package com.knuawsteam2.backend.alert;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -46,7 +47,7 @@ public class EasyMessageValidator {
         if (!HANGUL.matcher(sentence).find()) {
             throw reject("문장에 한글이 없다");
         }
-        if (sentence.chars().filter(c -> c == '.' || c == '!' || c == '?').count() > MAX_SENTENCE_MARKS) {
+        if (countSentenceMarks(sentence) > MAX_SENTENCE_MARKS) {
             throw reject("문장 끝 기호가 너무 많다");
         }
         validateNumbers(original, sentence);
@@ -106,7 +107,30 @@ public class EasyMessageValidator {
     }
 
     private boolean containsNew(String original, String text, String token) {
-        return text.contains(token) && !original.contains(token);
+        // 주소 검사가 대소문자에 속지 않도록 양쪽을 소문자로 맞춰 비교한다.
+        String lowerToken = token.toLowerCase(Locale.ROOT);
+        return text.toLowerCase(Locale.ROOT).contains(lowerToken)
+                && !original.toLowerCase(Locale.ROOT).contains(lowerToken);
+    }
+
+    /** 문장 끝 기호 수. 숫자 사이의 소수점(3.5)은 세지 않는다. */
+    private int countSentenceMarks(String sentence) {
+        int count = 0;
+        for (int i = 0; i < sentence.length(); i++) {
+            char c = sentence.charAt(i);
+            if (c == '!' || c == '?') {
+                count++;
+            } else if (c == '.' && !isDecimalPoint(sentence, i)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private boolean isDecimalPoint(String text, int index) {
+        return index > 0 && index < text.length() - 1
+                && Character.isDigit(text.charAt(index - 1))
+                && Character.isDigit(text.charAt(index + 1));
     }
 
     private String normalize(String text) {

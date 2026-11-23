@@ -65,6 +65,17 @@ class EasyMessageValidatorTest {
     }
 
     @Test
+    void 숫자_사이의_소수점은_문장_끝_기호로_세지_않는다() {
+        assertAccepted(withSentence("규모 3.5 지진이 났어요. 몸을 보호해요. 조심해요."));
+    }
+
+    @Test
+    void 주소_검사는_대소문자를_가리지_않는다() {
+        assertRejected(withSentence("HTTP://X.COM 을 봐요."));
+        assertRejected(withSentence("WWW.X.COM 을 봐요."));
+    }
+
+    @Test
     void 원문에_없는_숫자는_거절한다() {
         assertRejected(withSentence("119에 전화해요."));
     }

@@ -52,6 +52,18 @@ class EasyMessageConversionListenerTest {
     }
 
     @Test
+    void 저장할_때는_공백을_정리한_값을_넘긴다() {
+        EasyMessage raw = new EasyMessage("  땅이\n흔들려요.  ", List.of(new Term(" 낙하물 ", " 떨어지는  물건 ")));
+        given(converter.convert(message)).willReturn(raw);
+        given(converter.name()).willReturn("fake");
+
+        listener.onAlertCreated(event);
+
+        verify(service).completeConversion(1L,
+                new EasyMessage("땅이 흔들려요.", List.of(new Term("낙하물", "떨어지는 물건"))), "fake");
+    }
+
+    @Test
     void 변환_예외가_나면_실패로_기록한다() {
         given(converter.convert(message)).willThrow(new EasyMessageConversionException("실패"));
 

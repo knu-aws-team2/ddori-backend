@@ -22,4 +22,13 @@ public record GeminiProperties(
             model = DEFAULT_MODEL;
         }
     }
+
+    /** 로그나 예외 메시지에 키가 찍히지 않도록 키만 가린다. */
+    @Override
+    public String toString() {
+        String maskedKey = apiKey == null || apiKey.isBlank() ? "" : "[PROTECTED]";
+        return "GeminiProperties[apiKey=" + maskedKey + ", model=" + model + ", baseUrl=" + baseUrl
+                + ", connectTimeout=" + connectTimeout + ", readTimeout=" + readTimeout
+                + ", retryDelay=" + retryDelay + "]";
+    }
 }

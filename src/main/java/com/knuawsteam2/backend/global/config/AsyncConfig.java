@@ -21,6 +21,8 @@ public class AsyncConfig {
         executor.setQueueCapacity(50);
         executor.setThreadNamePrefix("easy-msg-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
+        // 종료 때 실제로 기다리게 하는 값. 재시도를 포함한 변환 한 건이 최대 27초쯤 걸린다.
+        executor.setAwaitTerminationSeconds(30);
         executor.setRejectedExecutionHandler(logAndDiscard());
         return executor;
     }

@@ -27,7 +27,8 @@ public class EasyMessageConversionListener {
         try {
             EasyMessage easyMessage = converter.convert(event.message());
             validator.validate(event.message().message(), easyMessage);
-            disasterAlertService.completeConversion(alertId, easyMessage, converter.name());
+            // 검사한 형태 그대로 저장하도록 공백을 정리한 복사본을 넘긴다.
+            disasterAlertService.completeConversion(alertId, easyMessage.normalized(), converter.name());
         } catch (Exception e) {
             log.warn("쉬운 말 변환 실패 alertId={} cause={}: {}", alertId, e.getClass().getSimpleName(), e.getMessage());
             markFailed(alertId);
