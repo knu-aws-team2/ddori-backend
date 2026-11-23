@@ -10,10 +10,10 @@ public enum ErrorCode {
 
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값이 올바르지 않아요."),
     INVALID_REQUEST_BODY(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않아요."),
+    LOCATION_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "괜찮아요에는 위치를 보내지 않아요."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요해요."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않아요."),
     INVALID_LINK_CODE(HttpStatus.UNAUTHORIZED, "연결 코드가 맞지 않거나 만료됐어요. 보호자에게 새 코드를 받아 주세요."),
-    LOCATION_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "괜찮아요에는 위치를 보내지 않아요."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "이 기능을 사용할 권한이 없어요."),
     CHILD_NOT_FOUND(HttpStatus.NOT_FOUND, "아이를 찾을 수 없어요."),
     ALERT_NOT_FOUND(HttpStatus.NOT_FOUND, "재난 알림을 찾을 수 없어요."),
