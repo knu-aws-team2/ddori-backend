@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:.env[.properties]
   application:
     name: backend
   datasource:
@@ -11,6 +13,16 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
+ai:
+  provider: ${AI_PROVIDER:gemini}
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+    connect-timeout: 3s
+    read-timeout: 10s
+    retry-delay: 1s
 
 logging:
   level:
