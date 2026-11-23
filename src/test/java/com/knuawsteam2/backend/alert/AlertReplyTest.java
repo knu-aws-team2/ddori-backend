@@ -30,9 +30,9 @@ class AlertReplyTest {
     void HELP에서_SAFE로_바꾸면_위치를_지운다() {
         AlertReply reply = helpWithLocation();
 
-        boolean changed = reply.change(ReplyStatus.SAFE, null, t1);
+        ReplyChange change = reply.change(ReplyStatus.SAFE, null, t1);
 
-        assertThat(changed).isTrue();
+        assertThat(change).isEqualTo(ReplyChange.STATUS_CHANGED);
         assertThat(reply.getStatus()).isEqualTo(ReplyStatus.SAFE);
         assertThat(reply.getLocation()).isNull();
         assertThat(reply.getRespondedAt()).isEqualTo(t1);
@@ -42,9 +42,9 @@ class AlertReplyTest {
     void 위치_없는_HELP는_이전_위치를_남긴다() {
         AlertReply reply = helpWithLocation();
 
-        boolean changed = reply.change(ReplyStatus.HELP, null, t1);
+        ReplyChange change = reply.change(ReplyStatus.HELP, null, t1);
 
-        assertThat(changed).isFalse();
+        assertThat(change).isEqualTo(ReplyChange.UNCHANGED);
         assertThat(reply.getLocation()).isEqualTo(new ReplyLocation(35.0, 128.0, 10.0));
         assertThat(reply.getRespondedAt()).isEqualTo(t0);
     }
@@ -53,9 +53,9 @@ class AlertReplyTest {
     void HELP_위치를_새_값으로_바꾼다() {
         AlertReply reply = helpWithLocation();
 
-        boolean changed = reply.change(ReplyStatus.HELP, new ReplyLocation(36.0, 129.0, null), t1);
+        ReplyChange change = reply.change(ReplyStatus.HELP, new ReplyLocation(36.0, 129.0, null), t1);
 
-        assertThat(changed).isTrue();
+        assertThat(change).isEqualTo(ReplyChange.LOCATION_UPDATED);
         assertThat(reply.getLocation()).isEqualTo(new ReplyLocation(36.0, 129.0, null));
         assertThat(reply.getRespondedAt()).isEqualTo(t1);
     }
@@ -64,9 +64,9 @@ class AlertReplyTest {
     void 같은_값이면_바꾸지_않는다() {
         AlertReply reply = new AlertReply(child, alert, ReplyStatus.SAFE, null, t0);
 
-        boolean changed = reply.change(ReplyStatus.SAFE, null, t1);
+        ReplyChange change = reply.change(ReplyStatus.SAFE, null, t1);
 
-        assertThat(changed).isFalse();
+        assertThat(change).isEqualTo(ReplyChange.UNCHANGED);
         assertThat(reply.getRespondedAt()).isEqualTo(t0);
     }
 
@@ -74,9 +74,9 @@ class AlertReplyTest {
     void SAFE에서_위치_없는_HELP로_바꾼다() {
         AlertReply reply = new AlertReply(child, alert, ReplyStatus.SAFE, null, t0);
 
-        boolean changed = reply.change(ReplyStatus.HELP, null, t1);
+        ReplyChange change = reply.change(ReplyStatus.HELP, null, t1);
 
-        assertThat(changed).isTrue();
+        assertThat(change).isEqualTo(ReplyChange.STATUS_CHANGED);
         assertThat(reply.getStatus()).isEqualTo(ReplyStatus.HELP);
         assertThat(reply.getLocation()).isNull();
         assertThat(reply.getRespondedAt()).isEqualTo(t1);

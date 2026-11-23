@@ -62,9 +62,9 @@ public class AlertReply extends BaseTimeEntity {
 
     /**
      * 응답을 바꾼다. SAFE 는 위치를 지우고, 위치 없는 HELP 는 이전 위치를 남긴다.
-     * 결과가 이전과 같으면 아무것도 바꾸지 않고 false 를 돌려준다.
+     * 결과가 이전과 같으면 아무것도 바꾸지 않고 {@link ReplyChange#UNCHANGED} 를 돌려준다.
      */
-    public boolean change(ReplyStatus status, ReplyLocation location, Instant now) {
+    public ReplyChange change(ReplyStatus status, ReplyLocation location, Instant now) {
         ReplyLocation next;
         if (status == ReplyStatus.SAFE) {
             next = null;
@@ -74,12 +74,13 @@ public class AlertReply extends BaseTimeEntity {
             next = getLocation();
         }
         if (this.status == status && Objects.equals(getLocation(), next)) {
-            return false;
+            return ReplyChange.UNCHANGED;
         }
+        ReplyChange change = this.status == status ? ReplyChange.LOCATION_UPDATED : ReplyChange.STATUS_CHANGED;
         this.status = status;
         applyLocation(next);
         this.respondedAt = now;
-        return true;
+        return change;
     }
 
     /** 위도가 없으면 위치가 없는 것이다. */
