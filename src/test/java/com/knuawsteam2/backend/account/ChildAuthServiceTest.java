@@ -38,7 +38,7 @@ class ChildAuthServiceTest {
 
     private Child saveChildWithCode(String code, Instant expiresAt) {
         Guardian guardian = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
-        Child child = new Child(guardian, "김아이");
+        Child child = new Child(guardian, "김아이", "대구광역시 북구");
         child.issueLinkCode(code, expiresAt);
         return childRepository.save(child);
     }

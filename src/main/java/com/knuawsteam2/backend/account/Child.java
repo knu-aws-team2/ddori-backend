@@ -35,13 +35,17 @@ public class Child extends BaseTimeEntity {
     private String name;
 
     // 아이 로그인용 6자리 코드. 한 번 쓰거나 만료되면 버리므로 비어 있을 수 있다.
+    // 알림을 받을 지역(regions.json 의 값). 지역이 없던 시절에 만든 아이는 null.
+    private String regionName;
+
     private String linkCode;
 
     private Instant linkCodeExpiresAt;
 
-    public Child(Guardian guardian, String name) {
+    public Child(Guardian guardian, String name, String regionName) {
         this.guardian = guardian;
         this.name = name;
+        this.regionName = regionName;
     }
 
     /**

@@ -30,7 +30,7 @@ public class ChildController {
             description = """
                     로그인한 보호자 아래에 아이 계정을 만들고, 아이 기기에서 입력할 6자리 연결 코드를 돌려준다.
                     코드는 10분 동안 쓸 수 있다. 보호자 토큰이 필요하다.
-                    이름이 비었거나 20자를 넘으면 400(INVALID_INPUT), 토큰이 없으면 401(UNAUTHORIZED),
+                    이름이 비었거나 20자를 넘거나, 지역(regionName)이 없거나 GET /api/regions 목록에 없으면 400(INVALID_INPUT), 토큰이 없으면 401(UNAUTHORIZED),
                     보호자가 아닌 토큰이면 403(FORBIDDEN)을 돌려준다.""")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

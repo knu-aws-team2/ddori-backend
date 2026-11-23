@@ -51,7 +51,7 @@ class ChildControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name": "김아이"}
+                                {"name": "김아이", "regionName": "대구광역시 북구"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNumber())
@@ -66,7 +66,7 @@ class ChildControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name": "김아이"}
+                                {"name": "김아이", "regionName": "대구광역시 북구"}
                                 """))
                 .andExpect(status().isCreated());
 
@@ -84,7 +84,7 @@ class ChildControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name": "김아이"}
+                                {"name": "김아이", "regionName": "대구광역시 북구"}
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -119,7 +119,7 @@ class ChildControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name": "이아이"}
+                                {"name": "이아이", "regionName": "대구광역시 북구"}
                                 """))
                 .andReturn().getResponse().getContentAsString();
         Integer othersChildId = JsonPath.read(createResponse, "$.id");
@@ -136,7 +136,7 @@ class ChildControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name": " "}
+                                {"name": " ", "regionName": "대구광역시 북구"}
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
@@ -151,7 +151,7 @@ class ChildControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name": "김아이"}
+                                {"name": "김아이", "regionName": "대구광역시 북구"}
                                 """))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
@@ -163,5 +163,74 @@ class ChildControllerTest {
         mockMvc.perform(get("/api/guardians/me/children"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 등록하면_응답과_목록에_지역이_나온다() throws Exception {
+        mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "김아이", "regionName": "대구광역시 북구"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.regionName").value("대구광역시 북구"));
+
+        mockMvc.perform(get("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].regionName").value("대구광역시 북구"));
+    }
+
+    @Test
+    void 지역이_없으면_400과_INVALID_INPUT() throws Exception {
+        mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "김아이"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("regionName"));
+    }
+
+    @Test
+    void 빈_문자열_지역도_오류_하나만_돌려준다() throws Exception {
+        mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "김아이", "regionName": ""}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("regionName"));
+    }
+
+    @Test
+    void 목록에_없는_지역이면_400() throws Exception {
+        mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "김아이", "regionName": "대구 북구"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("regionName"))
+                .andExpect(jsonPath("$.errors[0].message").value("지역을 목록에서 골라 주세요."));
+    }
+
+    @Test
+    void 지역_앞뒤_공백은_다듬어_저장한다() throws Exception {
+        mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "김아이", "regionName": " 대구광역시 북구 "}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.regionName").value("대구광역시 북구"));
     }
 }

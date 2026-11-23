@@ -44,7 +44,7 @@ class ChildAuthControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name": "김아이"}
+                                {"name": "김아이", "regionName": "대구광역시 북구"}
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
