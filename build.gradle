@@ -25,6 +25,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'
+    // SQS 수신. Spring Cloud AWS는 호환 표에 Spring Boot 4.1이 없어서 AWS SDK v2를 직접 쓴다.
+    implementation platform('software.amazon.awssdk:bom:2.59.7')
+    implementation 'software.amazon.awssdk:sqs'
     compileOnly 'org.projectlombok:lombok'
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
