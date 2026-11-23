@@ -97,7 +97,7 @@ Authorization: Bearer eyJ...
 ```
 
 - 토큰은 HS256으로 서명하고, 유효기간은 `jwt.access-token-expiry`(기본 24시간)다. refresh token은 아직 없다.
-- 서명 키는 환경변수 `JWT_SECRET`(32바이트 이상, Base64)으로 넣는다. `application.yml`의 기본값은 로컬 개발용이라 배포 서버에서는 반드시 바꾼다. 만드는 법: `openssl rand -base64 32`
+- 서명 키는 환경변수 `JWT_SECRET`(32바이트 이상, Base64)으로 넣는다. 기본값이 없어서, 로컬에서는 `.env`에 넣어야 서버가 뜬다. 키가 없거나 32바이트보다 짧으면 서버가 뜨지 않는다. 만드는 법: `openssl rand -base64 32`
 - 토큰의 `sub`는 사용자 id, `role`은 역할(`GUARDIAN`)이다. 컨트롤러에서는 `@AuthenticationPrincipal Jwt jwt`로 받아 `jwt.getSubject()`로 id를 꺼낸다. 요청 값으로 id를 받지 않는다.
 - 로그인 실패는 아이디가 없을 때와 비밀번호가 틀릴 때 모두 `401`(`code`: `INVALID_CREDENTIALS`)이다.
 

@@ -20,9 +20,23 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 @EnableConfigurationProperties(JwtProperties.class)
 public class JwtConfig {
 
+    // HS256은 256비트(32바이트) 이상의 키가 필요하다.
+    private static final int MIN_KEY_BYTES = 32;
+
+    /**
+     * 서명 키를 만든다. 키가 없거나 짧으면 첫 로그인이 아니라 서버를 띄울 때 바로 실패시킨다.
+     */
     @Bean
     SecretKey jwtSecretKey(JwtProperties properties) {
-        byte[] keyBytes = Base64.getDecoder().decode(properties.secret());
+        String secret = properties.secret();
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT 서명 키가 없습니다. 환경변수 JWT_SECRET을 넣어 주세요.");
+        }
+        byte[] keyBytes = Base64.getDecoder().decode(secret.trim());
+        if (keyBytes.length < MIN_KEY_BYTES) {
+            throw new IllegalStateException(
+                    "JWT 서명 키는 32바이트 이상이어야 합니다. 만드는 법: openssl rand -base64 32");
+        }
         return new SecretKeySpec(keyBytes, "HmacSHA256");
     }
 

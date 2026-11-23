@@ -13,7 +13,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 class JwtIssuerTest {
 
-    private static final String SECRET = "VjpZEDC7r83CBPOS2XviJ35Ia23to+ozxQHDVX6NLxY=";
+    private static final String SECRET = "9i572DCE/RTpi2leRs1azLC2OVX2rf+a2qau7YAFPFk=";
 
     private final JwtConfig jwtConfig = new JwtConfig();
     private final JwtProperties properties = new JwtProperties(SECRET, Duration.ofHours(24));
@@ -54,5 +54,25 @@ class JwtIssuerTest {
 
         assertThatThrownBy(() -> jwtDecoder.decode(tokenFromOtherServer))
                 .isInstanceOf(BadJwtException.class);
+    }
+
+    @Test
+    void 서명_키가_비어_있으면_서버가_뜨지_않는다() {
+        JwtProperties blank = new JwtProperties(" ", Duration.ofHours(24));
+
+        assertThatThrownBy(() -> jwtConfig.jwtSecretKey(blank))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("JWT_SECRET");
+    }
+
+    @Test
+    void 서명_키가_32바이트보다_짧으면_서버가_뜨지_않는다() {
+        // 16바이트를 Base64로 만든 값
+        JwtProperties shortKey = new JwtProperties(
+                Base64.getEncoder().encodeToString(new byte[16]), Duration.ofHours(24));
+
+        assertThatThrownBy(() -> jwtConfig.jwtSecretKey(shortKey))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("32바이트");
     }
 }
