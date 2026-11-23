@@ -43,4 +43,12 @@ public class Child extends BaseTimeEntity {
         this.guardian = guardian;
         this.name = name;
     }
+
+    /**
+     * 새 연결 코드를 붙인다. 이전 코드가 있었다면 덮어써서 더는 쓸 수 없게 된다.
+     */
+    public void issueLinkCode(String linkCode, Instant expiresAt) {
+        this.linkCode = linkCode;
+        this.linkCodeExpiresAt = expiresAt;
+    }
 }

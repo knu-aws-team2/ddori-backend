@@ -1,0 +1,114 @@
+package com.knuawsteam2.backend.account;
+
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.knuawsteam2.backend.TestcontainersConfiguration;
+import com.knuawsteam2.backend.global.security.JwtIssuer;
+import com.knuawsteam2.backend.global.security.Role;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+@Transactional
+class ChildControllerTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JwtIssuer jwtIssuer;
+
+    @Autowired
+    GuardianRepository guardianRepository;
+
+    String guardianToken;
+
+    @BeforeEach
+    void setUp() {
+        Guardian guardian = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
+        guardianToken = jwtIssuer.issueAccessToken(guardian.getId(), Role.GUARDIAN);
+    }
+
+    @Test
+    void 보호자가_아이를_등록하면_201과_6자리_연결_코드를_돌려준다() throws Exception {
+        mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "김아이"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNumber())
+                .andExpect(jsonPath("$.name").value("김아이"))
+                .andExpect(jsonPath("$.linkCode").value(matchesPattern("^\\d{6}$")))
+                .andExpect(jsonPath("$.linkCodeExpiresAt").isString());
+    }
+
+    @Test
+    void 등록한_아이가_목록에_나오고_목록에는_연결_코드가_없다() throws Exception {
+        mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "김아이"}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("김아이"))
+                .andExpect(jsonPath("$[0].linkCode").doesNotExist());
+    }
+
+    @Test
+    void 이름이_비어_있으면_400과_INVALID_INPUT을_돌려준다() throws Exception {
+        mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": " "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.errors[0].field").value("name"));
+    }
+
+    @Test
+    void 아이_토큰으로_부르면_403과_FORBIDDEN을_돌려준다() throws Exception {
+        String childToken = jwtIssuer.issueAccessToken(1L, Role.CHILD);
+
+        mockMvc.perform(post("/api/guardians/me/children")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "김아이"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void 토큰_없이_부르면_403이_아니라_401을_돌려준다() throws Exception {
+        mockMvc.perform(get("/api/guardians/me/children"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+}
