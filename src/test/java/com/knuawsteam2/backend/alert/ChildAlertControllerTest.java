@@ -309,6 +309,41 @@ class ChildAlertControllerTest {
     }
 
     @Test
+    void 단건에_재난_종류에_맞는_행동_카드가_순서대로_나온다() throws Exception {
+        DisasterAlert alert = done(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofMinutes(5)));
+
+        mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.actionCards.length()").value(6))
+                .andExpect(jsonPath("$.actionCards[0].step").value(1))
+                .andExpect(jsonPath("$.actionCards[0].text").value("흔들리면 책상 밑으로 들어가 책상 다리를 꼭 잡아요."))
+                .andExpect(jsonPath("$.actionCards[5].step").value(6))
+                // 근거 원문과 출처는 검수용이라 아이 응답에 내보내지 않는다.
+                .andExpect(jsonPath("$.actionCards[0].sourceQuote").doesNotExist())
+                .andExpect(jsonPath("$.actionCards[0].sourceUrl").doesNotExist());
+    }
+
+    @Test
+    void 단건_카드가_없는_재난_종류는_actionCards가_빈_배열() throws Exception {
+        DisasterAlert alert = done(DAEGU_BUKGU, "기타", Instant.now().minus(Duration.ofMinutes(5)));
+
+        mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.actionCards").isArray())
+                .andExpect(jsonPath("$.actionCards.length()").value(0));
+    }
+
+    @Test
+    void 목록에는_actionCards가_없다() throws Exception {
+        DisasterAlert alert = done(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofMinutes(5)));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(alert.getId()))
+                .andExpect(jsonPath("$[0].actionCards").doesNotExist());
+    }
+
+    @Test
     void 보호자_토큰은_403_FORBIDDEN() throws Exception {
         String token = jwtIssuer.issueAccessToken(guardian.getId(), Role.GUARDIAN);
 
