@@ -140,12 +140,31 @@ def test_생성일시는_한국_시간으로_읽는다(crt_dt):
     assert message["issuedAt"] == "2026-11-20T10:15:00+09:00"
 
 
-@pytest.mark.parametrize("field", ["SN", "MSG_CN", "RCPTN_RGN_NM", "EMRG_STEP_NM", "DST_SE_NM", "CRT_DT"])
+@pytest.mark.parametrize("field", ["SN", "MSG_CN", "RCPTN_RGN_NM", "EMRG_STEP_NM", "CRT_DT"])
 def test_필수값이_없으면_건너뛴다(field):
     item = api_item()
     item[field] = " " if field != "SN" else None
 
     assert collector.to_message(item) is None
+
+
+# 1년치 조회에서 DST_SE_NM이 null(DST_SE_ID "X")로 온 기상청 문자 두 종류
+@pytest.mark.parametrize(("dst_se_nm", "msg_cn", "expected"), [
+    (None, "[기상청] 대구 북구 50mm/h 이상 강한 비로 침수 등 우려. 위험지역 접근 금지", "호우"),
+    ("", "[기상청] 대구 북구 5cm/h 이상 강한 눈. 외출 자제, 안전에 유의", "대설"),
+    (None, "[기상청] 대구 북구 기상 특보 발효. 안전에 유의", "기타"),
+])
+def test_재난_종류가_비어_있으면_본문으로_추정한다(dst_se_nm, msg_cn, expected):
+    message = collector.to_message(api_item(DST_SE_NM=dst_se_nm, DST_SE_ID="X", MSG_CN=msg_cn))
+
+    assert message["disasterType"] == expected
+    assert message["message"] == msg_cn
+
+
+def test_재난_종류가_있으면_본문과_상관없이_그대로_쓴다():
+    message = collector.to_message(api_item(DST_SE_NM="지진", MSG_CN="50mm/h 이상 강한 비"))
+
+    assert message["disasterType"] == "지진"
 
 
 def test_생성일시_형식이_틀리면_건너뛴다():

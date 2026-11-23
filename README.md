@@ -213,7 +213,7 @@ SQS 메시지 본문은 JSON이고, 필드는 `alert/DisasterMessage`와 1:1로 
 | `message` | `MSG_CN` | 문자열 |
 | `regionName` | `RCPTN_RGN_NM` | 문자열. 여러 지역은 쉼표로 구분 |
 | `emergencyStep` | `EMRG_STEP_NM` | 문자열. 20자 이하 |
-| `disasterType` | `DST_SE_NM` | 문자열. 30자 이하 |
+| `disasterType` | `DST_SE_NM` | 문자열. 30자 이하. API 값이 비어 있으면 Lambda가 본문으로 채운다: `mm/h`가 있으면 `호우`, `cm/h`가 있으면 `대설`, 둘 다 없으면 `기타`. 기상청이 직접 보낸 강한 비·눈 문자가 `DST_SE_NM` 없이 온다. |
 | `issuedAt` | `CRT_DT` | ISO-8601에 시간대를 붙인 값. API 값에 시간대가 없어서 한국 시간(`+09:00`)으로 본다. |
 
 모든 필드가 필수다. Spring Boot는 JSON 형식이 틀리거나 필수값이 없는 메시지를 로그만 남기고 지운다. 로그에는 메시지 id와 필드 이름만 남기고 본문은 남기지 않는다. 저장 중 오류가 나면 메시지를 지우지 않고, SQS가 가시성 제한 시간 뒤에 다시 준다.

@@ -128,15 +128,25 @@ def parse_response(data):
 
 
 def to_message(item):
-    """API 문자 한 건을 SQS 메시지 본문(dict)으로 바꾼다. 필수값이 없거나 형식이 틀리면 None."""
+    """API 문자 한 건을 SQS 메시지 본문(dict)으로 바꾼다. 필수값이 없거나 형식이 틀리면 None.
+
+    재난 종류(DST_SE_NM)만은 비어 있어도 건너뛰지 않고 본문으로 추정한다. (infer_disaster_type)
+    """
     serial_number = item.get("SN")
     message = {}
     for api_field, message_field in FIELD_MAP.items():
         value = item.get(api_field)
-        if value is None or str(value).strip() == "":
+        if _is_blank(value):
+            if api_field == "DST_SE_NM":
+                continue
             logger.warning("필수값이 없는 재난문자를 건너뛴다 SN=%s field=%s", serial_number, api_field)
             return None
         message[message_field] = str(value)
+
+    if "disasterType" not in message:
+        message["disasterType"] = infer_disaster_type(message["message"])
+        logger.info("재난 종류가 없는 재난문자를 본문으로 추정했다 SN=%s disasterType=%s",
+                    serial_number, message["disasterType"])
 
     issued_at = parse_crt_dt(item.get("CRT_DT"))
     if issued_at is None:
@@ -144,6 +154,25 @@ def to_message(item):
         return None
     message["issuedAt"] = issued_at.isoformat()
     return message
+
+
+def infer_disaster_type(text):
+    """재난 종류(DST_SE_NM)가 빈 문자의 종류를 본문으로 추정한다.
+
+    1년치(19,602건)를 조회해 보니 기상청이 직접 보낸 41건이 DST_SE_NM null, DST_SE_ID "X"였다.
+    - "50mm/h 이상 강한 비" 30건(긴급재난) -> 호우
+    - "5cm/h 이상 강한 눈" 11건(안전안내) -> 대설
+    호우 기본 문장과 행동 카드를 받게 하려고 "기타" 대신 추정한다. 단서가 없으면 "기타"다.
+    """
+    if "mm/h" in text:
+        return "호우"
+    if "cm/h" in text:
+        return "대설"
+    return "기타"
+
+
+def _is_blank(value):
+    return value is None or str(value).strip() == ""
 
 
 def parse_crt_dt(value):
