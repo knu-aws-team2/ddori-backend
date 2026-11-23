@@ -13,6 +13,7 @@ import com.knuawsteam2.backend.account.Guardian;
 import com.knuawsteam2.backend.account.GuardianRepository;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +40,9 @@ class ChildAlertReplyControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Autowired
     JwtIssuer jwtIssuer;
@@ -216,6 +220,8 @@ class ChildAlertReplyControllerTest {
         String first = reply(tokenA, alert.getId(), "{\"status\":\"HELP\",\"location\":" + LOCATION_JSON + "}")
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String firstRespondedAt = com.jayway.jsonpath.JsonPath.read(first, "$.respondedAt");
+        entityManager.flush();
+        entityManager.clear();
 
         reply(tokenA, alert.getId(), "{\"status\":\"HELP\"}")
                 .andExpect(status().isOk())
@@ -228,6 +234,8 @@ class ChildAlertReplyControllerTest {
         String first = reply(tokenA, alert.getId(), "{\"status\":\"SAFE\"}")
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String firstRespondedAt = com.jayway.jsonpath.JsonPath.read(first, "$.respondedAt");
+        entityManager.flush();
+        entityManager.clear();
 
         reply(tokenA, alert.getId(), "{\"status\":\"SAFE\"}")
                 .andExpect(status().isOk())
@@ -249,7 +257,8 @@ class ChildAlertReplyControllerTest {
     void 토큰이_없으면_401() throws Exception {
         mockMvc.perform(put("/api/children/me/alerts/" + alert.getId() + "/reply")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SAFE\"}"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
     @Test

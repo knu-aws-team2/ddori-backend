@@ -5,6 +5,7 @@ import com.knuawsteam2.backend.account.ChildRepository;
 import com.knuawsteam2.backend.global.exception.BusinessException;
 import com.knuawsteam2.backend.global.exception.ErrorCode;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -31,7 +32,8 @@ public class AlertReplyService {
             throw new LocationNotAllowedException();
         }
         DisasterAlert alert = childAlertService.findReceivedAlert(child, alertId);
-        Instant now = Instant.now();
+        // PostgreSQL TIMESTAMPTZ 는 마이크로초까지라 응답 시각을 같은 정밀도로 맞춘다.
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
         AlertReply reply = alertReplyRepository.findByChildIdAndAlertId(childId, alertId).orElse(null);
         boolean saved;
