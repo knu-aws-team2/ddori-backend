@@ -27,12 +27,15 @@ public class SecurityConfig {
                         // 로그인 없이 부를 API는 경로 단위로 하나씩 연다.
                         .requestMatchers(HttpMethod.POST, "/api/auth/guardian/signup").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/guardian/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/child/login").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         // 시연용 모의 재난문자 API. 배포 전에 막을지 다시 정한다.
                         .requestMatchers("/api/mock/**").permitAll()
                         // 보호자 API는 보호자 토큰만 부른다. 아이 토큰의 sub(아이 id)로 보호자 정보를 보지 못하게 한다.
                         .requestMatchers("/api/guardians/**").hasRole(Role.GUARDIAN.name())
+                        // 아이 API는 아이 토큰만 부른다. 보호자 토큰의 sub(보호자 id)로 아이 정보를 보지 못하게 한다.
+                        .requestMatchers("/api/children/**").hasRole(Role.CHILD.name())
                         .anyRequest().authenticated())
                 // Authorization: Bearer 헤더의 JWT를 JwtDecoder(JwtConfig)로 검증한다.
                 // 토큰이 잘못되면 기본 처리기 대신 우리 진입점이 ProblemDetail 401로 응답한다.

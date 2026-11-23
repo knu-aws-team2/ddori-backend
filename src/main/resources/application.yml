@@ -19,6 +19,7 @@ jwt:
   # 기본값을 두지 않는다. 로컬은 .env, 배포 서버는 환경변수 JWT_SECRET으로 넣는다. 없으면 서버가 뜨지 않는다.
   secret: ${JWT_SECRET}
   access-token-expiry: 24h
+  child-access-token-expiry: 30d
 
 ai:
   provider: ${AI_PROVIDER:gemini}

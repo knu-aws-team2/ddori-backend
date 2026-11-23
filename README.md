@@ -96,16 +96,32 @@ GET /api/guardians/me
 Authorization: Bearer eyJ...
 ```
 
-- 토큰은 HS256으로 서명하고, 유효기간은 `jwt.access-token-expiry`(기본 24시간)다. refresh token은 아직 없다.
+- 토큰은 HS256으로 서명한다. 유효기간은 보호자 `jwt.access-token-expiry`(기본 24시간), 아이 `jwt.child-access-token-expiry`(기본 30일)다. 아이 토큰은 재난이 났을 때 로그아웃돼 있지 않게 길게 둔다. refresh token은 아직 없다.
 - 서명 키는 환경변수 `JWT_SECRET`(32바이트 이상, Base64)으로 넣는다. 기본값이 없어서, 로컬에서는 `.env`에 넣어야 서버가 뜬다. 키가 없거나 32바이트보다 짧으면 서버가 뜨지 않는다. 만드는 법: `openssl rand -base64 32`
-- 토큰의 `sub`는 사용자 id, `role`은 역할(`GUARDIAN`)이다. 컨트롤러에서는 `@AuthenticationPrincipal Jwt jwt`로 받아 `JwtSubjects.userId(jwt)`로 id를 꺼낸다. `sub`가 숫자가 아니면 `401`(`UNAUTHORIZED`)이다. 요청 값으로 id를 받지 않는다.
+- 토큰의 `sub`는 사용자 id, `role`은 역할(`GUARDIAN` 또는 `CHILD`)이다. 보호자 1번과 아이 1번은 `role`로 구분한다. 컨트롤러에서는 `@AuthenticationPrincipal Jwt jwt`로 받아 `JwtSubjects.userId(jwt)`로 id를 꺼낸다. `sub`가 숫자가 아니면 `401`(`UNAUTHORIZED`)이다. 요청 값으로 id를 받지 않는다.
 - 로그인 실패는 아이디가 없을 때와 비밀번호가 틀릴 때 모두 `401`(`code`: `INVALID_CREDENTIALS`)이다.
-- 역할마다 부를 수 있는 경로는 `SecurityConfig`에서 `hasRole`로 막는다. 지금은 `/api/guardians/**`를 `GUARDIAN`만 부를 수 있다. 역할이 맞지 않으면 `403`(`code`: `FORBIDDEN`)이다.
+- 역할마다 부를 수 있는 경로는 `SecurityConfig`에서 `hasRole`로 막는다. 지금은 `/api/guardians/**`를 `GUARDIAN`만, `/api/children/**`를 `CHILD`만 부를 수 있다. 역할이 맞지 않으면 `403`(`code`: `FORBIDDEN`)이다.
+
+**아이 로그인**
+
+아이는 아이디·비밀번호가 없다. 보호자가 아이를 등록하거나 코드를 재발급하면 6자리 연결 코드를 받고, 아이 기기에서 그 코드로 로그인한다.
+
+```
+POST /api/guardians/me/children  {"name": "김아이"}           (보호자 토큰)
+→ 201 {"id": 10, "name": "김아이", "linkCode": "482913", "linkCodeExpiresAt": "..."}
+
+POST /api/auth/child/login  {"linkCode": "482913"}           (토큰 없음)
+→ 200 {"accessToken": "eyJ...", "expiresIn": 2592000}
+```
+
+- 코드는 10분 동안 한 번만 쓸 수 있다. 로그인에 쓰거나 재발급하면 이전 코드는 바로 못 쓴다.
+- 코드가 없거나 만료됐거나 이미 썼으면 모두 `401`(`code`: `INVALID_LINK_CODE`)이다.
 
 **프론트엔드에서 지킬 것**
 
 - `/api/auth/**`(가입, 로그인)에는 토큰을 붙이지 않는다. 잘못되거나 만료된 토큰이 붙어 있으면 열린 주소라도 `401`(`UNAUTHORIZED`)이 난다.
-- `UNAUTHORIZED`를 받으면 저장한 토큰을 지우고 로그인 화면으로 보낸다. `INVALID_CREDENTIALS`는 입력을 다시 받는다.
+- `UNAUTHORIZED`를 받으면 저장한 토큰을 지우고 로그인 화면으로 보낸다. `INVALID_CREDENTIALS`, `INVALID_LINK_CODE`는 입력을 다시 받는다.
+- `FORBIDDEN`은 다른 역할의 화면으로 잘못 들어간 경우다. 토큰을 지우지 않는다.
 
 ## 에러 응답
 

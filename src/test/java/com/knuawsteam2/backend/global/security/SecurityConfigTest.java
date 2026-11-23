@@ -149,6 +149,17 @@ class SecurityConfigTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
+    @Test
+    void 보호자_토큰으로_아이_주소를_부르면_403과_FORBIDDEN을_돌려준다() throws Exception {
+        // 보호자 1번 토큰의 sub로 아이 1번 정보를 보지 못하게 한다. 아이 API(#7)가 생기기 전에 미리 막는다.
+        String guardianToken = tokenWith("1", Role.GUARDIAN.name());
+
+        mockMvc.perform(get("/api/children/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
     private String tokenWith(String subject, String role) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()

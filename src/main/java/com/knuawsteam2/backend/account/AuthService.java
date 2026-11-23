@@ -84,6 +84,6 @@ public class AuthService {
         }
 
         String accessToken = jwtIssuer.issueAccessToken(guardian.getId(), Role.GUARDIAN);
-        return new LoginResponse(accessToken, jwtProperties.accessTokenExpiry().toSeconds());
+        return new LoginResponse(accessToken, jwtProperties.expiryOf(Role.GUARDIAN).toSeconds());
     }
 }
