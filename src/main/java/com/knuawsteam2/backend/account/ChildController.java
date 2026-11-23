@@ -1,5 +1,6 @@
 package com.knuawsteam2.backend.account;
 
+import com.knuawsteam2.backend.global.security.JwtSubjects;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -36,7 +37,7 @@ public class ChildController {
     public ChildCreateResponse create(@AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody ChildCreateRequest request) {
         // 어느 보호자의 아이인지는 요청 본문이 아니라 토큰에서 정한다.
-        Long guardianId = Long.valueOf(jwt.getSubject());
+        Long guardianId = JwtSubjects.userId(jwt);
         return childService.createChild(guardianId, request);
     }
 
@@ -45,7 +46,7 @@ public class ChildController {
             description = "로그인한 보호자가 등록한 아이를 등록한 순서대로 돌려준다. 보호자 토큰이 필요하다.")
     @GetMapping
     public List<ChildResponse> list(@AuthenticationPrincipal Jwt jwt) {
-        Long guardianId = Long.valueOf(jwt.getSubject());
+        Long guardianId = JwtSubjects.userId(jwt);
         return childService.getChildren(guardianId);
     }
 
@@ -57,7 +58,7 @@ public class ChildController {
                     내 아이가 아니거나 없는 아이면 404(CHILD_NOT_FOUND)를 돌려준다.""")
     @PostMapping("/{childId}/link-code")
     public LinkCodeResponse reissueLinkCode(@AuthenticationPrincipal Jwt jwt, @PathVariable Long childId) {
-        Long guardianId = Long.valueOf(jwt.getSubject());
+        Long guardianId = JwtSubjects.userId(jwt);
         return childService.reissueLinkCode(guardianId, childId);
     }
 }
