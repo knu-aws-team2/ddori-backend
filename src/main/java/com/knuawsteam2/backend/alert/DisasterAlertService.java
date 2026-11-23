@@ -1,18 +1,23 @@
 package com.knuawsteam2.backend.alert;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 재난문자를 받아 재난 알림을 만드는 곳.
  * 모의 재난문자 API와 SQS 수신(#13)이 모두 이 서비스를 부른다.
+ * 새 알림은 커밋 후 쉬운 말 변환을 시작한다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DisasterAlertService {
 
     private final DisasterAlertRepository disasterAlertRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 같은 일련번호로 이미 만든 알림이 있으면 새로 만들지 않고 그 알림을 돌려준다.
@@ -23,7 +28,25 @@ public class DisasterAlertService {
     public ReceiveResult receive(DisasterMessage message) {
         return disasterAlertRepository.findBySerialNumber(message.serialNumber())
                 .map(existing -> new ReceiveResult(existing, false))
-                .orElseGet(() -> new ReceiveResult(disasterAlertRepository.save(new DisasterAlert(message)), true));
+                .orElseGet(() -> {
+                    DisasterAlert saved = disasterAlertRepository.save(new DisasterAlert(message));
+                    eventPublisher.publishEvent(new DisasterAlertCreatedEvent(saved.getId(), message));
+                    return new ReceiveResult(saved, true);
+                });
+    }
+
+    @Transactional
+    public void completeConversion(Long alertId, EasyMessage easyMessage, String convertedBy) {
+        disasterAlertRepository.findById(alertId).ifPresentOrElse(
+                alert -> alert.completeConversion(easyMessage, convertedBy),
+                () -> log.warn("변환 결과를 저장할 알림이 없다. alertId={}", alertId));
+    }
+
+    @Transactional
+    public void failConversion(Long alertId) {
+        disasterAlertRepository.findById(alertId).ifPresentOrElse(
+                DisasterAlert::failConversion,
+                () -> log.warn("변환 실패를 기록할 알림이 없다. alertId={}", alertId));
     }
 
     /**

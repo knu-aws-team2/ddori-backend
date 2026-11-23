@@ -2,7 +2,10 @@ package com.knuawsteam2.backend.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
 
 import com.knuawsteam2.backend.TestcontainersConfiguration;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
@@ -28,7 +31,7 @@ class AuthServiceTest {
     @MockitoSpyBean
     GuardianRepository guardianRepository;
 
-    @Autowired
+    @MockitoSpyBean
     PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -95,6 +98,14 @@ class AuthServiceTest {
     void 없는_아이디로_로그인하면_예외가_발생한다() {
         assertThatThrownBy(() -> authService.login(new LoginRequest("nobody01", "password123")))
                 .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    void 없는_아이디로_로그인해도_비밀번호_비교를_한_번_해서_응답_시간으로_가입_여부가_드러나지_않는다() {
+        assertThatThrownBy(() -> authService.login(new LoginRequest("nobody01", "password123")))
+                .isInstanceOf(InvalidCredentialsException.class);
+
+        verify(passwordEncoder).matches(eq("password123"), anyString());
     }
 
     @Test

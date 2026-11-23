@@ -1,5 +1,6 @@
 package com.knuawsteam2.backend.account;
 
+import com.knuawsteam2.backend.global.security.JwtSubjects;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,7 @@ public class GuardianController {
     @GetMapping("/me")
     public GuardianResponse me(@AuthenticationPrincipal Jwt jwt) {
         // 토큰의 sub가 보호자 id다. 요청에서 id를 받지 않으므로 남의 정보를 볼 수 없다.
-        Long guardianId = Long.valueOf(jwt.getSubject());
+        Long guardianId = JwtSubjects.userId(jwt);
         return guardianService.getGuardian(guardianId);
     }
 }

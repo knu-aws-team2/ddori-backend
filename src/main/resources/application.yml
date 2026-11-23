@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: optional:file:.env[.properties]
   application:
     name: backend
   datasource:
@@ -14,10 +16,20 @@ spring:
 
 jwt:
   # HS256 서명 키. 32바이트 이상을 Base64로 넣는다. 만드는 법: openssl rand -base64 32
-  # 기본값은 로컬 개발용이다. 배포 서버에서는 반드시 환경변수 JWT_SECRET으로 바꾼다.
-  secret: ${JWT_SECRET:VjpZEDC7r83CBPOS2XviJ35Ia23to+ozxQHDVX6NLxY=}
+  # 기본값을 두지 않는다. 로컬은 .env, 배포 서버는 환경변수 JWT_SECRET으로 넣는다. 없으면 서버가 뜨지 않는다.
+  secret: ${JWT_SECRET}
   access-token-expiry: 24h
   child-access-token-expiry: 30d
+
+ai:
+  provider: ${AI_PROVIDER:gemini}
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+    connect-timeout: 3s
+    read-timeout: 10s
+    retry-delay: 1s
 
 logging:
   level:

@@ -35,7 +35,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return createProblemDetail(ErrorCode.UNAUTHORIZED);
     }
 
-    // 로그인은 했지만 역할이 맞지 않으면(예: 아이 토큰으로 보호자 API 호출) SecurityConfig의 처리기가 이리로 넘긴다.
+    // 로그인은 했지만 역할이 맞지 않으면 SecurityConfig의 AccessDeniedHandler가 이 처리기로 넘긴다.
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDeniedException(AccessDeniedException e) {
         return createProblemDetail(ErrorCode.FORBIDDEN);

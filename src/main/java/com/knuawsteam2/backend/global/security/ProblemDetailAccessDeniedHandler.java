@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * 로그인은 했지만 권한이 없는 요청을 Spring MVC 예외 처리기로 넘긴다.
+ * 로그인은 했지만 역할이 맞지 않는 요청을 Spring MVC 예외 처리기로 넘긴다.
  * 그래서 403도 GlobalExceptionHandler가 다른 에러와 같은 ProblemDetail + code 형식으로 응답한다.
  */
 @Component

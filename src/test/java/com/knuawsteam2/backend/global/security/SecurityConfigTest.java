@@ -1,6 +1,7 @@
 package com.knuawsteam2.backend.global.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -85,5 +86,77 @@ class SecurityConfigTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 보호자가_아닌_역할의_토큰으로_보호자_주소를_부르면_403과_FORBIDDEN을_돌려준다() throws Exception {
+        // 아이 토큰(#4)이 생겼을 때를 가정한다. 아이 1번 토큰으로 보호자 1번 정보를 볼 수 없어야 한다.
+        String childToken = tokenWith("1", "CHILD");
+
+        mockMvc.perform(get("/api/guardians/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.instance").value("/api/guardians/me"));
+    }
+
+    @Test
+    void 역할이_없는_토큰으로_보호자_주소를_부르면_403을_돌려준다() throws Exception {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject("1")
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(600))
+                .build();
+        String noRoleToken = jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
+
+        mockMvc.perform(get("/api/guardians/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + noRoleToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void 서명은_맞지만_sub가_숫자가_아니면_401과_UNAUTHORIZED를_돌려준다() throws Exception {
+        String badSubjectToken = tokenWith("not-a-number", Role.GUARDIAN.name());
+
+        mockMvc.perform(get("/api/guardians/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + badSubjectToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 만료된_토큰을_붙여_로그인하면_열린_주소라도_401과_UNAUTHORIZED를_돌려준다() throws Exception {
+        // 토큰 검증 필터가 permitAll 확인보다 먼저 돈다. README의 프론트엔드 규칙이 이 동작에 기대므로 고정해 둔다.
+        Instant past = Instant.now().minusSeconds(600);
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject("1")
+                .claim(JwtIssuer.ROLE_CLAIM, Role.GUARDIAN.name())
+                .issuedAt(past)
+                .expiresAt(past.plusSeconds(60))
+                .build();
+        String expired = jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
+
+        mockMvc.perform(post("/api/auth/guardian/login")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + expired)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"loginId": "parent01", "password": "password123"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    private String tokenWith(String subject, String role) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject(subject)
+                .claim(JwtIssuer.ROLE_CLAIM, role)
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(600))
+                .build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
     }
 }

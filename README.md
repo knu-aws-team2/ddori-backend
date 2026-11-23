@@ -57,6 +57,8 @@ JDK는 EC2, Lambda와 같은 Amazon Corretto 21로 맞춘다. 다른 JDK가 있�
 2. 서버를 실행한다. macOS는 `./gradlew bootRun`, Windows는 `gradlew.bat bootRun`. IntelliJ에서는 `BackendApplication`을 실행해도 된다.
 3. 로그에 `HikariPool-1 - Start completed`가 나오면 DB에 연결된 것이다.
 
+비밀 값은 레포 루트의 `.env`에 넣으면 서버가 읽는다. 변수 이름은 `.env.example`을 본다.
+
 DB 접속 정보는 `compose.yaml`과 `application.yml`에 있다. 다른 DB에 붙일 때는 코드를 바꾸지 않고 환경변수 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 넣는다.
 
 | 명령 | 하는 일 |
@@ -95,9 +97,10 @@ Authorization: Bearer eyJ...
 ```
 
 - 토큰은 HS256으로 서명한다. 유효기간은 보호자 `jwt.access-token-expiry`(기본 24시간), 아이 `jwt.child-access-token-expiry`(기본 30일)다. 아이 토큰은 재난이 났을 때 로그아웃돼 있지 않게 길게 둔다. refresh token은 아직 없다.
-- 서명 키는 환경변수 `JWT_SECRET`(32바이트 이상, Base64)으로 넣는다. `application.yml`의 기본값은 로컬 개발용이라 배포 서버에서는 반드시 바꾼다. 만드는 법: `openssl rand -base64 32`
-- 토큰의 `sub`는 사용자 id, `role`은 역할(`GUARDIAN` 또는 `CHILD`)이다. 보호자 1번과 아이 1번은 `role`로 구분한다. 컨트롤러에서는 `@AuthenticationPrincipal Jwt jwt`로 받아 `jwt.getSubject()`로 id를 꺼낸다. 요청 값으로 id를 받지 않는다.
+- 서명 키는 환경변수 `JWT_SECRET`(32바이트 이상, Base64)으로 넣는다. 기본값이 없어서, 로컬에서는 `.env`에 넣어야 서버가 뜬다. 키가 없거나 32바이트보다 짧으면 서버가 뜨지 않는다. 만드는 법: `openssl rand -base64 32`
+- 토큰의 `sub`는 사용자 id, `role`은 역할(`GUARDIAN` 또는 `CHILD`)이다. 보호자 1번과 아이 1번은 `role`로 구분한다. 컨트롤러에서는 `@AuthenticationPrincipal Jwt jwt`로 받아 `JwtSubjects.userId(jwt)`로 id를 꺼낸다. `sub`가 숫자가 아니면 `401`(`UNAUTHORIZED`)이다. 요청 값으로 id를 받지 않는다.
 - 로그인 실패는 아이디가 없을 때와 비밀번호가 틀릴 때 모두 `401`(`code`: `INVALID_CREDENTIALS`)이다.
+- 역할마다 부를 수 있는 경로는 `SecurityConfig`에서 `hasRole`로 막는다. 지금은 `/api/guardians/**`를 `GUARDIAN`만 부를 수 있다. 역할이 맞지 않으면 `403`(`code`: `FORBIDDEN`)이다.
 
 **아이 로그인**
 
@@ -113,10 +116,6 @@ POST /api/auth/child/login  {"linkCode": "482913"}           (토큰 없음)
 
 - 코드는 10분 동안 한 번만 쓸 수 있다. 로그인에 쓰거나 재발급하면 이전 코드는 바로 못 쓴다.
 - 코드가 없거나 만료됐거나 이미 썼으면 모두 `401`(`code`: `INVALID_LINK_CODE`)이다.
-
-**역할별 접근 제한**
-
-`/api/guardians/**`는 보호자 토큰만 부를 수 있다. 아이 토큰으로 부르면 `403`(`code`: `FORBIDDEN`)이다. 역할을 제한할 경로는 `SecurityConfig`에 `hasRole(...)`로 추가한다.
 
 **프론트엔드에서 지킬 것**
 
