@@ -38,13 +38,17 @@ public class ChildAlertService {
 
     /** 기간 제한 없이 아이 지역에 해당하는 알림 한 건을 돌려준다. */
     public ChildAlertResponse getAlert(Long childId, Long alertId) {
-        String regionName = findChild(childId).getRegionName();
+        return ChildAlertResponse.from(findReceivedAlert(findChild(childId), alertId));
+    }
+
+    /** 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 모두 AlertNotFoundException 이다. */
+    DisasterAlert findReceivedAlert(Child child, Long alertId) {
+        String regionName = child.getRegionName();
         if (regionName == null) {
             throw new AlertNotFoundException();
         }
         return disasterAlertRepository.findById(alertId)
                 .filter(alert -> RegionMatcher.matches(alert.getRegionName(), regionName))
-                .map(ChildAlertResponse::from)
                 .orElseThrow(AlertNotFoundException::new);
     }
 
