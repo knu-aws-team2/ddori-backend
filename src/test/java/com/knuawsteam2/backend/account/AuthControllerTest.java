@@ -65,6 +65,33 @@ class AuthControllerTest {
     }
 
     @Test
+    void 비밀번호에_ASCII가_아닌_문자가_있으면_400을_돌려준다() throws Exception {
+        // 한글 25자는 64자 이하지만 UTF-8로 75바이트라 BCrypt 제한(72바이트)을 넘는다.
+        String body = """
+                {"loginId": "parent01", "password": "가나다라마바사아자차카타파하가나다라마바사아자차카타", "name": "김보호"}
+                """;
+
+        mockMvc.perform(post(SIGNUP_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.errors[0].field").value("password"));
+
+        assertThat(guardianRepository.existsByLoginId("parent01")).isFalse();
+    }
+
+    @Test
+    void 지원하지_않는_Content_Type이면_415와_상태_이름_code를_돌려준다() throws Exception {
+        mockMvc.perform(post(SIGNUP_URL)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("parent01"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_TYPE"));
+    }
+
+    @Test
     void JSON_형식이_깨지면_400과_INVALID_REQUEST_BODY를_돌려준다() throws Exception {
         mockMvc.perform(post(SIGNUP_URL)
                         .contentType(MediaType.APPLICATION_JSON)
