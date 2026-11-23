@@ -22,7 +22,8 @@ MVP 카드 묶음은 4개다. 재난문자의 재난 종류(`DST_SE_NM`)로 카�
 | 더위 | `폭염` | [heat-wave.md](heat-wave.md) |
 
 - 표에 없는 값(`기타` 등)은 카드 없이 기본 문장만 보여 준다.
-- `DST_SE_NM`이 비어 있는 기상청 문자(강한 비, 강한 눈)를 어떻게 처리할지는 아직 정하지 않았다.
+- `DST_SE_NM`이 비어 있는 기상청 문자는 수집 Lambda가 본문으로 채운다. `mm/h`가 있으면 `호우`(비·물 카드), `cm/h`가 있으면 `대설`, 나머지는 `기타`다. ([#24](https://github.com/knu-aws-team2/backend/pull/24))
+- 아이 말투로 바꾼 카드 문장은 [action-cards/cards.md](../action-cards/cards.md)에 있다.
 
 ## 원문을 다시 가져올 때
 

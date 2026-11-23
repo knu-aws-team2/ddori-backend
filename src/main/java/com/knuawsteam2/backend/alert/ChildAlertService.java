@@ -22,6 +22,7 @@ public class ChildAlertService {
     private final ChildRepository childRepository;
     private final DisasterAlertRepository disasterAlertRepository;
     private final AlertReplyRepository alertReplyRepository;
+    private final ActionCardService actionCardService;
 
     /** 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. */
     public List<ChildAlertResponse> getAlerts(Long childId) {
@@ -37,13 +38,14 @@ public class ChildAlertService {
                 .toList();
     }
 
-    /** 기간 제한 없이 아이 지역에 해당하는 알림 한 건을 이 아이가 남긴 응답과 함께 돌려준다. */
+    /** 기간 제한 없이 아이 지역에 해당하는 알림 한 건을 이 아이가 남긴 응답, 재난 종류에 맞는 행동 카드와 함께 돌려준다. */
     public ChildAlertDetailResponse getAlert(Long childId, Long alertId) {
         DisasterAlert alert = findReceivedAlert(findChild(childId), alertId);
         AlertReplyResponse myReply = alertReplyRepository.findByChildIdAndAlertId(childId, alertId)
                 .map(AlertReplyResponse::from)
                 .orElse(null);
-        return new ChildAlertDetailResponse(ChildAlertResponse.from(alert), myReply);
+        List<ActionCardResponse> actionCards = actionCardService.getCards(alert.getDisasterType());
+        return new ChildAlertDetailResponse(ChildAlertResponse.from(alert), myReply, actionCards);
     }
 
     /** 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 모두 AlertNotFoundException 이다. */
