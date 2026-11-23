@@ -13,6 +13,18 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("jwt")
 public record JwtProperties(String secret, Duration accessTokenExpiry, Duration childAccessTokenExpiry) {
 
+    // 유효기간 설정이 빠지면 첫 로그인에서 500이 나는 대신, 서버를 띄울 때 바로 실패시킨다.
+    public JwtProperties {
+        requirePositive(accessTokenExpiry, "jwt.access-token-expiry");
+        requirePositive(childAccessTokenExpiry, "jwt.child-access-token-expiry");
+    }
+
+    private static void requirePositive(Duration expiry, String name) {
+        if (expiry == null || expiry.isZero() || expiry.isNegative()) {
+            throw new IllegalStateException(name + " 설정이 없거나 0 이하입니다. application.yml을 확인해 주세요.");
+        }
+    }
+
     public Duration expiryOf(Role role) {
         // enum switch에 default를 두지 않았다. 역할이 새로 생기면 여기서 컴파일 에러가 나서 빠뜨리지 않는다.
         return switch (role) {
