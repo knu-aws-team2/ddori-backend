@@ -31,4 +31,16 @@ public class AuthController {
         Long id = authService.signup(request);
         return new SignupResponse(id);
     }
+
+    @Operation(
+            summary = "보호자 로그인",
+            description = """
+                    아이디와 비밀번호가 맞으면 200과 access token을 돌려준다.
+                    이후 API를 부를 때 `Authorization: Bearer {accessToken}` 헤더를 붙인다.
+                    아이디가 없거나 비밀번호가 틀리면 둘 다 401(INVALID_CREDENTIALS)을 돌려준다.
+                    빈 값이면 400(INVALID_INPUT)을 돌려준다.""")
+    @PostMapping("/login")
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+        return authService.login(request);
+    }
 }

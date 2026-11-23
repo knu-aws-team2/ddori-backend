@@ -1,5 +1,8 @@
 package com.knuawsteam2.backend.account;
 
+import com.knuawsteam2.backend.global.security.JwtIssuer;
+import com.knuawsteam2.backend.global.security.JwtProperties;
+import com.knuawsteam2.backend.global.security.Role;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,6 +18,8 @@ public class AuthService {
 
     private final GuardianRepository guardianRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtIssuer jwtIssuer;
+    private final JwtProperties jwtProperties;
 
     @Transactional
     public Long signup(SignupRequest request) {
@@ -51,5 +56,20 @@ public class AuthService {
             }
         }
         return false;
+    }
+
+    @Transactional(readOnly = true)
+    public LoginResponse login(LoginRequest request) {
+        // 아이디가 없으면 비밀번호가 틀렸을 때와 같은 예외를 던진다.
+        Guardian guardian = guardianRepository.findByLoginId(request.loginId())
+                .orElseThrow(InvalidCredentialsException::new);
+
+        // 저장된 해시와 입력한 비밀번호를 비교한다. 해시를 풀지 않고, 입력값을 같은 방식으로 해시해 비교한다.
+        if (!passwordEncoder.matches(request.password(), guardian.getPassword())) {
+            throw new InvalidCredentialsException();
+        }
+
+        String accessToken = jwtIssuer.issueAccessToken(guardian.getId(), Role.GUARDIAN);
+        return new LoginResponse(accessToken, jwtProperties.accessTokenExpiry().toSeconds());
     }
 }

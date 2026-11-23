@@ -23,6 +23,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 로그인 없이 부를 API는 경로 단위로 하나씩 연다.
                         .requestMatchers(HttpMethod.POST, "/api/auth/guardian/signup").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/guardian/login").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         // 시연용 모의 재난문자 API. 배포 전에 막을지 다시 정한다.
