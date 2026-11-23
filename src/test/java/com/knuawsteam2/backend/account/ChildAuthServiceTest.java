@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.knuawsteam2.backend.TestcontainersConfiguration;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,9 @@ class ChildAuthServiceTest {
     @Autowired
     JwtDecoder jwtDecoder;
 
+    @Autowired
+    EntityManager entityManager;
+
     private Child saveChildWithCode(String code, Instant expiresAt) {
         Guardian guardian = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
         Child child = new Child(guardian, "김아이");
@@ -56,6 +60,9 @@ class ChildAuthServiceTest {
         Child child = saveChildWithCode("123456", Instant.now().plusSeconds(600));
         childAuthService.login(new ChildLoginRequest("123456"));
 
+        // 1차 캐시가 아니라 DB에서 다시 읽어서, 코드가 실제로 NULL로 바뀌었는지 확인한다.
+        entityManager.flush();
+        entityManager.clear();
         assertThat(childRepository.findById(child.getId()).orElseThrow().getLinkCode()).isNull();
         assertThatThrownBy(() -> childAuthService.login(new ChildLoginRequest("123456")))
                 .isInstanceOf(InvalidLinkCodeException.class);

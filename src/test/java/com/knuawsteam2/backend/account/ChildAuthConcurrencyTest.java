@@ -10,6 +10,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,8 +41,13 @@ class ChildAuthConcurrencyTest {
 
     @AfterEach
     void tearDown() {
-        childRepository.deleteById(child.getId());
-        guardianRepository.deleteById(guardian.getId());
+        // 준비 중에 실패했으면 만들어진 것만 지운다. 여기서 NPE가 나면 원래 실패 원인이 가려진다.
+        if (child != null) {
+            childRepository.deleteById(child.getId());
+        }
+        if (guardian != null) {
+            guardianRepository.deleteById(guardian.getId());
+        }
     }
 
     @Test
@@ -52,28 +58,32 @@ class ChildAuthConcurrencyTest {
         child = childRepository.save(newChild);
 
         ExecutorService executor = Executors.newFixedThreadPool(THREADS);
-        CountDownLatch start = new CountDownLatch(1);
-        List<Future<Boolean>> results = new ArrayList<>();
-        for (int i = 0; i < THREADS; i++) {
-            results.add(executor.submit(() -> {
-                start.await();  // 모든 스레드가 준비되면 한꺼번에 출발한다.
-                try {
-                    childAuthService.login(new ChildLoginRequest("654321"));
-                    return true;
-                } catch (InvalidLinkCodeException e) {
-                    return false;
-                }
-            }));
-        }
-        start.countDown();
-
         int successCount = 0;
-        for (Future<Boolean> result : results) {
-            if (result.get()) {
-                successCount++;
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<Boolean>> results = new ArrayList<>();
+            for (int i = 0; i < THREADS; i++) {
+                results.add(executor.submit(() -> {
+                    start.await();  // 모든 스레드가 준비되면 한꺼번에 출발한다.
+                    try {
+                        childAuthService.login(new ChildLoginRequest("654321"));
+                        return true;
+                    } catch (InvalidLinkCodeException e) {
+                        return false;
+                    }
+                }));
             }
+            start.countDown();
+
+            for (Future<Boolean> result : results) {
+                // 잠금이 풀리지 않는 회귀가 생겨도 테스트가 끝나지 않고 멈추지 않게 시간 제한을 둔다.
+                if (result.get(10, TimeUnit.SECONDS)) {
+                    successCount++;
+                }
+            }
+        } finally {
+            executor.shutdownNow();
         }
-        executor.shutdown();
 
         assertThat(successCount).isEqualTo(1);
     }
