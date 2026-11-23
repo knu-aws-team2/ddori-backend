@@ -57,6 +57,8 @@ JDK는 EC2, Lambda와 같은 Amazon Corretto 21로 맞춘다. 다른 JDK가 있�
 2. 서버를 실행한다. macOS는 `./gradlew bootRun`, Windows는 `gradlew.bat bootRun`. IntelliJ에서는 `BackendApplication`을 실행해도 된다.
 3. 로그에 `HikariPool-1 - Start completed`가 나오면 DB에 연결된 것이다.
 
+비밀 값은 레포 루트의 `.env`에 넣으면 서버가 읽는다. 변수 이름은 `.env.example`을 본다.
+
 DB 접속 정보는 `compose.yaml`과 `application.yml`에 있다. 다른 DB에 붙일 때는 코드를 바꾸지 않고 환경변수 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 넣는다.
 
 | 명령 | 하는 일 |
