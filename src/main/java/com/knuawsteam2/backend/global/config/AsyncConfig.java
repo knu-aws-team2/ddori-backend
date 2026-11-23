@@ -1,0 +1,32 @@
+package com.knuawsteam2.backend.global.config;
+
+import java.util.concurrent.RejectedExecutionHandler;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+
+@Slf4j
+@Configuration
+@EnableAsync
+public class AsyncConfig {
+
+    /** 쉬운 말 변환 전용 실행기. 외부 호출이 느려져도 요청 스레드와 다른 작업에 영향이 없게 따로 둔다. */
+    @Bean(name = "easyMessageExecutor")
+    public ThreadPoolTaskExecutor easyMessageExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("easy-msg-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setRejectedExecutionHandler(logAndDiscard());
+        return executor;
+    }
+
+    /** 대기열이 가득 차면 예외를 던지지 않고 버린다. 알림은 이미 저장됐고 변환 상태는 PENDING 으로 남는다. */
+    static RejectedExecutionHandler logAndDiscard() {
+        return (task, executor) -> log.warn("쉬운 말 변환 대기열이 가득 차 작업을 버렸습니다.");
+    }
+}
