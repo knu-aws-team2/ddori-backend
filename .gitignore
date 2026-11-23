@@ -13,6 +13,11 @@ build/
 *.log
 out/
 
+# Python (lambda/)
+.venv/
+__pycache__/
+.pytest_cache/
+
 # IntelliJ
 .idea/
 *.iml

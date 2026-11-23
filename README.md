@@ -29,7 +29,7 @@ dodam-safe(가칭) 백엔드 레포다.
 | DB | PostgreSQL 17. 로컬은 Docker로 띄운다. |
 | 컨테이너 | Docker Desktop |
 | IDE | IntelliJ IDEA |
-| Lambda | Python. 버전은 #13에서 정한다. |
+| Lambda | Python 3.13 (Lambda 런타임 `python3.13`) |
 
 Spring Boot 4는 3.x와 달라진 부분이 있다. 3.x 기준 자료의 코드가 그대로 안 되면 버전 차이부터 확인한다.
 
@@ -181,6 +181,89 @@ GET /api/children/me/alerts               (아이 토큰)
 3. 예외 처리기(`GlobalExceptionHandler`)는 고치지 않아도 된다.
 
 요청 객체나 예외 메시지(`e.getMessage()`)를 로그로 남길 때는 비밀번호 같은 입력값이 들어가지 않는지 확인한다.
+
+## 재난문자 수집
+
+EventBridge Scheduler가 1분마다 수집 Lambda를 실행한다. Lambda는 재난문자 API에서 최근 문자를 가져와 문자마다 SQS 메시지 1개로 넣는다. Spring Boot는 SQS에서 메시지를 받아 모의 재난문자 API(`POST /api/mock/disaster-messages`)와 같은 `DisasterAlertService.receive`로 넘긴다.
+
+```
+EventBridge Scheduler → Lambda(lambda/collector.py) → SQS → Spring Boot(alert/SqsDisasterMessagePoller) → DisasterAlertService
+```
+
+같은 문자가 여러 번 들어와도 괜찮다. Lambda는 어디까지 보냈는지 기억하지 않고 매번 최근 60분 치를 다시 보낸다. 중복은 Spring Boot가 일련번호(`serial_number` UNIQUE)로 거른다.
+
+### 메시지 형식
+
+SQS 메시지 본문은 JSON이고, 필드는 `alert/DisasterMessage`와 1:1로 같다.
+
+```json
+{
+  "serialNumber": "218001",
+  "message": "[행정안전부] 대구 북구 지진 발생. 낙하물로부터 몸 보호에 유의 바랍니다.",
+  "regionName": "대구광역시 북구",
+  "emergencyStep": "긴급재난",
+  "disasterType": "지진",
+  "issuedAt": "2026-11-20T10:15:00+09:00"
+}
+```
+
+| 필드 | API 응답 필드 | 형식 |
+|---|---|---|
+| `serialNumber` | `SN` | 문자열. API는 숫자로 주지만 모의 문자(`MOCK-...`)와 같은 컬럼을 쓰므로 문자열로 보낸다. 50자 이하. |
+| `message` | `MSG_CN` | 문자열 |
+| `regionName` | `RCPTN_RGN_NM` | 문자열. 여러 지역은 쉼표로 구분 |
+| `emergencyStep` | `EMRG_STEP_NM` | 문자열. 20자 이하 |
+| `disasterType` | `DST_SE_NM` | 문자열. 30자 이하. API 값이 비어 있으면 Lambda가 본문으로 채운다: `mm/h`가 있으면 `호우`, `cm/h`가 있으면 `대설`, 둘 다 없으면 `기타`. 기상청이 직접 보낸 강한 비·눈 문자가 `DST_SE_NM` 없이 온다. |
+| `issuedAt` | `CRT_DT` | ISO-8601에 시간대를 붙인 값. API 값에 시간대가 없어서 한국 시간(`+09:00`)으로 본다. |
+
+모든 필드가 필수다. Spring Boot는 JSON 형식이 틀리거나 필수값이 없는 메시지를 로그만 남기고 지운다. 로그에는 메시지 id와 필드 이름만 남기고 본문은 남기지 않는다. 저장 중 오류가 나면 메시지를 지우지 않고, SQS가 가시성 제한 시간 뒤에 다시 준다.
+
+### 수집 Lambda
+
+| 항목 | 값 |
+|---|---|
+| 코드 | `lambda/collector.py` 파일 하나. 표준 라이브러리와 boto3(Lambda 런타임에 있음)만 써서 따로 설치할 패키지가 없다. |
+| 핸들러 | `collector.lambda_handler` |
+| 런타임 | `python3.13` |
+| 권한 | 보낼 큐에 `sqs:SendMessage` (`SendMessageBatch`도 이 권한을 쓴다) |
+
+Python은 3.13으로 정했다. Lambda가 Amazon Linux 2023 기반으로 지원하는 버전이고 지원 종료 예정일(2029-06-30)이 3.14와 같다. 로컬 테스트도 3.13으로 돌려서 실행 환경과 버전을 맞췄다. 로컬에는 3.13을 설치해 쓴다. ([Lambda 런타임 목록](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html))
+
+환경변수는 Lambda 설정에 넣는다. 코드와 커밋에 넣지 않는다.
+
+| 이름 | 필수 | 설명 |
+|---|---|---|
+| `SAFETYDATA_SERVICE_KEY` | 예 | 재난문자 API 서비스키 |
+| `DISASTER_SQS_QUEUE_URL` | 예 | 보낼 SQS 큐 URL |
+| `LOOKBACK_MINUTES` | 아니요 | 지금부터 몇 분 전까지 생성된 문자를 보낼지. 기본 60. API에 문자가 약 10분 늦게 올라와서 여유를 두었다. |
+
+### Spring Boot SQS 수신
+
+기본은 꺼져 있다. 그래서 로컬과 테스트는 AWS 없이 뜬다. 배포 서버에서만 환경변수로 켠다.
+
+| 환경변수 | 설정 | 기본값 | 설명 |
+|---|---|---|---|
+| `DISASTER_SQS_ENABLED` | `disaster-message.sqs.enabled` | `false` | `true`면 서버가 뜰 때 수신을 시작한다. |
+| `DISASTER_SQS_QUEUE_URL` | `disaster-message.sqs.queue-url` | 없음 | 켤 때 없으면 서버가 뜨지 않는다. |
+| `AWS_REGION` | `disaster-message.sqs.region` | 없음 | 비우면 AWS SDK가 리전을 알아서 찾는다. (EC2 메타데이터 등) |
+
+자격 증명은 AWS SDK 기본 방식으로 찾는다. EC2에서는 인스턴스 역할에 큐의 `sqs:ReceiveMessage`, `sqs:DeleteMessage` 권한을 준다.
+
+SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)로 직접 한다. Spring Cloud AWS 4.x의 [호환 표](https://github.com/awspring/spring-cloud-aws#compatibility-with-spring-project-versions)에 Spring Boot 4.0.x까지만 있고 이 프로젝트의 4.1.2는 없다. 큐 하나를 롱 폴링으로 읽는 일이라 SDK로도 코드가 짧다.
+
+### 로컬 테스트
+
+- Lambda: `lambda` 폴더에서 테스트를 돌린다. 실제 API와 AWS는 부르지 않는다.
+
+  ```
+  cd lambda
+  python -m venv .venv
+  .venv/bin/pip install -r requirements-dev.txt      # Windows: .venv\Scripts\pip install -r requirements-dev.txt
+  .venv/bin/python -m pytest                          # Windows: .venv\Scripts\python -m pytest
+  ```
+
+- Spring Boot 수신: `gradlew build`에 메시지 변환과 서비스 호출 테스트(`SqsDisasterMessageHandlerTest`, `SqsDisasterMessagePollerTest`)가 들어 있다. AWS 없이 돈다.
+- 알림이 만들어지는 흐름은 SQS 없이 모의 재난문자 API로 확인한다. SQS 수신도 같은 서비스 메서드를 부른다.
 
 ## 작업 방법
 

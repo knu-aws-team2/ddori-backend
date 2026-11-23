@@ -31,6 +31,15 @@ ai:
     read-timeout: 10s
     retry-delay: 1s
 
+# 재난문자 SQS 수신. 기본은 꺼져 있다. 배포 서버에서만 켠다.
+disaster-message:
+  sqs:
+    enabled: ${DISASTER_SQS_ENABLED:false}
+    queue-url: ${DISASTER_SQS_QUEUE_URL:}
+    region: ${AWS_REGION:}
+    wait-time: 20s
+    max-messages: 10
+
 logging:
   level:
     org.hibernate.SQL: debug
