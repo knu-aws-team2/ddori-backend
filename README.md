@@ -9,7 +9,7 @@ dodam-safe(가칭) 백엔드 레포다.
 
 ## 지금 상태
 
-Spring Boot 초기 프로젝트만 있다. 기능은 이슈 순서대로 추가한다.
+기능은 이슈 순서대로 추가한다. 무엇이 끝났는지는 [이슈 목록](https://github.com/knu-aws-team2/backend/issues?q=is%3Aissue)에서 본다.
 
 ## 구성
 
@@ -79,6 +79,38 @@ DB 접속 정보는 `compose.yaml`과 `application.yml`에 있다. 다른 DB에 
 ## API 명세
 
 Swagger로 제공한다. 로컬에서 실행한 뒤 http://localhost:8080/swagger-ui/index.html 에서 본다.
+
+## 인증
+
+Spring Security를 쓴다. 새로 만든 API는 기본으로 로그인이 필요하고, 로그인하지 않고 부르면 `401`을 돌려준다. 로그인 없이 열어 둘 주소는 `global/security/SecurityConfig`의 `permitAll()` 목록에 추가한다.
+
+## 에러 응답
+
+에러는 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)의 `ProblemDetail` 형식에 `code` 필드를 더해 응답한다. 프론트엔드는 `detail` 문구가 아니라 `code`로 분기한다.
+
+```json
+{
+  "status": 409,
+  "title": "Conflict",
+  "detail": "이미 사용 중인 아이디예요.",
+  "instance": "/api/auth/guardian/signup",
+  "code": "DUPLICATE_LOGIN_ID"
+}
+```
+
+입력값 검증에 실패하면 `code`는 `INVALID_INPUT`이고, 필드별 메시지를 `errors`에 담는다. `errors`의 순서는 정해져 있지 않다.
+
+```json
+"errors": [
+  {"field": "loginId", "message": "아이디는 영문 소문자와 숫자로 4~20자여야 해요."}
+]
+```
+
+새 에러를 추가할 때는 다음과 같이 한다.
+
+1. `global/exception/ErrorCode`에 상태 코드와 메시지를 추가한다.
+2. `BusinessException`을 상속한 예외를 만들어 던진다. (예: `account/DuplicateLoginIdException`)
+3. 예외 처리기(`GlobalExceptionHandler`)는 고치지 않아도 된다.
 
 ## 작업 방법
 
