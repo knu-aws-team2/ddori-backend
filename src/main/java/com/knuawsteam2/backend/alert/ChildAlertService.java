@@ -6,7 +6,9 @@ import com.knuawsteam2.backend.global.exception.BusinessException;
 import com.knuawsteam2.backend.global.exception.ErrorCode;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,7 @@ public class ChildAlertService {
     private final ChildRepository childRepository;
     private final DisasterAlertRepository disasterAlertRepository;
     private final AlertReplyRepository alertReplyRepository;
+    private final AlertReminderRepository alertReminderRepository;
     private final ActionCardService actionCardService;
 
     /** 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. */
@@ -30,10 +33,20 @@ public class ChildAlertService {
         if (regionName == null) {
             return List.of();
         }
-        return disasterAlertRepository.findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(recentSince()).stream()
-                .filter(alert -> RegionMatcher.matches(alert.getRegionName(), regionName))
-                .limit(MAX_ALERTS)
-                .map(ChildAlertResponse::from)
+        List<DisasterAlert> alerts =
+                disasterAlertRepository.findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(recentSince()).stream()
+                        .filter(alert -> RegionMatcher.matches(alert.getRegionName(), regionName))
+                        .limit(MAX_ALERTS)
+                        .toList();
+        if (alerts.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, AlertReminder> reminders = new HashMap<>();
+        alertReminderRepository
+                .findAllByAlertIdInAndChildIdIn(alerts.stream().map(DisasterAlert::getId).toList(), List.of(childId))
+                .forEach(reminder -> reminders.put(reminder.getAlert().getId(), reminder));
+        return alerts.stream()
+                .map(alert -> ChildAlertResponse.from(alert, reminders.get(alert.getId())))
                 .toList();
     }
 
@@ -43,8 +56,12 @@ public class ChildAlertService {
         AlertReplyResponse myReply = alertReplyRepository.findByChildIdAndAlertId(childId, alertId)
                 .map(AlertReplyResponse::from)
                 .orElse(null);
+        AlertReminder reminder = alertReminderRepository
+                .findAllByAlertIdInAndChildIdIn(List.of(alertId), List.of(childId)).stream()
+                .findFirst()
+                .orElse(null);
         List<ActionCardResponse> actionCards = actionCardService.getCards(alert.getDisasterType());
-        return new ChildAlertDetailResponse(ChildAlertResponse.from(alert), myReply, actionCards);
+        return new ChildAlertDetailResponse(ChildAlertResponse.from(alert, reminder), myReply, actionCards);
     }
 
     /**

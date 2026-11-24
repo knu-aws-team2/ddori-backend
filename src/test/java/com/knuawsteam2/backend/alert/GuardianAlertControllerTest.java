@@ -1,5 +1,6 @@
 package com.knuawsteam2.backend.alert;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -16,6 +17,7 @@ import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,12 @@ class GuardianAlertControllerTest {
 
     @Autowired
     AlertReplyRepository alertReplyRepository;
+
+    @Autowired
+    AlertReminderRepository alertReminderRepository;
+
+    @Autowired
+    AlertReminderService alertReminderService;
 
     final AtomicInteger serial = new AtomicInteger();
     Guardian guardian;
@@ -202,5 +210,47 @@ class GuardianAlertControllerTest {
         mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + ghost))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 재알림_전_후와_응답_뒤의_상태가_필드로_구분된다() throws Exception {
+        Child before = child(guardian, "전아이", DAEGU_BUKGU);
+        Child silent = child(guardian, "무응답아이", DAEGU_BUKGU);
+        Child replied = child(guardian, "응답아이", DAEGU_BUKGU);
+        DisasterAlert alert = alert(DAEGU_BUKGU, minutesAgo(5));
+        alertReminderRepository.save(new AlertReminder(alert, silent));
+        alertReminderRepository.save(new AlertReminder(alert, replied));
+        alertReplyRepository.save(new AlertReply(replied, alert, ReplyStatus.SAFE, null, Instant.now()));
+        Instant t = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        alertReminderService.fire(alert.getId(), 1, t);
+        // 발화 뒤에 줄을 만들어 같은 알림 안에서 아직 재알림 전인 아이를 둔다.
+        alertReminderRepository.save(new AlertReminder(alert, before));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + before.getId() + ")].remindCount").value(0))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + before.getId() + ")].noResponseSince")
+                        .value(contains(nullValue())))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + before.getId() + ")].reply").value(contains(nullValue())))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + silent.getId() + ")].remindCount").value(1))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + silent.getId() + ")].noResponseSince")
+                        .value(t.toString()))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + silent.getId() + ")].reply").value(contains(nullValue())))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + replied.getId() + ")].reply.status").value("SAFE"))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + replied.getId() + ")].remindCount").value(0))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + replied.getId() + ")].noResponseSince")
+                        .value(contains(nullValue())));
+    }
+
+    @Test
+    void 대상_줄이_없는_아이는_0과_null이다() throws Exception {
+        Child late = child(guardian, "늦은아이", DAEGU_BUKGU);
+        alert(DAEGU_BUKGU, minutesAgo(5));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].children[0].childId").value(late.getId()))
+                .andExpect(jsonPath("$[0].children[0].remindCount").value(0))
+                .andExpect(jsonPath("$[0].children[0].noResponseSince").value(nullValue()));
     }
 }
