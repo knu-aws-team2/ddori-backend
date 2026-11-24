@@ -140,6 +140,7 @@ class AlertReplyStreamIntegrationTest {
                 .contains("\"childId\":" + childA.getId())
                 .contains("\"status\":\"HELP\"")
                 .contains("\"latitude\":35.8858")
+                .contains("\"respondedAt\":\"")
                 .contains("\"statusChanged\":true"));
     }
 
