@@ -222,8 +222,17 @@ class ChildAlertControllerTest {
     }
 
     @Test
-    void 단건_8일_전_알림도_200() throws Exception {
+    void 단건_8일_전_알림은_404_ALERT_NOT_FOUND() throws Exception {
         DisasterAlert alert = pending(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofDays(8)));
+
+        mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ALERT_NOT_FOUND"));
+    }
+
+    @Test
+    void 단건_7일이_되기_직전_알림은_200() throws Exception {
+        DisasterAlert alert = pending(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofDays(7).minusMinutes(1)));
 
         mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
                 .andExpect(status().isOk())

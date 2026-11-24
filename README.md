@@ -138,7 +138,7 @@ GET /api/children/me/alerts               (아이 토큰)
 ```
 
 - `/api/children/me/alerts`는 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. 지역이 없는 옛 아이는 빈 목록이다.
-- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 기간 제한은 없다. 목록과 같은 필드에 `myReply`(내가 남긴 응답, 없으면 `null`)와 `actionCards`(따라 하기 행동 카드)가 더해진다. 목록에는 둘 다 없다. 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
+- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 목록과 같이 최근 7일 안에 온 알림만 볼 수 있다. 목록과 같은 필드에 `myReply`(내가 남긴 응답, 없으면 `null`)와 `actionCards`(따라 하기 행동 카드)가 더해진다. 목록에는 둘 다 없다. 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
 - 수신 규칙: 알림의 수신 지역을 쉼표로 나눠 띄어쓰기 단위로 앞부분이 같으면 받는다. `전체`와 옛 시도 이름 별칭도 받는다.
 - 쉬운 말 변환이 끝나기 전(`PENDING`)이나 실패(`FAILED`)면 `easyMessage`에 재난 종류별 기본 문장을 넣고 `terms`는 빈 배열이다.
 
@@ -173,7 +173,8 @@ PUT /api/children/me/alerts/3/reply       (아이 토큰)
 - 위치는 `HELP`에만 붙일 수 있다. `SAFE`에 위치를 보내면 `400`(`code`: `LOCATION_NOT_ALLOWED`)이다.
 - `HELP`를 위치 없이 다시 보내면 이전 위치가 남는다. `SAFE`로 바꾸면 위치가 지워진다.
 - 같은 값을 다시 보내도 안전하다. `respondedAt`은 바뀌지 않는다.
-- 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
+- 응답할 수 있는 알림은 목록과 같이 최근 7일 안에 온 것이다(`issuedAt` 기준). 7일이 지난 알림에 보내면 저장하지 않고 `404`(`code`: `ALERT_NOT_FOUND`)이다. 이미 남긴 응답도 바꿀 수 없다.
+- 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이도 `404`(`code`: `ALERT_NOT_FOUND`)이다.
 
 **프론트엔드에서 지킬 것**
 

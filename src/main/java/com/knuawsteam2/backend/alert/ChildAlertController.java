@@ -34,10 +34,10 @@ public class ChildAlertController {
     @Operation(
             summary = "재난 알림 한 건",
             description = """
-                    아이 지역에 해당하는 알림 한 건을 돌려준다. 기간 제한은 없다.
+                    최근 7일 안에 온 아이 지역 알림 한 건을 돌려준다. 목록과 같은 기간이다.
                     목록과 같은 필드에 myReply(이 아이가 남긴 응답, 없으면 null)와 actionCards(따라 하기 행동 카드)를 더한다.
                     actionCards 는 재난 종류로 고른 카드를 step 순서로 담는다. 카드가 없는 재난 종류면 빈 배열이다.
-                    없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 모두 404(ALERT_NOT_FOUND)이다.
+                    없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이는 모두 404(ALERT_NOT_FOUND)이다.
                     토큰의 아이가 없으면 401(UNAUTHORIZED), 보호자 토큰이면 403(FORBIDDEN)이다.""")
     @GetMapping("/{alertId}")
     public ChildAlertDetailResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable Long alertId) {
