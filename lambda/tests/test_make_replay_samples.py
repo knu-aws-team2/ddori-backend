@@ -1,6 +1,7 @@
 import pytest
 
-from tools.make_replay_samples import DEMO_REGION, KEEP_FIELDS, receives, select_samples
+import collector
+from tools.make_replay_samples import DEMO_REGION, KEEP_FIELDS, main, receives, select_samples
 
 
 def item(sn, msg="[행정안전부] 지진 발생. 안전에 유의 바랍니다.", region="대구광역시 북구", step="긴급재난",
@@ -106,3 +107,17 @@ def test_필요한_필드만_남기고_생성일시순으로_정렬한다():
     assert sns(selected) == [2, 1]
     assert "REG_YMD" not in selected[0]
     assert set(selected[0]) <= set(KEEP_FIELDS)
+
+
+def test_고른_샘플이_없으면_파일을_쓰지_않는다(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAFETYDATA_SERVICE_KEY", "dummy-key")
+    monkeypatch.setattr(collector, "fetch_items", lambda *args, **kwargs: [])
+    out = tmp_path / "out.json"
+
+    assert main(["--out", str(out)]) == 1
+    assert not out.exists()
+
+
+def test_조회_쪽수는_1_이상이어야_한다(tmp_path):
+    with pytest.raises(SystemExit):
+        main(["--max-pages", "0", "--out", str(tmp_path / "o.json")])

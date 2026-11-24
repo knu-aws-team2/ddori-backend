@@ -120,6 +120,8 @@ def main(argv=None):
 
     if not re.fullmatch(r"\d{8}", args.since):
         parser.error("--since는 YYYYMMDD 형식이어야 한다.")
+    if args.max_pages < 1:
+        parser.error("--max-pages는 1 이상의 정수여야 한다.")
     service_key = os.environ.get("SAFETYDATA_SERVICE_KEY", "").strip()
     if not service_key:
         print("환경변수 SAFETYDATA_SERVICE_KEY가 없다.", file=sys.stderr)
@@ -127,6 +129,10 @@ def main(argv=None):
 
     items = collector.fetch_items(service_key, args.since, urllib.request.urlopen, max_pages=args.max_pages)
     samples = select_samples(items)
+    # 고른 샘플이 없으면 기존 결과 파일을 빈 목록으로 덮어쓰지 않는다.
+    if not samples:
+        print(f"고른 샘플이 없어 파일을 쓰지 않는다. (받은 문자 {len(items)}건)", file=sys.stderr)
+        return 1
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
