@@ -12,7 +12,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 |---|---|---|---|---|
 | `dodam-artifacts` | `artifacts.yaml` | Lambda 코드 zip 버킷 | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
 | `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
-| `dodam-ai` | `ai.yaml` | Bedrock Guardrails, Knowledge Base, S3 Vectors, 행동요령 문서용 S3 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36) | 템플릿 없음 |
+| `dodam-ai` | `ai.yaml` | 관리형 Knowledge Base, 행동요령 문서용 S3, KB 서비스 역할, `/dodam/backend/KNOWLEDGE_BASE_ID` 파라미터, EC2 역할의 `bedrock:Retrieve` 권한. Guardrails는 #35에서 더한다. | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36) | 배포됨 (2026-11-25) |
 | `dodam-network` | `network.yaml` | VPC, 퍼블릭·프라이빗 서브넷, 인터넷 게이트웨이, 보안 그룹(앱, DB) | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
@@ -203,6 +203,60 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **cfn-lint W3002 끔:** `Code`에 로컬 zip 경로를 적으면 cfn-lint가 경고한다. `package`가 S3 위치로 바꿔 주므로 이 함수에서만 끈다.
 - **Lambda zip:** `package`는 단일 파일을 현재 폴더 기준 경로일 때만 묶는다. 레포 루트에서 실행해도 되도록 `lambda/tools/build_collector_zip.py`로 `collector.py`만 든 zip을 만든다. 시각과 권한을 고정해서 코드가 같으면 zip 바이트도 같고, 그래서 `package`가 다시 올리지 않는다.
 
+## AI 스택 (dodam-ai)
+
+국민행동요령 문서를 근거로 검색하는 관리형 Knowledge Base를 만든다. 관리형을 고른 이유는 [docs ADR 0011](https://github.com/knu-aws-team2/docs/blob/main/decisions/0011-managed-knowledge-base.md)에 있다. `dodam-app`을 먼저 만든다.
+
+1. 스택을 배포한다. 역할이 있어서 `CAPABILITY_IAM`이 필요하다.
+
+   ```
+   aws cloudformation deploy --template-file infra/ai.yaml --stack-name dodam-ai --capabilities CAPABILITY_IAM --tags project=dodam --no-fail-on-empty-changeset
+   ```
+
+2. 출력 값을 조회한다. `<KnowledgeBaseId>`, `<DataSourceId>`, `<DocsBucketName>`이 여기서 나온다.
+
+   ```
+   aws cloudformation describe-stacks --stack-name dodam-ai --query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output text
+   ```
+
+3. 문서를 올린다. `README.md`는 문서 설명이라 뺀다. `--delete`는 레포에서 지운 문서를 버킷에서도 지운다.
+
+   ```
+   aws s3 sync data/action-guides s3://<DocsBucketName> --exclude README.md --delete
+   ```
+
+4. 동기화한다. 스택은 동기화를 하지 않는다. 문서를 고칠 때마다 3, 4번을 다시 한다.
+
+   ```
+   aws bedrock-agent start-ingestion-job --knowledge-base-id <KnowledgeBaseId> --data-source-id <DataSourceId>
+   aws bedrock-agent list-ingestion-jobs --knowledge-base-id <KnowledgeBaseId> --data-source-id <DataSourceId> --query "ingestionJobSummaries[0].[status,statistics]"
+   ```
+
+   `status`가 `COMPLETE`이고 `numberOfDocumentsFailed`가 0이면 된다.
+
+5. 검색해서 확인한다.
+
+   ```
+   aws bedrock-agent-runtime retrieve --knowledge-base-id <KnowledgeBaseId> --retrieval-query text="엘리베이터 타도 돼?" --query "retrievalResults[].[score,location.s3Location.uri]" --output text
+   ```
+
+앱 서버는 KB ID를 `/dodam/backend/KNOWLEDGE_BASE_ID` 파라미터에서 환경 변수 `KNOWLEDGE_BASE_ID`로 받는다. 파라미터는 앱이 시작할 때 읽으므로, 스택을 새로 만들어 ID가 바뀌면 앱 서비스를 재시작한다.
+
+### 삭제
+
+1. 문서 버킷을 비운다: `aws s3 rm s3://<DocsBucketName> --recursive`
+2. `aws cloudformation delete-stack --stack-name dodam-ai`
+
+### 템플릿 설명
+
+- **관리형 KB:** 종류(`MANAGED`)와 관리형 임베딩은 만든 뒤 바꿀 수 없다. 바꾸면 KB가 새로 만들어지고 ID가 바뀐다.
+- **데이터 소스:** 관리형 KB는 S3를 일반 S3 데이터 소스가 아니라 관리형 커넥터(`MANAGED_KNOWLEDGE_BASE_CONNECTOR`)로 읽는다. `ConnectorParameters`는 콘솔 빠른 생성이 만든 값과 같은 모양이다.
+- **미디어 추출 끔:** 문서가 Markdown뿐이라 이미지, 음성, 영상 추출을 끈다. 콘솔 기본값은 모두 켜짐이다. 끄면 파일 크기 제한(`maxFileSizeInMegaBytes`)은 1~500이어야 한다. 콘솔 기본값 10240을 그대로 쓰면 데이터 소스 생성이 400으로 실패한다(2026-11-25 확인). 문서가 13KB 이하라 10MB로 둔다.
+- **삭제 보호 끔:** 동기화에서 문서가 기준(15%)보다 많이 지워지면 멈추는 기능이다. 문서가 7개라 하나만 빠져도 기준을 넘어서 끈다.
+- **KB 서비스 역할:** 콘솔 빠른 생성이 만드는 역할과 같은 권한만 준다. 문서 버킷 목록 조회와 읽기, `AWS/Bedrock/KnowledgeBases` 지표 쓰기다. 이 계정의 Knowledge Base만 맡을 수 있다.
+- **앱 서버 권한:** EC2 역할에 이 KB의 `bedrock:Retrieve`만 붙인다. 파라미터 읽기 권한은 `dodam-db`가 `/dodam/backend/*`에 이미 준다.
+- **문서 버킷:** 다시 올리면 되는 파일이라 `DeletionPolicy: Delete`로 스택과 같이 지운다.
+
 ## 배포 스택 (dodam-deploy)
 
 `main`에 머지되면 GitHub Actions(`.github/workflows/deploy.yml`)가 이 스택의 리소스로 EC2에 배포한다. 배포 흐름, 서버 설정 값, 서버 접속 방법은 [README.md · 배포 서버](../README.md#배포-서버)에 있다.
@@ -261,3 +315,6 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **Lambda 코드 zip:** 2026-11-24 첫 배포에서 `collector.py`만 든 zip(약 5KB)으로 Lambda가 정상 실행됐다. 결과는 `{"samples": 35, "sent": 1}`이고, 첫 실행 시간은 약 7초로 제한 시간 30초 안이다.
 - **자동 배포 (#53):** 2026-11-24 SSM 문서로 직접 배포해서 확인했다. 첫 배포에서 Flyway 마이그레이션 8개가 RDS에 적용됐고, 앱은 약 13초 만에 떴다. 배포 한 번은 약 20초 걸린다. 힙 512MB(`-Xmx512m`)로 실행 중 메모리는 약 450MB이고, 서버에 1.1GB가 남는다. 시작하지 못하는 버전을 배포하면 약 3분 뒤 health 확인에 실패하고 이전 버전으로 되돌아간다. GitHub Actions에서 실제로 도는지는 이 PR이 머지된 뒤 확인한다.
 - **Windows 출력 인코딩:** 한국어 Windows의 AWS CLI는 결과를 cp949로 출력한다. `receive-message` 본문의 한국어가 깨져 보여도 메시지는 정상이다.
+- **관리형 KB (#36):** 2026-11-25 배포에서 스택 생성은 약 1분 반, 실패한 스택의 롤백은 약 6분 걸렸다. 롤백에서 KB 하나를 지우는 데만 약 4분 걸렸다. 문서 7개 동기화는 약 2분 걸렸고 실패는 0건이다.
+- **관리형 KB 검색 설정:** `Retrieve`에 `vectorSearchConfiguration`(결과 개수 등)을 넣으면 `ValidationException`이 난다. 관리형 KB는 `managedSearchConfiguration`을 쓴다. 설정 없이 부르면 질문마다 결과가 2~3개 온다.
+- **청크:** 청크는 AWS가 나눈다. 제목 단위가 아니라 길이 기준으로 보인다. 한 청크는 약 270~2,500자이고, 여러 `####` 절이 들어가거나 문장 중간에서 시작하기도 한다. 파일 머리의 출처 정보도 첫 청크 본문에 섞인다. "엘리베이터 타도 돼?"는 `earthquake.md`의 "건물 밖으로 나갈 때는?(엘리베이터 사용 금지)" 절이 든 청크를 1위(점수 0.88)로 찾았다.
