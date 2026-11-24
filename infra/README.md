@@ -49,7 +49,7 @@ aws cloudformation deploy --template-file infra/<이름>.yaml --stack-name dodam
 
 - 처음 실행하면 스택을 만들고, 템플릿을 고친 뒤 다시 실행하면 바뀐 리소스만 고친다.
 - 바뀐 것이 없으면 `deploy`는 원래 종료 코드 255로 끝난다. `--no-fail-on-empty-changeset`을 붙이면 0으로 끝난다.
-- 처음 배포가 실패하면 스택이 `ROLLBACK_COMPLETE`로 남아 같은 이름으로 다시 배포할 수 없다. `aws cloudformation delete-stack --stack-name dodam-<이름>`으로 지운 뒤 다시 배포한다. 원인은 `aws cloudformation describe-stack-events --stack-name dodam-<이름>`의 `ResourceStatusReason`에서 찾는다.
+- 처음 배포가 실패하면 스택이 `ROLLBACK_COMPLETE`로 남아 같은 이름으로 다시 배포할 수 없다. `aws cloudformation delete-stack --stack-name dodam-<이름>`으로 지운 뒤 `aws cloudformation wait stack-delete-complete --stack-name dodam-<이름>`으로 삭제가 끝나길 기다리고, 1분쯤 더 지나서 다시 배포한다. SQS는 큐를 지우고 60초 안에는 같은 이름으로 다시 만들 수 없다. 원인은 `aws cloudformation describe-stack-events --stack-name dodam-<이름>`의 `ResourceStatusReason`에서 찾는다.
 - 템플릿에 IAM 역할(예: Lambda 실행 역할)이 있으면 `--capabilities CAPABILITY_IAM`을 붙인다. 역할 이름을 `RoleName`으로 직접 정했다면 `CAPABILITY_NAMED_IAM`을 붙인다. 붙이지 않으면 배포가 거부된다.
 - 무엇이 바뀌는지 먼저 보려면 `--no-execute-changeset`를 붙인다. 출력에 나오는 `describe-change-set` 명령으로 변경 내용을 보고, `execute-change-set`으로 반영한다.
 - 몇 분 걸린다. 빈 SQS 큐 하나짜리 스택도 만들고 지우는 데 각각 1분 반쯤 걸렸다.
@@ -88,7 +88,7 @@ aws cloudformation wait stack-delete-complete --stack-name dodam-<이름>
    aws cloudformation describe-stacks --stack-name dodam-artifacts --query "Stacks[0].Outputs[?OutputKey=='ArtifactBucketName'].OutputValue" --output text
    ```
 
-2. Lambda 코드 zip을 만든다. `lambda/`에서 실행하고, `lambda/dist/collector.zip`이 생긴다(git에는 올라가지 않는다). 이 단계를 건너뛰면 새로 받은 레포에서 다음 `package`가 파일이 없다는 오류로 실패한다.
+2. Lambda 코드 zip을 만든다. `lambda/`에서 실행하고, `lambda/dist/collector.zip`이 생긴다(git에는 올라가지 않는다). 배포할 때마다 다시 만든다. `collector.py`를 고쳤다면 반드시 다시 만든다. 예전 `lambda/dist/collector.zip`이 남아 있어도 `package`와 `deploy`는 오류 없이 지나가고 Lambda에는 옛 코드가 남는다. 새로 받은 레포에서 이 단계를 건너뛰면 다음 `package`가 파일이 없다는 오류로 실패한다.
 
    ```
    python -m tools.build_collector_zip
@@ -128,13 +128,13 @@ aws cloudformation wait stack-delete-complete --stack-name dodam-<이름>
    aws lambda invoke --function-name dodam-collector lambda/dist/invoke-out.json
    ```
 
-   `lambda/dist/invoke-out.json`에 `{"samples": 35, "sent": 1}`이 나와야 한다. 큐에 메시지가 들어갔는지 본다.
+   `lambda/dist/invoke-out.json`에 `{"samples": 35, "sent": 1}`이 나와야 한다. 결과 파일은 Git이 무시하는 `lambda/dist/`에 생긴다. 큐에 메시지가 들어갔는지 본다.
 
    ```
    aws sqs receive-message --queue-url <DisasterQueueUrl> --wait-time-seconds 10
    ```
 
-   본 뒤에는 큐를 반드시 비운다. 결과 파일은 Git이 무시하는 `lambda/dist/`에 생긴다.
+   본 뒤에는 큐를 반드시 비운다.
 
    ```
    aws sqs purge-queue --queue-url <DisasterQueueUrl>
@@ -144,7 +144,9 @@ aws cloudformation wait stack-delete-complete --stack-name dodam-<이름>
 
 ### 일정 켜고 끄기
 
-일정은 `ScheduleState`로 정한다. 기본은 `DISABLED`다. 4번 `deploy`에 `--parameter-overrides ScheduleState=ENABLED`를 붙여 켜고, 끌 때는 `ScheduleState=DISABLED`를 명시한다. 파라미터를 빼면 이전 값이 유지되므로 끌 때도 빼지 않는다. 콘솔에서 바꾸지 않는다. 주기는 `ScheduleExpression`(기본 `rate(30 minutes)`)으로 바꾼다.
+일정을 바꾸기 전에 최신 main에서 2~3번을 먼저 실행해 `infra/collector.packaged.yaml`을 새로 만든다. 이 파일은 Git이 무시하므로 예전 파일이 남아 있으면 Lambda 코드가 옛 버전으로 되돌아간다.
+
+일정은 `ScheduleState`로 정한다. 기본은 `DISABLED`다. 4번 `deploy`에 `--parameter-overrides ScheduleState=ENABLED`를 붙여 켜고, 끌 때는 `ScheduleState=DISABLED`를 명시한다. 파라미터를 빼면 이전 값이 유지되므로 끌 때도 빼지 않는다. 콘솔에서 바꾸지 않는다. 주기는 `ScheduleExpression`(기본 `rate(30 minutes)`)으로 바꾼다. 4번을 `--parameter-overrides` 없이 다시 실행하면 현재 `ScheduleState`가 유지된다.
 
 ```
 aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-name dodam-collector --capabilities CAPABILITY_IAM --tags project=dodam --no-fail-on-empty-changeset --parameter-overrides ScheduleState=ENABLED
@@ -163,7 +165,7 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 
 - **코드 버킷과 샘플 버킷:** 이름은 CloudFormation이 정해서 계정 간 충돌이 없다. 공개 접근을 막고, 저장 시 암호화하고, ACL 없이 버킷 소유자가 객체를 갖는다. 코드와 샘플은 다시 올리면 되는 파일이라 `DeletionPolicy: Delete`로 스택을 지울 때 같이 지운다.
 - **큐 보관 1시간:** 재난문자는 오래되면 쓸모가 없다. Spring이 수신을 켜기 전에 쌓인 메시지가 한꺼번에 알림이 되는 것도 막는다. 처리 실패용 보관 큐(DLQ)는 두지 않는다. 실패한 메시지는 가시성 제한 시간(30초) 뒤에 다시 오고, 1시간이 지나면 사라진다.
-- **일정 기본 꺼짐:** `ScheduleState` 기본은 `DISABLED`다. 처음 배포할 때 메시지가 계속 쌓이지 않게 한다. 실패해도 다시 시도하지 않는다. 다음 일정에서 새로 보내면 된다.
+- **일정 기본 꺼짐:** `ScheduleState` 기본은 `DISABLED`다. 처음 배포할 때 메시지가 계속 쌓이지 않게 한다. Scheduler 자체는 다시 시도하지 않는다(`MaximumRetryAttempts` 0). 다만 Scheduler는 Lambda를 비동기로 호출하므로 함수가 오류로 끝나면 Lambda가 기본값대로 최대 2번 다시 실행한다(약 1분, 2분 뒤). `REPLAY_COUNT`가 1이면 아무것도 보내지 못했을 때만 다시 실행되므로 알림이 중복되지 않는다(다른 분에 다시 실행되면 다른 문자가 뽑힐 수 있다).
 - **로그 그룹 7일:** 보관 기간을 정하려고 `/aws/lambda/dodam-collector`를 직접 만든다. 없으면 Lambda가 기간 없는 그룹을 만든다. 함수가 이 그룹에 의존하게 해서 먼저 만들어지게 한다.
 - **최소 권한:** Lambda 역할은 로그 쓰기, 이 큐에 `sqs:SendMessage`, 샘플 객체 하나(`replay/disaster-messages.json`)의 `s3:GetObject`만 갖는다. Scheduler 역할은 이 계정의 스케줄러만 맡을 수 있고 수집 함수 하나만 호출한다.
 - **cfn-lint W3002 끔:** `Code`에 로컬 zip 경로를 적으면 cfn-lint가 경고한다. `package`가 S3 위치로 바꿔 주므로 이 함수에서만 끈다.

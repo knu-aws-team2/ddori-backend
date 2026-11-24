@@ -1,3 +1,4 @@
+import inspect
 from pathlib import Path
 
 import pytest
@@ -92,6 +93,13 @@ def test_핸들러와_런타임이_collector와_맞다(collector_template):
     assert props["Handler"] == "collector.lambda_handler"
     assert callable(collector.lambda_handler)
     assert props["Runtime"] == "python3.13"
+
+
+def test_허용_환경변수_이름은_collector_소스에_실제로_있다():
+    source = inspect.getsource(collector)
+
+    for name in COLLECTOR_ENV_NAMES:
+        assert f'"{name}"' in source, f"collector.py가 {name}을 읽지 않는다."
 
 
 def test_환경변수는_collector가_읽는_이름이다(collector_template):

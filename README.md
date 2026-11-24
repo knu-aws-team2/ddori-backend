@@ -221,7 +221,7 @@ PUT /api/children/me/alerts/3/reply       (아이 토큰)
 
 ## 재난문자 수집
 
-EventBridge Scheduler가 수집 Lambda를 실행한다. 주기는 Scheduler 설정을 따르고, 배포된 재생 모드는 기본으로 꺼져 있다([infra/README.md](infra/README.md#수집-스택-dodam-collector)). Lambda는 재난문자 API에서 최근 문자를 가져와 문자마다 SQS 메시지 1개로 넣는다. Spring Boot는 SQS에서 메시지를 받아 모의 재난문자 API(`POST /api/mock/disaster-messages`)와 같은 `DisasterAlertService.receive`로 넘긴다.
+EventBridge Scheduler가 수집 Lambda를 실행한다. 주기는 Scheduler 설정을 따르고, 배포된 스택의 일정은 기본으로 꺼져 있다([infra/README.md](infra/README.md#수집-스택-dodam-collector)). Lambda는 재난문자 API에서 최근 문자를 가져와 문자마다 SQS 메시지 1개로 넣는다. Spring Boot는 SQS에서 메시지를 받아 모의 재난문자 API(`POST /api/mock/disaster-messages`)와 같은 `DisasterAlertService.receive`로 넘긴다.
 
 ```
 EventBridge Scheduler → Lambda(lambda/collector.py) → SQS → Spring Boot(alert/SqsDisasterMessagePoller) → DisasterAlertService
