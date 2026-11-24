@@ -30,7 +30,8 @@ public class MockDisasterMessageController {
                     serialNumber를 비우면 새 일련번호를 붙인다. 넣을 때는 MOCK-으로 시작해야 한다.
                     같은 serialNumber로 다시 보내면 알림을 새로 만들지 않는다.
                     새로 만들면 201, 이미 있던 알림이면 200을 돌려준다.
-                    새 알림이면 쉬운 말 변환을 비동기로 시작한다.""")
+                    새 알림이면 쉬운 말 변환을 비동기로 시작한다.
+                    보호자 토큰이 필요하다. 토큰이 없으면 401, 아이 토큰이면 403을 돌려준다.""")
     // Swagger의 Try it out 기본값에 serialNumber가 들어가면 두 번째 실행부터 알림이 안 생긴다. 그래서 serialNumber 없는 예시를 따로 둔다.
     @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(
             name = "새 알림 만들기",

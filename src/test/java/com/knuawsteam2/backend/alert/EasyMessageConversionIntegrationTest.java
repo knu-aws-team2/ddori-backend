@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.knuawsteam2.backend.TestcontainersConfiguration;
+import com.knuawsteam2.backend.global.security.JwtIssuer;
+import com.knuawsteam2.backend.global.security.Role;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,6 +38,9 @@ class EasyMessageConversionIntegrationTest {
 
     @Autowired
     DisasterAlertRepository repository;
+
+    @Autowired
+    JwtIssuer jwtIssuer;
 
     @MockitoBean
     EasyMessageConverter converter;
@@ -57,7 +63,10 @@ class EasyMessageConversionIntegrationTest {
     }
 
     private void send(String serialNumber, int expectedStatus) throws Exception {
-        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(body(serialNumber)))
+        mockMvc.perform(post(URL)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtIssuer.issueAccessToken(1L, Role.GUARDIAN))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(serialNumber)))
                 .andExpect(status().is(expectedStatus));
     }
 

@@ -32,8 +32,8 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         // 배포 스크립트의 서버 상태 확인. 세부 내용은 숨긴다(application.yml management).
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
-                        // 시연용 모의 재난문자 API. 배포 전에 막을지 다시 정한다.
-                        .requestMatchers("/api/mock/**").permitAll()
+                        // 시연용 모의 재난문자 API. 배포 서버에서 아무나 알림을 만들고 외부 AI 호출을 일으키지 못하게 보호자만 부른다.
+                        .requestMatchers("/api/mock/**").hasRole(Role.GUARDIAN.name())
                         // 보호자 API는 보호자 토큰만 부른다. 아이 토큰의 sub(아이 id)로 보호자 정보를 보지 못하게 한다.
                         .requestMatchers("/api/guardians/**").hasRole(Role.GUARDIAN.name())
                         // 아이 API는 아이 토큰만 부른다. 보호자 토큰의 sub(보호자 id)로 아이 정보를 보지 못하게 한다.
