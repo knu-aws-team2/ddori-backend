@@ -261,7 +261,7 @@ SQS 메시지 본문은 JSON이고, 필드는 `alert/DisasterMessage`와 1:1로 
 | 코드 | `lambda/collector.py` 파일 하나. 표준 라이브러리와 boto3(Lambda 런타임에 있음)만 써서 따로 설치할 패키지가 없다. |
 | 핸들러 | `collector.lambda_handler` |
 | 런타임 | `python3.13` |
-| 권한 | 보낼 큐에 `sqs:SendMessage` (`SendMessageBatch`도 이 권한을 쓴다) |
+| 권한 | 보낼 큐에 `sqs:SendMessage` (`SendMessageBatch`도 이 권한을 쓴다). 재생 모드는 샘플 객체에 `s3:GetObject`도 |
 
 Python은 3.13으로 정했다. Lambda가 Amazon Linux 2023 기반으로 지원하는 버전이고 지원 종료 예정일(2029-06-30)이 3.14와 같다. 로컬 테스트도 3.13으로 돌려서 실행 환경과 버전을 맞췄다. 로컬에는 3.13을 설치해 쓴다. ([Lambda 런타임 목록](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html))
 
@@ -269,9 +269,21 @@ Python은 3.13으로 정했다. Lambda가 Amazon Linux 2023 기반으로 지원�
 
 | 이름 | 필수 | 설명 |
 |---|---|---|
-| `SAFETYDATA_SERVICE_KEY` | 예 | 재난문자 API 서비스키 |
+| `SOURCE` | 아니요 | `api` 또는 `replay`. 기본 `api`. 다른 값이면 실행하지 않는다. |
+| `SAFETYDATA_SERVICE_KEY` | api 모드만 | 재난문자 API 서비스키 |
 | `DISASTER_SQS_QUEUE_URL` | 예 | 보낼 SQS 큐 URL |
 | `LOOKBACK_MINUTES` | 아니요 | 지금부터 몇 분 전까지 생성된 문자를 보낼지. 기본 60. API에 문자가 약 10분 늦게 올라와서 여유를 두었다. |
+| `REPLAY_S3_BUCKET` | replay 모드만 | 샘플이 든 S3 버킷 |
+| `REPLAY_S3_KEY` | 아니요 | 샘플 객체 키. 기본 `replay/disaster-messages.json`. |
+| `REPLAY_COUNT` | 아니요 | 한 번에 재생할 문자 수. 기본 1. 1 이상의 정수여야 한다. |
+
+### 재생 모드
+
+시드니 리전에서는 재난문자 API에 연결되지 않는다. ([docs ARCHITECTURE의 리전](https://github.com/knu-aws-team2/docs/blob/main/ARCHITECTURE.md#리전)) 그래서 `SOURCE=replay`로 두면 Lambda가 API 대신 S3에 올려 둔 문자 샘플(JSON 배열, API 응답의 `body` 항목과 같은 형식)을 읽어 보낸다.
+
+- 실행한 분을 씨앗으로 샘플 중 `REPLAY_COUNT`건을 무작위로 고른다. 같은 분에는 같은 문자가 골라진다.
+- 일련번호는 `REPLAY-<원본 SN>-<yyyyMMddHHmm>`으로 바꾸고, `issuedAt`은 실행 시각으로 한다. 본문과 지역은 원문 그대로 보낸다.
+- 같은 분에 두 번 실행하면 두 번째는 일련번호가 같아서 Spring Boot가 거른다. 분이 바뀌면 새 문자로 받는다.
 
 ### Spring Boot SQS 수신
 

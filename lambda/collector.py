@@ -1,15 +1,24 @@
 """재난문자 수집 Lambda.
 
-EventBridge Scheduler가 1분마다 실행한다. 재난안전데이터공유플랫폼 긴급재난문자 API(DSSP-IF-00247)에서
-최근 재난문자를 가져와 문자마다 SQS 메시지 1개로 보낸다. 받는 쪽은 Spring Boot(EC2)다.
+EventBridge Scheduler가 1분마다 실행한다. SOURCE 환경변수로 두 모드 중 하나를 고른다. 받는 쪽은 Spring Boot(EC2)다.
+
+api 모드(기본): 재난안전데이터공유플랫폼 긴급재난문자 API(DSSP-IF-00247)에서 최근 재난문자를 가져와
+문자마다 SQS 메시지 1개로 보낸다.
+
+replay 모드: API에 연결할 수 없는 환경에서 쓴다. S3에 올려 둔 문자 샘플 중 REPLAY_COUNT건을 골라
+지금 발송된 것처럼 SQS로 보낸다.
 
 같은 문자가 여러 번 보내져도 괜찮다. 1분마다 최근 목록을 다시 보내므로 같은 문자가 몇십 번 들어간다.
 중복 제거는 Spring Boot가 일련번호(serialNumber, DB UNIQUE)로 한다. 그래서 이 Lambda는 "어디까지 보냈는지"를 기억하지 않는다.
 
 환경변수:
-    SAFETYDATA_SERVICE_KEY  재난문자 API 서비스키 (필수, 비밀값)
+    SOURCE                  api 또는 replay (선택, 기본 api)
     DISASTER_SQS_QUEUE_URL  보낼 SQS 큐 URL (필수)
-    LOOKBACK_MINUTES        지금부터 몇 분 전까지 생성된 문자를 보낼지 (선택, 기본 60)
+    SAFETYDATA_SERVICE_KEY  재난문자 API 서비스키 (api 모드만 필수, 비밀값)
+    LOOKBACK_MINUTES        지금부터 몇 분 전까지 생성된 문자를 보낼지 (api 모드, 선택, 기본 60)
+    REPLAY_S3_BUCKET        샘플이 든 S3 버킷 (replay 모드 필수)
+    REPLAY_S3_KEY           샘플 객체 키 (replay 모드, 선택, 기본 replay/disaster-messages.json)
+    REPLAY_COUNT            한 번에 재생할 문자 수 (replay 모드, 선택, 기본 1)
 """
 
 import json
@@ -35,6 +44,8 @@ SQS_BATCH_SIZE = 10  # SQS SendMessageBatch 한 번에 보낼 수 있는 최대 
 
 REPLAY_SERIAL_PREFIX = "REPLAY-"
 MAX_SERIAL_NUMBER_LENGTH = 50  # Spring의 serial_number 컬럼 길이
+DEFAULT_REPLAY_S3_KEY = "replay/disaster-messages.json"
+DEFAULT_REPLAY_COUNT = 1
 
 # API 응답 필드 -> SQS 메시지 필드. Spring의 DisasterMessage 필드 이름과 같다.
 FIELD_MAP = {
@@ -57,6 +68,7 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 _sqs_client = None
+_s3_client = None
 
 
 class DisasterApiError(Exception):
@@ -64,6 +76,15 @@ class DisasterApiError(Exception):
 
 
 def lambda_handler(event, context):
+    source = os.environ.get("SOURCE", "").strip() or "api"
+    if source == "api":
+        return _run_api()
+    if source == "replay":
+        return _run_replay()
+    raise RuntimeError(f"환경변수 SOURCE는 api 또는 replay여야 한다. SOURCE={source}")
+
+
+def _run_api():
     service_key = _required_env("SAFETYDATA_SERVICE_KEY")
     queue_url = _required_env("DISASTER_SQS_QUEUE_URL")
     lookback_minutes = int(os.environ.get("LOOKBACK_MINUTES", DEFAULT_LOOKBACK_MINUTES))
@@ -76,6 +97,29 @@ def lambda_handler(event, context):
         urlopen=urllib.request.urlopen,
         sqs=_get_sqs_client(),
     )
+
+
+def _run_replay():
+    queue_url = _required_env("DISASTER_SQS_QUEUE_URL")
+    bucket = _required_env("REPLAY_S3_BUCKET")
+    key = os.environ.get("REPLAY_S3_KEY", "").strip() or DEFAULT_REPLAY_S3_KEY
+    count = _replay_count()
+
+    items = load_samples(_get_s3_client(), bucket, key)
+    return replay(queue_url, datetime.now(KST), items, count, _get_sqs_client())
+
+
+def _replay_count():
+    raw = os.environ.get("REPLAY_COUNT", "").strip()
+    if not raw:
+        return DEFAULT_REPLAY_COUNT
+    try:
+        count = int(raw)
+    except ValueError:
+        count = 0
+    if count < 1:
+        raise RuntimeError("환경변수 REPLAY_COUNT는 1 이상의 정수여야 한다.")
+    return count
 
 
 def collect(service_key, queue_url, now, lookback_minutes, urlopen, sqs):
@@ -286,3 +330,11 @@ def _get_sqs_client():
         import boto3
         _sqs_client = boto3.client("sqs")
     return _sqs_client
+
+
+def _get_s3_client():
+    global _s3_client
+    if _s3_client is None:
+        import boto3
+        _s3_client = boto3.client("s3")
+    return _s3_client

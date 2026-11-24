@@ -235,6 +235,7 @@ def test_조회_시작일은_조회_기간의_시작_날짜다():
 
 
 def test_환경변수가_없으면_실행하지_않는다(monkeypatch):
+    monkeypatch.delenv("SOURCE", raising=False)
     monkeypatch.delenv("SAFETYDATA_SERVICE_KEY", raising=False)
     monkeypatch.setenv("DISASTER_SQS_QUEUE_URL", "q")
 

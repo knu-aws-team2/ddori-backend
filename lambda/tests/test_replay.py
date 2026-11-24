@@ -147,3 +147,60 @@ def test_유효한_샘플이_없으면_예외를_던진다():
     with pytest.raises(RuntimeError):
         replay("q", NOW, [sample_item(MSG_CN=None)], 1, sqs)
     sqs.send_message_batch.assert_not_called()
+
+
+def setup_handler(monkeypatch, samples, **env):
+    for name in ("SOURCE", "SAFETYDATA_SERVICE_KEY", "REPLAY_S3_BUCKET", "REPLAY_S3_KEY", "REPLAY_COUNT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DISASTER_SQS_QUEUE_URL", "q")
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    s3, sqs = FakeS3(json.dumps(samples, ensure_ascii=False)), fake_sqs()
+    monkeypatch.setattr(collector, "_get_s3_client", lambda: s3)
+    monkeypatch.setattr(collector, "_get_sqs_client", lambda: sqs)
+    return s3, sqs
+
+
+def test_재생_모드는_서비스키_없이_S3_샘플을_보낸다(monkeypatch):
+    s3, sqs = setup_handler(monkeypatch, [sample_item()], SOURCE="replay", REPLAY_S3_BUCKET="b")
+
+    assert collector.lambda_handler({}, None) == {"samples": 1, "sent": 1}
+    assert s3.calls == [("b", "replay/disaster-messages.json")]
+
+
+def test_REPLAY_S3_KEY와_REPLAY_COUNT를_바꿀_수_있다(monkeypatch):
+    samples = [sample_item(1), sample_item(2), sample_item(3)]
+    s3, sqs = setup_handler(monkeypatch, samples, SOURCE="replay", REPLAY_S3_BUCKET="b",
+                            REPLAY_S3_KEY="x.json", REPLAY_COUNT="2")
+
+    assert collector.lambda_handler({}, None)["sent"] == 2
+    assert s3.calls == [("b", "x.json")]
+
+
+def test_재생_모드에_버킷이_없으면_실행하지_않는다(monkeypatch):
+    setup_handler(monkeypatch, [sample_item()], SOURCE="replay")
+
+    with pytest.raises(RuntimeError, match="REPLAY_S3_BUCKET"):
+        collector.lambda_handler({}, None)
+
+
+@pytest.mark.parametrize("count", ["0", "abc"])
+def test_REPLAY_COUNT가_양수가_아니면_실행하지_않는다(monkeypatch, count):
+    setup_handler(monkeypatch, [sample_item()], SOURCE="replay", REPLAY_S3_BUCKET="b", REPLAY_COUNT=count)
+
+    with pytest.raises(RuntimeError, match="REPLAY_COUNT"):
+        collector.lambda_handler({}, None)
+
+
+def test_SOURCE가_알_수_없는_값이면_실행하지_않는다(monkeypatch):
+    setup_handler(monkeypatch, [sample_item()], SOURCE="foo")
+
+    with pytest.raises(RuntimeError, match="SOURCE"):
+        collector.lambda_handler({}, None)
+
+
+def test_SOURCE가_없으면_API_모드다(monkeypatch):
+    setup_handler(monkeypatch, [sample_item()])
+
+    with pytest.raises(RuntimeError, match="SAFETYDATA_SERVICE_KEY"):
+        collector.lambda_handler({}, None)
