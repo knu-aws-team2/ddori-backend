@@ -17,6 +17,9 @@ public interface ChildRepository extends JpaRepository<Child, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Child> findForUpdateByIdAndGuardianId(Long id, Long guardianId);
 
+    // 지역이 있는 아이 전부. 재알림 대상을 고를 때 쓴다.
+    List<Child> findAllByRegionNameIsNotNull();
+
     boolean existsByLinkCode(String linkCode);
 
     // SELECT ... FOR UPDATE. 같은 코드로 동시에 로그인하면 한 요청이 끝날 때까지 다른 요청은 기다린다.

@@ -17,7 +17,7 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 
 @DataJpaTest
 @RecordApplicationEvents
-@Import({TestcontainersConfiguration.class, JpaAuditingConfig.class, DisasterAlertService.class})
+@Import({TestcontainersConfiguration.class, JpaAuditingConfig.class, DisasterAlertService.class, AlertReminderService.class})
 class DisasterAlertServiceTest {
 
     @Autowired
