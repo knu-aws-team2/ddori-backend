@@ -232,7 +232,7 @@ data:{"alertId":3,"childId":10,"status":"HELP","location":{"latitude":35.8858,"l
 - `reply-changed`는 아이가 처음 응답했거나 값이 바뀔 때만 온다. 같은 값을 다시 보내면 오지 않는다. `location`은 `SAFE`면 `null`이다.
 - `statusChanged`는 처음 응답했거나 `SAFE`와 `HELP` 사이가 바뀌었을 때 `true`다. `HELP`의 위치만 바뀌면 `false`이니 화면의 위치만 갱신한다.
 - 조회 응답과 이벤트가 엇갈릴 수 있으니, 같은 (알림, 아이)에 대해 `respondedAt`이 더 늦은 쪽을 남긴다. 문자열이 아니라 날짜와 시각으로 파싱해서 비교한다(소수 자릿수가 달라질 수 있다).
-- `connected`보다 먼저 `reply-changed`가 올 수 있다(서버가 연결을 등록한 뒤 `connected`를 보낸다). `connected` 전에 받은 이벤트도 버리지 말고 처리한다.
+- `connected`가 항상 첫 이벤트다. 연결 직후 놓친 응답은 `connected` 뒤에 부르는 `GET /api/guardians/me/alerts`가 채운다.
 - 15초마다 `:ping` 줄이 온다. `:`로 시작하는 줄은 연결 유지용 주석이니 무시한다.
 - 서버는 연결을 30분 뒤에 끝낸다. 끊기면 다시 연결하고, `connected`를 받으면 초기 조회를 다시 부른다. 놓친 이벤트를 다시 보내 주지는 않는다(`id:`, `Last-Event-ID` 없음).
 - `EventSource`는 `Authorization` 헤더를 붙일 수 없어서 쓰지 않는다. `fetch`로 `Authorization: Bearer ...`와 `Accept: text/event-stream` 헤더를 붙여 응답 본문 스트림을 읽는다. 쿼리 문자열로 토큰을 받지 않는다.

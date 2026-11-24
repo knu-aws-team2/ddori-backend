@@ -30,7 +30,7 @@ public class GuardianEventEmitters {
         this.properties = properties;
     }
 
-    /** 연결을 만들어 목록에 넣고 {@code connected} 이벤트를 보낸 뒤 돌려준다. */
+    /** 연결을 만들어 {@code connected} 이벤트를 보내고 목록에 넣은 뒤 돌려준다. */
     public SseEmitter register(Long guardianId) {
         SseEmitter emitter = new SseEmitter(properties.timeout().toMillis());
         if (closing.get()) {
@@ -38,6 +38,9 @@ public class GuardianEventEmitters {
             emitter.complete();
             return emitter;
         }
+        // connected 를 목록에 넣기 전에 보낸다. 핸들러가 붙기 전에 보낸 것은 순서대로 쌓였다가 먼저 쓰이므로,
+        // 등록 뒤에 리스너가 보내는 reply-changed 는 항상 connected 뒤에 온다.
+        trySend(guardianId, emitter, SseEmitter.event().name("connected").data(Map.of(), MediaType.APPLICATION_JSON));
         // 추가와 빈 목록 제거(remove)가 같은 맵 연산 잠금 안에서 직렬화되도록 compute 안에서 더한다.
         emitters.compute(guardianId, (id, list) -> {
             CopyOnWriteArrayList<SseEmitter> target = list == null ? new CopyOnWriteArrayList<>() : list;
@@ -56,7 +59,6 @@ public class GuardianEventEmitters {
             emitter.complete();
             remove(guardianId, emitter);
         });
-        trySend(guardianId, emitter, SseEmitter.event().name("connected").data(Map.of(), MediaType.APPLICATION_JSON));
         return emitter;
     }
 
