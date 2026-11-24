@@ -2,12 +2,15 @@ package com.knuawsteam2.backend.guardian;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 
 import com.knuawsteam2.backend.TestcontainersConfiguration;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +20,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockAsyncContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -34,6 +38,9 @@ class GuardianEventEmittersTest {
 
     @Autowired
     GuardianEventEmitters emitters;
+
+    @Autowired
+    GuardianEventProperties properties;
 
     @AfterEach
     void tearDown() {
@@ -124,5 +131,47 @@ class GuardianEventEmittersTest {
 
         assertThat(emitters.connectionCount(9151L)).isEqualTo(1);
         assertThat(body(fresh)).contains("event:reply-changed").contains("\"a\":2");
+    }
+
+    @Test
+    void 컨텍스트가_닫히기_시작하면_모든_연결이_끝나고_그_뒤_등록은_바로_끝난다() {
+        GuardianEventEmitters closing = new GuardianEventEmitters(properties);
+        closing.register(9161L);
+        assertThat(closing.connectionCount(9161L)).isEqualTo(1);
+
+        closing.onContextClosed(null);
+
+        assertThat(closing.connectionCount(9161L)).isZero();
+        SseEmitter late = closing.register(9161L);
+        assertThat(closing.connectionCount(9161L)).isZero();
+        assertThatThrownBy(() -> late.send("x")).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void 시간이_초과된_연결은_목록에서_빠진다() throws Exception {
+        MvcResult result = connect(9171);
+        assertThat(emitters.connectionCount(9171L)).isEqualTo(1);
+
+        for (AsyncListener listener : listeners(result)) {
+            listener.onTimeout(new AsyncEvent(result.getRequest().getAsyncContext()));
+        }
+
+        assertThat(emitters.connectionCount(9171L)).isZero();
+    }
+
+    @Test
+    void 완료된_연결은_목록에서_빠진다() throws Exception {
+        MvcResult result = connect(9181);
+        assertThat(emitters.connectionCount(9181L)).isEqualTo(1);
+
+        for (AsyncListener listener : listeners(result)) {
+            listener.onComplete(new AsyncEvent(result.getRequest().getAsyncContext()));
+        }
+
+        assertThat(emitters.connectionCount(9181L)).isZero();
+    }
+
+    java.util.List<AsyncListener> listeners(MvcResult result) {
+        return ((MockAsyncContext) result.getRequest().getAsyncContext()).getListeners();
     }
 }

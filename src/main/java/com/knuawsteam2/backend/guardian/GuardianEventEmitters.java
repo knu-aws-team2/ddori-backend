@@ -1,12 +1,14 @@
 package com.knuawsteam2.backend.guardian;
 
-import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -22,6 +24,7 @@ public class GuardianEventEmitters {
 
     private final Map<Long, CopyOnWriteArrayList<SseEmitter>> emitters = new ConcurrentHashMap<>();
     private final GuardianEventProperties properties;
+    private final AtomicBoolean closing = new AtomicBoolean();
 
     public GuardianEventEmitters(GuardianEventProperties properties) {
         this.properties = properties;
@@ -30,12 +33,23 @@ public class GuardianEventEmitters {
     /** 연결을 만들어 목록에 넣고 {@code connected} 이벤트를 보낸 뒤 돌려준다. */
     public SseEmitter register(Long guardianId) {
         SseEmitter emitter = new SseEmitter(properties.timeout().toMillis());
+        if (closing.get()) {
+            // 종료가 시작됐다. 목록에 넣지 않고 바로 끝낸다.
+            emitter.complete();
+            return emitter;
+        }
         // 추가와 빈 목록 제거(remove)가 같은 맵 연산 잠금 안에서 직렬화되도록 compute 안에서 더한다.
         emitters.compute(guardianId, (id, list) -> {
             CopyOnWriteArrayList<SseEmitter> target = list == null ? new CopyOnWriteArrayList<>() : list;
             target.add(emitter);
             return target;
         });
+        if (closing.get()) {
+            // 위 등록과 onContextClosed 가 겹쳤다면 completeAll 이 놓쳤을 수 있으니 직접 끝내고 뺀다.
+            remove(guardianId, emitter);
+            emitter.complete();
+            return emitter;
+        }
         emitter.onCompletion(() -> remove(guardianId, emitter));
         emitter.onError(error -> remove(guardianId, emitter));
         emitter.onTimeout(() -> {
@@ -72,7 +86,16 @@ public class GuardianEventEmitters {
         return targets == null ? 0 : targets.size();
     }
 
-    @PreDestroy
+    /**
+     * 컨텍스트 종료가 시작되면 연결을 모두 끝낸다. 웹 서버의 graceful 종료는 열린 비동기 요청을 기다리므로,
+     * {@code @PreDestroy} 가 아니라 그보다 먼저 발행되는 이 이벤트에서 끊어야 종료가 30초 막히지 않는다.
+     */
+    @EventListener(ContextClosedEvent.class)
+    public void onContextClosed(ContextClosedEvent event) {
+        closing.set(true);
+        completeAll();
+    }
+
     public void completeAll() {
         emitters.forEach((guardianId, targets) -> {
             for (SseEmitter emitter : targets) {
