@@ -2,6 +2,7 @@ package com.knuawsteam2.backend.alert;
 
 import jakarta.validation.Validator;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -42,7 +43,7 @@ public class DisasterMessageSqsConfig {
 
     @Bean
     SqsDisasterMessagePoller sqsDisasterMessagePoller(
-            SqsClient disasterMessageSqsClient,
+            @Qualifier("disasterMessageSqsClient") SqsClient disasterMessageSqsClient,
             SqsDisasterMessageHandler sqsDisasterMessageHandler,
             DisasterMessageSqsProperties properties) {
         return new SqsDisasterMessagePoller(disasterMessageSqsClient, sqsDisasterMessageHandler, properties);
