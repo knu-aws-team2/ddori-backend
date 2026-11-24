@@ -243,6 +243,23 @@ class GuardianAlertControllerTest {
     }
 
     @Test
+    void 재알림_뒤에_응답한_아이는_reply와_noResponseSince가_함께_나온다() throws Exception {
+        Child child = child(guardian, "늦게응답아이", DAEGU_BUKGU);
+        DisasterAlert alert = alert(DAEGU_BUKGU, minutesAgo(5));
+        alertReminderRepository.save(new AlertReminder(alert, child));
+        Instant t = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        alertReminderService.fire(alert.getId(), 1, t);
+        alertReplyRepository.save(new AlertReply(child, alert, ReplyStatus.SAFE, null, Instant.now()));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].children[0].childId").value(child.getId()))
+                .andExpect(jsonPath("$[0].children[0].reply.status").value("SAFE"))
+                .andExpect(jsonPath("$[0].children[0].remindCount").value(1))
+                .andExpect(jsonPath("$[0].children[0].noResponseSince").value(t.toString()));
+    }
+
+    @Test
     void 대상_줄이_없는_아이는_0과_null이다() throws Exception {
         Child late = child(guardian, "늦은아이", DAEGU_BUKGU);
         alert(DAEGU_BUKGU, minutesAgo(5));
