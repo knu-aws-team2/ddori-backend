@@ -235,8 +235,23 @@ def test_조회_시작일은_조회_기간의_시작_날짜다():
 
 
 def test_환경변수가_없으면_실행하지_않는다(monkeypatch):
+    monkeypatch.delenv("SOURCE", raising=False)
     monkeypatch.delenv("SAFETYDATA_SERVICE_KEY", raising=False)
     monkeypatch.setenv("DISASTER_SQS_QUEUE_URL", "q")
 
     with pytest.raises(RuntimeError, match="SAFETYDATA_SERVICE_KEY"):
         collector.lambda_handler({}, None)
+
+
+def test_조회_쪽수_상한을_바꿀_수_있다(monkeypatch):
+    monkeypatch.setattr(collector, "NUM_OF_ROWS", 1)
+    urlopen = FakeUrlopen(
+        api_response([api_item(1)], total_count=3),
+        api_response([api_item(2)], total_count=3),
+        api_response([api_item(3)], total_count=3),
+    )
+
+    items = collector.fetch_items("k", "20261120", urlopen, max_pages=2)
+
+    assert [i["SN"] for i in items] == [1, 2]
+    assert len(urlopen.urls) == 2
