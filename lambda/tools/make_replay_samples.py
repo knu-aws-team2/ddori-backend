@@ -66,11 +66,16 @@ def _candidates(items):
         if item.get("EMRG_STEP_NM") not in ALLOWED_STEPS:
             continue
         text = str(item.get("MSG_CN") or "")
-        if "훈련" in text or "test" in text.lower():
+        # 해제 안내는 위험을 알리는 문자가 아니라서 시연에 맞지 않는다.
+        if "훈련" in text or "test" in text.lower() or "해제" in text:
             continue
         message = collector.to_message(item)
-        if message is not None:
-            result.append((item, message))
+        if message is None:
+            continue
+        # 원본 재난 종류가 태풍인데 본문은 한파 안내인 문자가 있었다. 태풍 행동 카드가 엉뚱하게 붙지 않게 본문을 본다.
+        if message["disasterType"] == "태풍" and "태풍" not in text:
+            continue
+        result.append((item, message))
     return result
 
 

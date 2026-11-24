@@ -50,6 +50,24 @@ def test_훈련과_TEST와_기타는_고르지_않는다():
     assert sns(select_samples(items)) == [5]
 
 
+def test_해제_안내는_고르지_않는다():
+    items = [
+        item(1, msg="오늘 18:00부로 산사태주의보가 해제되었음을 알려드립니다.", dst="산사태"),
+        item(2, msg="산사태 위험이 높으니 산림 인접지역 출입을 자제하세요.", dst="산사태"),
+    ]
+
+    assert sns(select_samples(items)) == [2]
+
+
+def test_태풍은_본문에_태풍이_있어야_고른다():
+    items = [
+        item(1, msg="날씨가 매우 춥고 결빙우려가 있으니 차량 운행에 주의하세요.", dst="태풍"),
+        item(2, msg="태풍 영향으로 강한 비와 바람이 예상됩니다.", dst="태풍"),
+    ]
+
+    assert sns(select_samples(items)) == [2]
+
+
 def test_본문이_같은_문자는_하나만_고른다():
     items = [item(1, msg="같은  본문"), item(2, msg="같은 본문", crt_dt="2026/11/21 10:00:00")]
 
