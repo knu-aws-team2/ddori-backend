@@ -16,22 +16,29 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 | `dodam-network` | `network.yaml` | VPC, 퍼블릭·프라이빗 서브넷, 인터넷 게이트웨이, 보안 그룹(앱, DB) | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
+| `dodam-deploy` | `deploy.yaml` | 배포 파일 버킷, GitHub OIDC 공급자, GitHub Actions 배포 역할, SSM 배포 문서 `dodam-deploy-backend`, EC2 역할의 배포 파일 읽기 권한 | [#53](https://github.com/knu-aws-team2/backend/issues/53) | 배포됨 (2026-11-24) |
 
 ### 앱 서버 스택 배포 순서
 
-`dodam-app`은 `dodam-network`가 내보낸 값(서브넷, 보안 그룹)을 쓰고, `dodam-db`는 두 스택이 내보낸 값(프라이빗 서브넷, DB 보안 그룹, EC2 역할)을 쓰므로 순서대로 만든다. 지울 때는 반대로 `dodam-db`부터 지운다. 구성 이유는 [docs ADR 0010](https://github.com/knu-aws-team2/docs/blob/main/decisions/0010-backend-deployment.md)에 있다.
+`dodam-app`은 `dodam-network`가 내보낸 값(서브넷, 보안 그룹)을 쓰고, `dodam-db`는 두 스택이 내보낸 값(프라이빗 서브넷, DB 보안 그룹, EC2 역할)을 쓴다. `dodam-deploy`는 `dodam-app`(인스턴스, EC2 역할)과 `dodam-db`(DB 비밀)가 내보낸 값을 쓴다. 그래서 순서대로 만들고, 지울 때는 반대로 `dodam-deploy`부터 지운다. 구성 이유는 [docs ADR 0010](https://github.com/knu-aws-team2/docs/blob/main/decisions/0010-backend-deployment.md)에 있다.
 
 ```
 aws cloudformation deploy --template-file infra/network.yaml --stack-name dodam-network --tags project=dodam
 aws cloudformation deploy --template-file infra/app.yaml --stack-name dodam-app --capabilities CAPABILITY_IAM --tags project=dodam
 aws cloudformation describe-stacks --stack-name dodam-app --query "Stacks[0].Outputs"   # AppUrl, InstanceId 확인
 aws cloudformation deploy --template-file infra/db.yaml --stack-name dodam-db --capabilities CAPABILITY_IAM --tags project=dodam
+aws cloudformation deploy --template-file infra/deploy.yaml --stack-name dodam-deploy --capabilities CAPABILITY_IAM --tags project=dodam
 ```
 
 - CloudFront는 만들고 지우는 데 각각 수 분 걸린다.
 - 서버 접속은 SSH 대신 Session Manager로 한다. 로컬에 [Session Manager 플러그인](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)을 설치한 뒤 `aws ssm start-session --target <InstanceId>`. 콘솔의 EC2 → 인스턴스 → 연결 → Session Manager로도 된다.
 - RDS는 만드는 데 10분 안팎 걸린다. 프라이빗 서브넷에 있어서 로컬 PC에서는 접속할 수 없다. EC2에 Session Manager로 접속해서 연결한다.
 - DB 비밀번호는 RDS가 만들어 Secrets Manager에 넣는다. 사람이 볼 일은 없고, EC2는 역할 권한으로 읽는다. 비밀 ARN은 `dodam-db` 스택 Outputs의 `DbSecretArn`이다.
+- RDS는 이 비밀번호를 기본 7일마다 자동으로 바꾼다. 앱은 시작할 때 읽은 비밀번호를 쓰므로 바뀐 뒤에는 새 DB 연결이 실패한다. 프로젝트 기간이 짧아서 교체 주기를 365일로 늘렸다(2026-11-24, 다음 교체 2027-11-25). 이 설정은 템플릿 밖이라 `dodam-db`를 새로 만들면 7일로 돌아간다. 그때는 아래 명령을 다시 실행한다. `--no-rotate-immediately`를 빼면 비밀번호가 바로 바뀐다. 비밀번호가 바뀌었으면 앱 서비스를 재시작하면 새 비밀번호를 읽는다.
+
+  ```
+  aws secretsmanager rotate-secret --secret-id <DbSecretArn> --rotation-rules AutomaticallyAfterDays=365 --no-rotate-immediately
+  ```
 - `dodam-db`를 지우면 RDS의 마지막 스냅숏이 남는다(`DeletionPolicy: Snapshot`). 스냅숏도 저장 용량만큼 과금되므로 필요 없으면 `aws rds delete-db-snapshot`으로 지운다.
 - AMI ID는 `app.yaml`에 고정돼 있다. 새 AMI로 바꾸면 EC2가 새로 만들어지므로, 바꿀 때는 `--no-execute-changeset`으로 교체(Replacement) 여부를 먼저 본다.
 
@@ -196,6 +203,52 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **cfn-lint W3002 끔:** `Code`에 로컬 zip 경로를 적으면 cfn-lint가 경고한다. `package`가 S3 위치로 바꿔 주므로 이 함수에서만 끈다.
 - **Lambda zip:** `package`는 단일 파일을 현재 폴더 기준 경로일 때만 묶는다. 레포 루트에서 실행해도 되도록 `lambda/tools/build_collector_zip.py`로 `collector.py`만 든 zip을 만든다. 시각과 권한을 고정해서 코드가 같으면 zip 바이트도 같고, 그래서 `package`가 다시 올리지 않는다.
 
+## 배포 스택 (dodam-deploy)
+
+`main`에 머지되면 GitHub Actions(`.github/workflows/deploy.yml`)가 이 스택의 리소스로 EC2에 배포한다. 배포 흐름, 서버 설정 값, 서버 접속 방법은 [README.md · 배포 서버](../README.md#배포-서버)에 있다.
+
+1. 계정에 GitHub OIDC 공급자가 있는지 본다. 계정에 URL당 하나만 만들 수 있다.
+
+   ```
+   aws iam list-open-id-connect-providers
+   ```
+
+   `token.actions.githubusercontent.com`이 이미 있으면 2번에 `--parameter-overrides ExistingOidcProviderArn=<그 ARN>`을 붙인다. 없으면 스택이 만든다. 2026-11-24에는 없어서 이 스택이 만들었다.
+
+2. 스택을 배포한다.
+
+   ```
+   aws cloudformation deploy --template-file infra/deploy.yaml --stack-name dodam-deploy --capabilities CAPABILITY_IAM --tags project=dodam --no-fail-on-empty-changeset
+   ```
+
+3. 출력 값을 GitHub 레포 변수(Settings → Secrets and variables → Actions → Variables)에 넣는다. 비밀 값이 아니라서 Secrets가 아닌 Variables에 둔다.
+
+   ```
+   aws cloudformation describe-stacks --stack-name dodam-deploy --query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output text
+   ```
+
+   | 레포 변수 | 값 |
+   |---|---|
+   | `DEPLOY_ROLE_ARN` | `dodam-deploy`의 `GitHubDeployRoleArn` |
+   | `DEPLOY_BUCKET` | `dodam-deploy`의 `DeployBucketName` |
+   | `APP_INSTANCE_ID` | `dodam-app`의 `InstanceId` |
+   | `APP_URL` | `dodam-app`의 `AppUrl` |
+
+   `gh variable set DEPLOY_ROLE_ARN --body <값>`으로도 넣을 수 있다.
+
+삭제할 때는 배포 버킷을 먼저 비운다: `aws s3 rm s3://<DeployBucketName> --recursive`. 서버에 깔린 앱과 서비스는 스택을 지워도 남는다.
+
+### 템플릿 설명
+
+- **배포 역할은 배포 문서만 실행한다:** 레포가 GitHub Free private이라 브랜치 보호로 `main` push를 막을 수 없다. 그래서 GitHub Actions 역할은 `ssm:SendCommand`를 `dodam-deploy-backend` 문서와 앱 서버 하나에만 쓸 수 있다. `AWS-RunShellScript` 같은 임의 명령 문서, Session Manager 접속, 비밀 읽기, 배포 파일 읽기는 못 한다. 실행 결과 조회(`GetCommandInvocation`, `ListCommandInvocations`)는 리소스를 제한할 수 없어서 전체(`*`)로 둔다.
+- **root로 도는 절차는 템플릿에만 둔다:** 배포 파일 받기, 서비스 파일 만들기, 재시작, health 확인, 되돌리기는 SSM 문서 안 스크립트가 root로 한다. 이 스크립트는 사람이 이 스택을 배포해야만 바뀐다. `main` 코드에서 오는 배포 파일(jar, `deploy/run.sh`)은 압축 풀기부터 실행까지 일반 사용자 `dodam` 권한으로만 돈다.
+- **배포 파일 경로 형식 제한:** 문서가 받는 값은 `releases/<커밋 SHA 40자>.tar.gz` 하나이고 정규식(`allowedPattern`)으로 형식을 막는다. 다른 값을 넣어 스크립트에 명령을 끼워 넣을 수 없다.
+- **신뢰 조건:** 토큰의 `sub`가 `repo:knu-aws-team2@356509190/backend@1461308328:ref:refs/heads/main`과 정확히 같아야 역할을 맡는다. 이 레포는 2026-07-15 뒤에 만들어져 `sub`에 owner와 repo ID가 들어간다(GitHub immutable subject). 값은 `gh api repos/knu-aws-team2/backend/actions/oidc/customization/sub`의 `sub_claim_prefix`에 `:ref:refs/heads/main`을 붙인 것이다. PR, 다른 브랜치, 다른 레포에서는 맡을 수 없다. GitHub Environments를 쓰면 `sub` 형식이 바뀌므로 그때는 `GitHubSubject`도 바꾼다.
+- **OIDC 지문 없음:** `ThumbprintList`를 넣지 않는다. GitHub는 AWS가 믿는 인증 기관의 인증서를 써서 지문 없이 확인된다.
+- **문서 새 버전:** `UpdateMethod: NewVersion`이라 문서 내용을 고쳐 스택을 업데이트하면 새 버전이 기본 버전이 된다. 이름이 그대로라 역할 권한도 그대로다.
+- **배포 파일 14일 보관:** 버킷의 `releases/`는 14일 뒤 자동으로 지워진다. 되돌리기는 서버에 남긴 최근 3개 버전(`/opt/dodam/releases`)으로 한다.
+- **cfn-lint 외 검사:** `lambda/tests/test_deploy_template.py`가 역할 권한, 신뢰 조건, 문서 경로 형식, 워크플로와 템플릿의 문서 이름이 맞는지 검사한다.
+
 ## 지킬 것
 
 - **스택으로 만든 리소스는 콘솔에서 고치지 않는다.** 템플릿을 고쳐 다시 배포한다. 콘솔에서 고치면 템플릿과 실제가 달라지고, 다음 배포 때 덮어써질 수 있다.
@@ -206,4 +259,5 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 ## 배포하며 확인한 것
 
 - **Lambda 코드 zip:** 2026-11-24 첫 배포에서 `collector.py`만 든 zip(약 5KB)으로 Lambda가 정상 실행됐다. 결과는 `{"samples": 35, "sent": 1}`이고, 첫 실행 시간은 약 7초로 제한 시간 30초 안이다.
+- **자동 배포 (#53):** 2026-11-24 SSM 문서로 직접 배포해서 확인했다. 첫 배포에서 Flyway 마이그레이션 8개가 RDS에 적용됐고, 앱은 약 13초 만에 떴다. 배포 한 번은 약 20초 걸린다. 힙 512MB(`-Xmx512m`)로 실행 중 메모리는 약 450MB이고, 서버에 1.1GB가 남는다. 시작하지 못하는 버전을 배포하면 약 3분 뒤 health 확인에 실패하고 이전 버전으로 되돌아간다. GitHub Actions에서 실제로 도는지는 이 PR이 머지된 뒤 확인한다.
 - **Windows 출력 인코딩:** 한국어 Windows의 AWS CLI는 결과를 cp949로 출력한다. `receive-message` 본문의 한국어가 깨져 보여도 메시지는 정상이다.

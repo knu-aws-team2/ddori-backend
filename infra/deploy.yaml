@@ -1,0 +1,304 @@
+# dodam-deploy: main에 머지되면 GitHub Actions가 EC2에 Spring Boot를 배포하게 한다 (#53)
+#
+# 흐름 (docs ADR 0010)
+#   GitHub Actions ─OIDC─▶ 배포 역할 ─▶ 배포 버킷 releases/<커밋>.tar.gz 업로드
+#                                     └▶ SSM Run Command(dodam-deploy-backend 문서만) ─▶ EC2가 받아서 교체·재시작·health 확인
+#
+# 오래 쓰는 AWS 키를 GitHub에 두지 않는다. GitHub가 실행마다 발급하는 토큰을 AWS가 확인하고 1시간짜리 자격 증명을 준다.
+# 레포가 GitHub Free private이라 브랜치 보호를 쓸 수 없다. 그래서 배포 역할은 이 템플릿의 SSM 문서만 실행할 수 있다.
+# 서버에서 root로 도는 배포 절차는 모두 이 문서 안에 있고, 사람이 이 스택을 배포해야만 바뀐다.
+# main 코드(배포 파일)는 일반 사용자 dodam 권한으로만 실행된다.
+#
+# 배포: dodam-app, dodam-db를 먼저 만든다. IAM 역할이 있어서 CAPABILITY_IAM이 필요하다.
+#   aws cloudformation deploy --template-file infra/deploy.yaml --stack-name dodam-deploy \
+#     --capabilities CAPABILITY_IAM --tags project=dodam
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: dodam deploy - GitHub Actions OIDC role, release bucket and SSM deploy document
+
+Parameters:
+  AppStackName:
+    Type: String
+    Default: dodam-app
+    Description: Stack that exports the app instance id and role name
+
+  DbStackName:
+    Type: String
+    Default: dodam-db
+    Description: Stack that exports the database secret ARN
+
+  # 이 역할을 쓸 수 있는 레포와 브랜치. GitHub 토큰의 sub 값과 정확히 같아야 한다.
+  # 2026-07-15 뒤에 만든 레포는 sub에 owner, repo ID가 들어간다(immutable subject).
+  # 확인: gh api repos/knu-aws-team2/backend/actions/oidc/customization/sub 의 sub_claim_prefix 뒤에 :ref:refs/heads/main
+  GitHubSubject:
+    Type: String
+    Default: repo:knu-aws-team2@356509190/backend@1461308328:ref:refs/heads/main
+    Description: OIDC token subject allowed to assume the deploy role
+
+  # GitHub OIDC 공급자는 계정에 URL당 하나만 만들 수 있다. 이미 있으면 그 ARN을 넣고, 비워 두면 새로 만든다.
+  # 확인: aws iam list-open-id-connect-providers
+  ExistingOidcProviderArn:
+    Type: String
+    Default: ''
+    Description: ARN of an existing token.actions.githubusercontent.com provider (empty to create one)
+
+Conditions:
+  CreateOidcProvider: !Equals [!Ref ExistingOidcProviderArn, '']
+
+Resources:
+  # ── 배포 파일 버킷 ──────────────────────────────────
+  # GitHub Actions가 빌드한 배포 파일(jar + 실행 스크립트)을 올린다. EC2가 내려받는다.
+  # 지난 파일은 14일 뒤 자동으로 지운다. 되돌리기용 이전 버전은 서버에도 남아 있다.
+  DeployBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-releases
+            Status: Enabled
+            Prefix: releases/
+            ExpirationInDays: 14
+      Tags:
+        - Key: Name
+          Value: dodam-deploy
+
+  # ── GitHub OIDC ─────────────────────────────────────
+  # AWS가 GitHub Actions 토큰을 믿게 하는 등록. 등록 자체는 무료다.
+  # 인증서 지문(ThumbprintList)은 넣지 않는다. GitHub는 AWS가 믿는 인증 기관의 인증서를 써서 AWS가 지문 없이 확인한다.
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+      Tags:
+        - Key: Name
+          Value: dodam-github-actions
+
+  # GitHub Actions가 맡는 역할. backend 레포 main 브랜치에서 돈 워크플로만 맡을 수 있다.
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Assumed by GitHub Actions in knu-aws-team2/backend main to deploy the app
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Ref ExistingOidcProviderArn
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+      Policies:
+        - PolicyName: dodam-deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # 배포 파일을 releases/ 아래에만 올린다. 읽기와 지우기는 못 한다.
+              - Sid: UploadRelease
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${DeployBucket.Arn}/releases/*
+              # SendCommand는 문서와 대상 인스턴스 둘 다 허용돼야 실행된다.
+              # 문서는 dodam-deploy-backend 하나, 대상은 앱 서버 하나다. AWS-RunShellScript 같은 다른 문서는 못 쓴다.
+              - Sid: RunDeployDocument
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${DeployDocument}
+                  - !Sub
+                    - arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+                    - InstanceId:
+                        Fn::ImportValue: !Sub ${AppStackName}-InstanceId
+              # 실행 결과 조회. 이 두 API는 리소스 단위로 제한할 수 없다. 결과를 읽기만 한다.
+              - Sid: ReadCommandResult
+                Effect: Allow
+                Action:
+                  - ssm:GetCommandInvocation
+                  - ssm:ListCommandInvocations
+                Resource: '*'
+
+  # ── 앱 서버 권한 ────────────────────────────────────
+  # dodam-app의 EC2 역할이 배포 파일을 내려받게 한다. 이 스택을 지우면 권한도 같이 사라진다.
+  AppReleaseReadPolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName:
+        Fn::ImportValue: !Sub ${AppStackName}-AppRoleName
+      PolicyName: dodam-deploy-read
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ReadRelease
+            Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub ${DeployBucket.Arn}/releases/*
+
+  # ── 배포 절차 (SSM 문서) ────────────────────────────
+  # EC2의 SSM 에이전트가 root로 실행한다. 받는 값은 배포 파일 경로 하나이고 형식을 정규식으로 막는다.
+  #   1. 배포 파일을 받아 /opt/dodam/releases/<커밋>/에 푼다. 압축 풀기는 dodam 사용자로 한다.
+  #   2. systemd 서비스 파일을 이 문서의 내용으로 맞춘다. 서비스는 dodam 사용자로 run.sh를 실행한다.
+  #   3. /opt/dodam/current 링크를 새 버전으로 바꾸고 재시작한다.
+  #   4. localhost:8080/actuator/health가 UP이 될 때까지 최대 3분 기다린다.
+  #      실패하면 서비스 로그를 출력하고 이전 버전으로 링크를 되돌려 다시 시작한 뒤 실패로 끝난다.
+  #   5. 성공하면 최근 3개 버전만 남기고 지운다.
+  # 문서 안 스크립트는 템플릿 값이라 영어만 쓴다. bash 변수는 CloudFormation !Sub와 겹치지 않게 $NAME 꼴로만 쓴다.
+  # 서비스 파일의 AWS_REGION, DB_SECRET_ARN은 run.sh가 설정 값을 읽을 때 쓴다.
+  # 문서 내용을 고치면 새 버전이 기본 버전이 된다(UpdateMethod: NewVersion). 문서 이름이 그대로라 권한도 그대로다.
+  DeployDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: dodam-deploy-backend
+      DocumentType: Command
+      DocumentFormat: YAML
+      UpdateMethod: NewVersion
+      TargetType: /AWS::EC2::Instance
+      Content:
+        schemaVersion: '2.2'
+        description: Deploy a dodam backend release from the deploy bucket and roll back if health check fails
+        parameters:
+          releaseKey:
+            type: String
+            description: S3 key of the release archive (releases/<40-char commit sha>.tar.gz)
+            allowedPattern: ^releases/[0-9a-f]{40}\.tar\.gz$
+        mainSteps:
+          - action: aws:runShellScript
+            name: deploy
+            inputs:
+              timeoutSeconds: '600'
+              runCommand:
+                - !Sub
+                  - |
+                    #!/bin/bash
+                    set -euo pipefail
+
+                    KEY='{{ releaseKey }}'
+                    ID=$(basename "$KEY" .tar.gz)
+                    APP=/opt/dodam
+                    REL=$APP/releases/$ID
+                    UNIT=/etc/systemd/system/dodam-backend.service
+                    TMP=$(mktemp -d)
+                    trap 'rm -rf "$TMP"' EXIT
+
+                    echo "download $KEY"
+                    aws s3 cp "s3://${DeployBucket}/$KEY" "$TMP/release.tar.gz" --region ${AWS::Region} --only-show-errors
+
+                    # Extract as the app user so the archive cannot write outside its folder as root.
+                    chmod 755 "$TMP"
+                    chmod 644 "$TMP/release.tar.gz"
+                    install -d -o root -g root -m 755 $APP/releases
+                    rm -rf "$REL"
+                    install -d -o dodam -g dodam -m 755 "$REL"
+                    runuser -u dodam -- tar -xzf "$TMP/release.tar.gz" -C "$REL" --no-same-owner --no-same-permissions
+                    test -f "$REL/app.jar"
+                    test -f "$REL/run.sh"
+
+                    cat > "$TMP/unit" <<'EOF'
+                    [Unit]
+                    Description=dodam backend (Spring Boot)
+                    Wants=network-online.target
+                    After=network-online.target
+
+                    [Service]
+                    Type=simple
+                    User=dodam
+                    Group=dodam
+                    WorkingDirectory=/opt/dodam/current
+                    Environment=AWS_REGION=${AWS::Region}
+                    Environment=DB_SECRET_ARN=${DbSecretArn}
+                    ExecStart=/bin/bash /opt/dodam/current/run.sh
+                    Restart=on-failure
+                    RestartSec=5
+                    SuccessExitStatus=143
+                    TimeoutStopSec=45
+                    NoNewPrivileges=true
+                    PrivateTmp=true
+                    ProtectSystem=full
+                    ProtectHome=true
+
+                    [Install]
+                    WantedBy=multi-user.target
+                    EOF
+                    if ! cmp -s "$TMP/unit" "$UNIT"; then
+                      install -m 644 "$TMP/unit" "$UNIT"
+                      systemctl daemon-reload
+                    fi
+                    systemctl enable --quiet dodam-backend
+
+                    healthy() {
+                      for i in $(seq 1 60); do
+                        if curl -fsS --max-time 3 http://localhost:8080/actuator/health 2>/dev/null | grep -q '"status":"UP"'; then
+                          return 0
+                        fi
+                        sleep 3
+                      done
+                      return 1
+                    }
+
+                    # Empty on the first deploy. readlink -e fails when the link does not exist.
+                    PREV=$(readlink -e $APP/current || true)
+                    ln -sfn "$REL" $APP/current
+                    echo "restart with $ID"
+                    systemctl restart dodam-backend
+
+                    if healthy; then
+                      echo "deployed $ID"
+                    else
+                      echo "health check failed for $ID"
+                      journalctl -u dodam-backend -n 60 --no-pager || true
+                      if [ -n "$PREV" ] && [ "$PREV" != "$REL" ] && [ -d "$PREV" ]; then
+                        ln -sfn "$PREV" $APP/current
+                        systemctl restart dodam-backend
+                        if healthy; then
+                          echo "rolled back to $(basename "$PREV")"
+                          rm -rf -- "$REL"
+                        else
+                          echo "rollback to $(basename "$PREV") also failed"
+                        fi
+                      fi
+                      exit 1
+                    fi
+
+                    # Keep the three newest releases. Never delete the running one.
+                    CURRENT=$(readlink -e $APP/current)
+                    ls -1t $APP/releases | tail -n +4 | while read -r OLD; do
+                      if [ "$APP/releases/$OLD" != "$CURRENT" ]; then
+                        rm -rf -- "$APP/releases/$OLD"
+                      fi
+                    done
+                  - DbSecretArn:
+                      Fn::ImportValue: !Sub ${DbStackName}-DbSecretArn
+      Tags:
+        - Key: Name
+          Value: dodam-deploy-backend
+
+Outputs:
+  DeployBucketName:
+    Description: Set as the DEPLOY_BUCKET repository variable
+    Value: !Ref DeployBucket
+  GitHubDeployRoleArn:
+    Description: Set as the DEPLOY_ROLE_ARN repository variable
+    Value: !GetAtt GitHubDeployRole.Arn
+  DeployDocumentName:
+    Value: !Ref DeployDocument
