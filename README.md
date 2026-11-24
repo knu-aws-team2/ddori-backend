@@ -285,6 +285,26 @@ Python은 3.13으로 정했다. Lambda가 Amazon Linux 2023 기반으로 지원�
 - 일련번호는 `REPLAY-<원본 SN>-<yyyyMMddHHmm>`으로 바꾸고, `issuedAt`은 실행 시각으로 한다. 본문과 지역은 원문 그대로 보낸다.
 - 같은 분에 두 번 실행하면 두 번째는 일련번호가 같아서 Spring Boot가 거른다. 분이 바뀌면 새 문자로 받는다.
 
+#### 샘플 만들기
+
+`lambda/tools/make_replay_samples.py`가 실제 API에서 지난 문자를 받아 샘플 JSON을 만든다. API가 한국 IP만 받아서 한국에 있는 내 컴퓨터에서 돌린다. `lambda/tools/`는 배포 zip에 넣지 않는다.
+
+```bash
+export SAFETYDATA_SERVICE_KEY=...   # 서비스키는 환경변수로만 준다
+cd lambda
+python -m tools.make_replay_samples            # --since YYYYMMDD, --out 경로, --max-pages 30
+```
+
+결과는 기본으로 `data/disaster-messages/replay-samples.json`에 쓴다. 고르는 규칙은 다음과 같다.
+
+- 카드가 있는 7종(지진, 호우, 홍수, 태풍, 산사태, 화재, 폭염)은 각 4건
+- 재난 종류가 비어 있고 본문으로 호우로 추정되는 문자 2건
+- 한파, 대설, 산불은 각 2건
+- `대구광역시 북구`가 받는 문자를 먼저 고르고, 그다음 최신순
+- 훈련, `TEST`가 든 문자와 `기타` 종류, 긴급재난과 안전안내가 아닌 단계는 뺀다. 본문이 같은 문자는 하나만 남긴다.
+
+결과 파일을 열어 내용을 검토한 뒤 커밋한다. 배포할 때 S3의 `replay/disaster-messages.json`으로 올린다.
+
 ### Spring Boot SQS 수신
 
 기본은 꺼져 있다. 그래서 로컬과 테스트는 AWS 없이 뜬다. 배포 서버에서만 환경변수로 켠다.

@@ -137,10 +137,10 @@ def collect(service_key, queue_url, now, lookback_minutes, urlopen, sqs):
     return {"fetched": len(items), "sent": sent}
 
 
-def fetch_items(service_key, crt_dt, urlopen):
-    """crt_dt(yyyyMMdd)부터 지금까지 생성된 재난문자를 모두 가져온다."""
+def fetch_items(service_key, crt_dt, urlopen, max_pages=MAX_PAGES):
+    """crt_dt(yyyyMMdd)부터 지금까지 생성된 재난문자를 모두 가져온다. max_pages쪽까지만 읽는다."""
     items = []
-    for page_no in range(1, MAX_PAGES + 1):
+    for page_no in range(1, max_pages + 1):
         query = urllib.parse.urlencode({
             "serviceKey": service_key,
             "returnType": "json",
@@ -152,7 +152,7 @@ def fetch_items(service_key, crt_dt, urlopen):
         items.extend(page_items)
         if len(page_items) < NUM_OF_ROWS or len(items) >= total_count:
             return items
-    logger.warning("재난문자가 %d쪽을 넘어서 나머지는 가져오지 않았다. count=%d", MAX_PAGES, len(items))
+    logger.warning("재난문자가 %d쪽을 넘어서 나머지는 가져오지 않았다. count=%d", max_pages, len(items))
     return items
 
 
