@@ -1,0 +1,206 @@
+package com.knuawsteam2.backend.alert;
+
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.knuawsteam2.backend.TestcontainersConfiguration;
+import com.knuawsteam2.backend.account.Child;
+import com.knuawsteam2.backend.account.ChildRepository;
+import com.knuawsteam2.backend.account.Guardian;
+import com.knuawsteam2.backend.account.GuardianRepository;
+import com.knuawsteam2.backend.global.security.JwtIssuer;
+import com.knuawsteam2.backend.global.security.Role;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+@Transactional
+class GuardianAlertControllerTest {
+
+    static final String DAEGU_BUKGU = "대구광역시 북구";
+    static final String BUSAN_BUKGU = "부산광역시 북구";
+    static final String LIST = "/api/guardians/me/alerts";
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @Autowired
+    JwtIssuer jwtIssuer;
+
+    @Autowired
+    GuardianRepository guardianRepository;
+
+    @Autowired
+    ChildRepository childRepository;
+
+    @Autowired
+    DisasterAlertRepository disasterAlertRepository;
+
+    @Autowired
+    AlertReplyRepository alertReplyRepository;
+
+    final AtomicInteger serial = new AtomicInteger();
+    Guardian guardian;
+    Guardian other;
+    String token;
+
+    @BeforeEach
+    void setUp() {
+        guardian = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
+        other = guardianRepository.save(new Guardian("parent02", "encoded-password", "이보호"));
+        token = jwtIssuer.issueAccessToken(guardian.getId(), Role.GUARDIAN);
+    }
+
+    Child child(Guardian owner, String name, String region) {
+        return childRepository.save(new Child(owner, name, region));
+    }
+
+    DisasterAlert alert(String region, Instant issuedAt) {
+        return disasterAlertRepository.save(new DisasterAlert(new DisasterMessage(
+                "SN-" + serial.incrementAndGet(), "원문 지진", region, "긴급재난", "지진", issuedAt)));
+    }
+
+    Instant minutesAgo(long minutes) {
+        return Instant.now().minus(Duration.ofMinutes(minutes));
+    }
+
+    @Test
+    void 내_아이들의_응답이_알림별로_나온다() throws Exception {
+        Child a = child(guardian, "김아이", DAEGU_BUKGU);
+        Child b = child(guardian, "이아이", DAEGU_BUKGU);
+        child(guardian, "옛아이", null);
+        DisasterAlert alert = alert(DAEGU_BUKGU, minutesAgo(5));
+        alertReplyRepository.save(new AlertReply(
+                a, alert, ReplyStatus.HELP, new ReplyLocation(35.8858, 128.5828, 25.0), Instant.now()));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(alert.getId()))
+                .andExpect(jsonPath("$[0].disasterType").value("지진"))
+                .andExpect(jsonPath("$[0].emergencyStep").value("긴급재난"))
+                .andExpect(jsonPath("$[0].originalMessage").value("원문 지진"))
+                .andExpect(jsonPath("$[0].issuedAt").isString())
+                .andExpect(jsonPath("$[0].children.length()").value(2))
+                .andExpect(jsonPath("$[0].children[0].childId").value(a.getId()))
+                .andExpect(jsonPath("$[0].children[0].childName").value("김아이"))
+                .andExpect(jsonPath("$[0].children[0].reply.alertId").value(alert.getId()))
+                .andExpect(jsonPath("$[0].children[0].reply.status").value("HELP"))
+                .andExpect(jsonPath("$[0].children[0].reply.location.latitude").value(35.8858))
+                .andExpect(jsonPath("$[0].children[0].reply.respondedAt").isString())
+                .andExpect(jsonPath("$[0].children[1].childId").value(b.getId()))
+                .andExpect(jsonPath("$[0].children[1].reply").value(nullValue()));
+    }
+
+    @Test
+    void 다른_보호자의_아이와_응답은_없다() throws Exception {
+        Child a = child(guardian, "김아이", DAEGU_BUKGU);
+        Child d = child(other, "박아이", DAEGU_BUKGU);
+        DisasterAlert alert = alert(DAEGU_BUKGU, minutesAgo(5));
+        alertReplyRepository.save(new AlertReply(d, alert, ReplyStatus.SAFE, null, Instant.now()));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].children.length()").value(1))
+                .andExpect(jsonPath("$[0].children[0].childId").value(a.getId()))
+                .andExpect(jsonPath("$[0].children[*].childId", not(hasItem(d.getId().intValue()))))
+                .andExpect(jsonPath("$[0].children[0].reply").value(nullValue()));
+    }
+
+    @Test
+    void 지역이_없는_아이만_있으면_빈_목록() throws Exception {
+        child(guardian, "옛아이", null);
+        alert(DAEGU_BUKGU, minutesAgo(5));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void 아이가_없으면_빈_목록() throws Exception {
+        alert(DAEGU_BUKGU, minutesAgo(5));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void 지역이_안_맞는_아이는_그_알림에_없다() throws Exception {
+        child(guardian, "김아이", DAEGU_BUKGU);
+        Child b = child(guardian, "이아이", BUSAN_BUKGU);
+        alert(BUSAN_BUKGU, minutesAgo(5));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].children.length()").value(1))
+                .andExpect(jsonPath("$[0].children[0].childId").value(b.getId()));
+    }
+
+    @Test
+    void 일주일이_지난_알림과_내_아이_지역_밖_알림은_빠진다() throws Exception {
+        child(guardian, "김아이", DAEGU_BUKGU);
+        alert(DAEGU_BUKGU, Instant.now().minus(Duration.ofDays(8)));
+        alert("서울특별시 강남구", minutesAgo(5));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void 최신순으로_최대_스무_건() throws Exception {
+        child(guardian, "김아이", DAEGU_BUKGU);
+        DisasterAlert newest = null;
+        for (int i = 0; i < 21; i++) {
+            newest = alert(DAEGU_BUKGU, minutesAgo(100 - i));
+        }
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(20))
+                .andExpect(jsonPath("$[0].id").value(newest.getId()));
+    }
+
+    @Test
+    void 아이_토큰은_403_FORBIDDEN() throws Exception {
+        Child a = child(guardian, "김아이", DAEGU_BUKGU);
+        String childToken = jwtIssuer.issueAccessToken(a.getId(), Role.CHILD);
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void 토큰이_없으면_401() throws Exception {
+        mockMvc.perform(get(LIST)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 토큰의_보호자가_없으면_401_UNAUTHORIZED() throws Exception {
+        String ghost = jwtIssuer.issueAccessToken(999_999L, Role.GUARDIAN);
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + ghost))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+}

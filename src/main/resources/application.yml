@@ -53,3 +53,9 @@ management:
 logging:
   level:
     org.hibernate.SQL: debug
+
+# 보호자 SSE 스트림. 연결 하나의 최대 유지 시간과 heartbeat(ping 주석) 간격.
+guardian:
+  events:
+    timeout: 30m
+    heartbeat-interval: 15s

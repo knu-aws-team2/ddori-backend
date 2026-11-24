@@ -3,7 +3,11 @@ package com.knuawsteam2.backend.global.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -14,7 +18,7 @@ class AsyncConfigTest {
         ThreadPoolTaskExecutor executor = new AsyncConfig().easyMessageExecutor();
         executor.initialize();
         try {
-            assertThatCode(() -> AsyncConfig.logAndDiscard()
+            assertThatCode(() -> AsyncConfig.logAndDiscard("easyMessageExecutor")
                     .rejectedExecution(() -> { }, executor.getThreadPoolExecutor()))
                     .doesNotThrowAnyException();
         } finally {
@@ -37,5 +41,24 @@ class AsyncConfigTest {
 
         assertThat(ReflectionTestUtils.getField(executor, "waitForTasksToCompleteOnShutdown")).isEqualTo(true);
         assertThat(ReflectionTestUtils.getField(executor, "awaitTerminationMillis")).isEqualTo(30_000L);
+    }
+
+    @Test
+    void 버린_작업의_경고_로그에_실행기_이름이_들어간다() {
+        Logger logger = (Logger) LoggerFactory.getLogger(AsyncConfig.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        ThreadPoolTaskExecutor executor = new AsyncConfig().guardianEventExecutor();
+        executor.initialize();
+        try {
+            AsyncConfig.logAndDiscard("guardianEventExecutor")
+                    .rejectedExecution(() -> { }, executor.getThreadPoolExecutor());
+
+            assertThat(appender.list).anyMatch(e -> e.getFormattedMessage().contains("guardianEventExecutor"));
+        } finally {
+            logger.detachAppender(appender);
+            executor.shutdown();
+        }
     }
 }
