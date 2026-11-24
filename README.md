@@ -209,6 +209,36 @@ GET /api/guardians/me/alerts       (보호자 토큰)
 - 아이가 없거나 해당하는 알림이 없으면 빈 배열이다.
 - 토큰이 없거나 토큰의 보호자가 없으면 `401`(`code`: `UNAUTHORIZED`), 아이 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
+### 보호자 실시간 갱신 스트림
+
+아이가 응답을 보내거나 바꾸면 그 아이의 보호자에게만 SSE(Server-Sent Events)로 알려준다.
+
+```
+GET /api/guardians/me/events
+Authorization: Bearer {보호자 토큰}
+Accept: text/event-stream
+→ 200 Content-Type: text/event-stream
+
+event:connected
+data:{}
+
+: ping
+
+event:reply-changed
+data:{"alertId":3,"childId":10,"status":"HELP","location":{"latitude":35.8858,"longitude":128.5828,"accuracyMeters":25.0},"respondedAt":"2026-11-25T03:12:45.123456Z","statusChanged":true}
+```
+
+- 연결 순서: 스트림을 먼저 연다. `connected`를 받으면 그다음에 `GET /api/guardians/me/alerts`로 초기 상태를 조회한다. 스트림이 먼저 열려 있어야 조회와 연결 사이에 온 응답을 놓치지 않는다.
+- `reply-changed`는 아이가 처음 응답했거나 값이 바뀔 때만 온다. 같은 값을 다시 보내면 오지 않는다. `location`은 `SAFE`면 `null`이다.
+- `statusChanged`는 처음 응답했거나 `SAFE`와 `HELP` 사이가 바뀌었을 때 `true`다. `HELP`의 위치만 바뀌면 `false`이니 화면의 위치만 갱신한다.
+- 조회 응답과 이벤트가 엇갈릴 수 있으니, 같은 (알림, 아이)에 대해 `respondedAt`이 더 늦은 쪽을 남긴다.
+- 15초마다 `: ping` 주석이 온다. 이벤트가 아니므로 무시한다.
+- 서버는 연결을 30분 뒤에 끝낸다. 끊기면 다시 연결하고, `connected`를 받으면 초기 조회를 다시 부른다. 놓친 이벤트를 다시 보내 주지는 않는다(`id:`, `Last-Event-ID` 없음).
+- `EventSource`는 `Authorization` 헤더를 붙일 수 없어서 쓰지 않는다. `fetch`로 `Authorization: Bearer ...`와 `Accept: text/event-stream` 헤더를 붙여 응답 본문 스트림을 읽는다. 쿼리 문자열로 토큰을 받지 않는다.
+- 토큰이 없거나 잘못되면 `401`(`UNAUTHORIZED`), 아이 토큰이면 `403`(`FORBIDDEN`)이다. `401`이면 재연결을 멈추고 로그인 화면으로 보낸다.
+- 같은 보호자가 탭을 여러 개 열면 모두 받는다. 서버 한 대의 메모리에 연결을 두므로 서버를 여러 대로 늘리면 다시 설계해야 한다.
+- Swagger의 Try it out은 스트림이 끝나지 않아 쓸 수 없다. `curl -N`으로 확인한다.
+
 ## 에러 응답
 
 에러는 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)의 `ProblemDetail` 형식에 `code` 필드를 더해 응답한다. 프론트엔드는 `detail` 문구가 아니라 `code`로 분기한다.
