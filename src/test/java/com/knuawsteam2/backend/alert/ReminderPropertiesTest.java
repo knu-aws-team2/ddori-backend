@@ -61,6 +61,23 @@ class ReminderPropertiesTest {
     }
 
     @Test
+    void 알_수_없는_타이머_값이면_REMINDER_TIMER를_알려_주며_실패한다() {
+        assertThatThrownBy(() -> new ReminderProperties("eventbrige", null, null, null, null, null, null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("REMINDER_TIMER")
+                .hasMessageContaining("local")
+                .hasMessageContaining("eventbridge");
+    }
+
+    @Test
+    void 타이머_값은_대소문자를_가리지_않고_비우면_local이다() {
+        assertThat(new ReminderProperties("EventBridge", null, null, null, null, null, null, null, null, null).timer())
+                .isEqualToIgnoringCase("eventbridge");
+        assertThat(new ReminderProperties(" ", null, null, null, null, null, null, null, null, null).timer())
+                .isEqualTo("local");
+    }
+
+    @Test
     void 지연이_0이하이면_시작할_때_실패한다() {
         assertThatThrownBy(() -> new ReminderProperties("local", Duration.ZERO, Duration.ofMinutes(1), 2,
                 null, null, null, null, null, 10))

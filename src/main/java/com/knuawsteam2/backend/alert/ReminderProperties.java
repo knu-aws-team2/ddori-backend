@@ -35,6 +35,10 @@ public record ReminderProperties(
         if (timer == null || timer.isBlank()) {
             timer = "local";
         }
+        if (!timer.equalsIgnoreCase("local") && !timer.equalsIgnoreCase("eventbridge")) {
+            throw new IllegalArgumentException(
+                    "REMINDER_TIMER는 local 또는 eventbridge여야 한다. 받은 값: " + timer);
+        }
         if (firstDelay == null) {
             firstDelay = Duration.ofMinutes(10);
         }
