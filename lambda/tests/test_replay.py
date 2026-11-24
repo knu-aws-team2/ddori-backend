@@ -1,12 +1,14 @@
 import io
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 import collector
 from collector import KST, replay, replay_serial_number, to_message, to_replay_message, load_samples, pick_samples
+from tools.make_replay_samples import CARD_TYPES, DEMO_REGION, EXTRA_TYPES, receives
 
 NOW = datetime(2026, 11, 24, 10, 15, 30, 123456, tzinfo=KST)
 
@@ -204,3 +206,23 @@ def test_SOURCE가_없으면_API_모드다(monkeypatch):
 
     with pytest.raises(RuntimeError, match="SAFETYDATA_SERVICE_KEY"):
         collector.lambda_handler({}, None)
+
+
+# --- 레포 샘플 파일 ---
+
+SAMPLE_FILE = Path(__file__).resolve().parents[2] / "data" / "disaster-messages" / "replay-samples.json"
+
+
+def test_레포_샘플은_모두_재생할_수_있다():
+    items = json.loads(SAMPLE_FILE.read_text(encoding="utf-8"))
+
+    assert isinstance(items, list)
+    assert 20 <= len(items) <= 40
+    messages = [to_replay_message(item, NOW) for item in items]
+    assert all(message is not None for message in messages)
+    for item, message in zip(items, messages):
+        assert str(item["SN"]).isdigit() and len(str(item["SN"])) <= 30
+        assert message["disasterType"] in CARD_TYPES + EXTRA_TYPES
+    assert len({" ".join(item["MSG_CN"].split()) for item in items}) == len(items)
+    demo = [item for item in items if receives(item["RCPTN_RGN_NM"], DEMO_REGION)]
+    assert len(demo) * 2 >= len(items)
