@@ -28,7 +28,7 @@ class ReminderPropertiesTest {
 
     @Test
     void 회차마다_간격만큼_뒤에_실행한다() {
-        ReminderProperties properties = new ReminderProperties(null, null, null, 0, null, null, null, null, null, 0);
+        ReminderProperties properties = new ReminderProperties(null, null, null, null, null, null, null, null, null, null);
         Instant base = Instant.parse("2026-11-25T03:00:00Z");
 
         assertThat(properties.fireAt(base, 1)).isEqualTo(base.plus(Duration.ofMinutes(10)));
@@ -49,6 +49,14 @@ class ReminderPropertiesTest {
     void 횟수가_1보다_작으면_시작할_때_실패한다() {
         assertThatThrownBy(() -> new ReminderProperties("local", Duration.ofMinutes(1), Duration.ofMinutes(1), -1,
                 null, null, null, null, null, 10))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 횟수나_메시지_수를_0으로_정하면_시작할_때_실패한다() {
+        assertThatThrownBy(() -> new ReminderProperties("local", null, null, 0, null, null, null, null, null, 10))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ReminderProperties("local", null, null, 2, null, null, null, null, null, 0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

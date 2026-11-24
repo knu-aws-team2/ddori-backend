@@ -1,14 +1,20 @@
 package com.knuawsteam2.backend.alert;
 
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AlertReminderRepository extends JpaRepository<AlertReminder, Long> {
 
     List<AlertReminder> findAllByAlertId(Long alertId);
+
+    // SELECT ... FOR UPDATE. 같은 알림의 fire 를 차례로 처리해 중복 이벤트와 회차 덮어쓰기를 막는다.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<AlertReminder> findAllForUpdateByAlertId(Long alertId);
 
     boolean existsByAlertId(Long alertId);
 

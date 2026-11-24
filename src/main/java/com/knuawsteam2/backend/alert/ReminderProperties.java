@@ -23,13 +23,13 @@ public record ReminderProperties(
         String timer,
         Duration firstDelay,
         Duration interval,
-        int maxCount,
+        Integer maxCount,
         String queueUrl,
         String queueArn,
         String schedulerRoleArn,
         String region,
         Duration waitTime,
-        int maxMessages) {
+        Integer maxMessages) {
 
     public ReminderProperties {
         if (timer == null || timer.isBlank()) {
@@ -41,17 +41,20 @@ public record ReminderProperties(
         if (interval == null) {
             interval = Duration.ofMinutes(10);
         }
-        if (maxCount == 0) {
+        if (maxCount == null) {
             maxCount = 2;
         }
         if (waitTime == null) {
             waitTime = Duration.ofSeconds(20);
         }
-        if (maxMessages == 0) {
+        if (maxMessages == null) {
             maxMessages = 10;
         }
         if (maxCount < 1) {
             throw new IllegalArgumentException("guardian.reminder.max-count는 1 이상이어야 한다.");
+        }
+        if (maxMessages < 1 || maxMessages > 10) {
+            throw new IllegalArgumentException("guardian.reminder.max-messages는 1~10이어야 한다.");
         }
         if (firstDelay.isZero() || firstDelay.isNegative()) {
             throw new IllegalArgumentException("guardian.reminder.first-delay는 0보다 커야 한다.");

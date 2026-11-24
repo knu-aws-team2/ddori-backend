@@ -49,10 +49,11 @@ public class AlertReminderService {
         if (round < 1 || round > max) {
             return 0;
         }
-        List<AlertReminder> targets = alertReminderRepository.findAllWithGuardianByAlertId(alertId);
-        if (targets.isEmpty()) {
+        // 줄을 먼저 잠가 같은 알림의 fire 를 직렬화한다. 아래 조회는 이미 잠근 같은 엔티티에 아이와 보호자를 붙인다.
+        if (alertReminderRepository.findAllForUpdateByAlertId(alertId).isEmpty()) {
             return 0;
         }
+        List<AlertReminder> targets = alertReminderRepository.findAllWithGuardianByAlertId(alertId);
         List<Long> childIds = targets.stream().map(target -> target.getChild().getId()).toList();
         Set<Long> repliedChildIds = alertReplyRepository.findAllByAlertIdInAndChildIdIn(List.of(alertId), childIds)
                 .stream()
