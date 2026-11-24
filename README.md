@@ -404,6 +404,31 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 - Spring Boot 수신: `gradlew build`에 메시지 변환과 서비스 호출 테스트(`SqsDisasterMessageHandlerTest`, `SqsDisasterMessagePollerTest`)가 들어 있다. AWS 없이 돈다.
 - 알림이 만들어지는 흐름은 SQS 없이 모의 재난문자 API로 확인한다. 보호자로 로그인한 토큰을 붙여 부른다. SQS 수신도 같은 서비스 메서드를 부른다.
 
+## 무응답 재알림
+
+알림을 받은 아이가 응답하지 않으면 일정한 간격으로 알림을 다시 띄우고, 보호자에게 "응답 없음"을 알린다.
+
+- 새 알림이 저장되면 그 지역의 아이마다 재알림 대상 줄을 만들고, 커밋된 뒤 회차마다 타이머를 건다. 회차는 1부터 `REMINDER_MAX_COUNT`까지다.
+- 타이머가 울리면 아직 응답하지 않은 아이만 `remindCount`와 `lastRemindedAt`이 올라가고, 처음 울릴 때 `noResponseSince`가 채워진다. 응답한 아이는 건드리지 않는다.
+- 보호자 SSE 스트림에는 `no-response` 이벤트가, 아이 알림 조회에는 `remindCount`와 `lastRemindedAt`이 나온다. 보호자 아이 상태 조회에는 `remindCount`와 `noResponseSince`가 나온다.
+- 같은 회차를 두 번 받아도 한 번만 처리한다.
+
+| 환경변수 | 기본값 | 설명 |
+|---|---|---|
+| `REMINDER_TIMER` | `local` | `local`은 서버 안에서 타이머를 돌리고, `eventbridge`는 EventBridge Scheduler와 SQS를 쓴다. |
+| `REMINDER_FIRST_DELAY` | `10m` | 알림이 만들어진 뒤 첫 재알림까지의 시간 |
+| `REMINDER_INTERVAL` | `10m` | 재알림 사이의 간격 |
+| `REMINDER_MAX_COUNT` | `2` | 재알림 최대 횟수. 1 이상이어야 한다. |
+| `REMINDER_QUEUE_URL` | 없음 | 타이머 큐 URL. `eventbridge`일 때 필요하다. |
+| `REMINDER_QUEUE_ARN` | 없음 | 타이머 큐 ARN. `eventbridge`일 때 필요하다. |
+| `REMINDER_SCHEDULER_ROLE_ARN` | 없음 | Scheduler가 큐에 보낼 때 맡는 역할 ARN. `eventbridge`일 때 필요하다. |
+
+`eventbridge`인데 큐 URL, 큐 ARN, 역할 ARN 중 하나라도 비어 있으면 서버가 뜨지 않는다.
+
+**로컬:** 기본값 `local`이라 AWS 없이 동작한다. 타이머는 서버 메모리에 있어서 재시작하면 사라진다. 간격을 줄여 보려면 `.env`에 `REMINDER_FIRST_DELAY=1m`, `REMINDER_INTERVAL=1m`을 넣는다.
+
+**배포 서버:** Parameter Store `/dodam/backend/`에 `REMINDER_TIMER=eventbridge`와 큐 URL, 큐 ARN, 역할 ARN을 넣고 서비스를 재시작한다. 큐와 역할은 `dodam-reminder` 스택이 만들고, 값은 그 스택의 출력에서 가져온다. 순서는 [infra/README.md · 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. 시연할 때는 `REMINDER_FIRST_DELAY`와 `REMINDER_INTERVAL`을 `1m`으로 넣어 간격을 줄인다. 이 값을 넣지 않으면 기본 10분이다.
+
 ## 배포 서버
 
 `main`에 머지되고 CI가 통과하면 GitHub Actions(`.github/workflows/deploy.yml`)가 EC2에 자동으로 배포한다. 구성 이유는 [docs ADR 0010](https://github.com/knu-aws-team2/docs/blob/main/decisions/0010-backend-deployment.md), AWS 리소스는 [infra/README.md](infra/README.md)에 있다.

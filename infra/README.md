@@ -17,6 +17,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 | `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
 | `dodam-deploy` | `deploy.yaml` | 배포 파일 버킷, GitHub OIDC 공급자, GitHub Actions 배포 역할, SSM 배포 문서 `dodam-deploy-backend`, EC2 역할의 배포 파일 읽기 권한 | [#53](https://github.com/knu-aws-team2/backend/issues/53) | 배포됨 (2026-11-24) |
+| `dodam-reminder` | `reminder.yaml` | 재알림 타이머 SQS 큐와 DLQ, Scheduler 역할, EC2 역할의 일정 만들기와 큐 수신 권한 | GUARDIAN-02 | 배포 전 |
 
 ### 앱 서버 스택 배포 순서
 
@@ -261,3 +262,34 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **Lambda 코드 zip:** 2026-11-24 첫 배포에서 `collector.py`만 든 zip(약 5KB)으로 Lambda가 정상 실행됐다. 결과는 `{"samples": 35, "sent": 1}`이고, 첫 실행 시간은 약 7초로 제한 시간 30초 안이다.
 - **자동 배포 (#53):** 2026-11-24 SSM 문서로 직접 배포해서 확인했다. 첫 배포에서 Flyway 마이그레이션 8개가 RDS에 적용됐고, 앱은 약 13초 만에 떴다. 배포 한 번은 약 20초 걸린다. 힙 512MB(`-Xmx512m`)로 실행 중 메모리는 약 450MB이고, 서버에 1.1GB가 남는다. 시작하지 못하는 버전을 배포하면 약 3분 뒤 health 확인에 실패하고 이전 버전으로 되돌아간다. GitHub Actions에서 실제로 도는지는 이 PR이 머지된 뒤 확인한다.
 - **Windows 출력 인코딩:** 한국어 Windows의 AWS CLI는 결과를 cp949로 출력한다. `receive-message` 본문의 한국어가 깨져 보여도 메시지는 정상이다.
+
+## 재알림 스택 (dodam-reminder)
+
+무응답 재알림의 타이머 큐(`dodam-reminder-timers`, 실패용 `dodam-reminder-timers-dlq`)와 EventBridge Scheduler 역할을 만든다. `dodam-app`을 먼저 배포한다. 앱 서버 역할에 정책을 붙이므로 `CAPABILITY_IAM`이 필요하다.
+
+```
+aws cloudformation deploy --stack-name dodam-reminder --template-file infra/reminder.yaml --capabilities CAPABILITY_IAM --tags project=dodam --no-fail-on-empty-changeset
+aws cloudformation describe-stacks --stack-name dodam-reminder --query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output text
+```
+
+출력 값을 Parameter Store `/dodam/backend/` 아래에 넣고 서비스를 재시작한다. 값 입력 방법은 [README.md · 서버 설정 값](../README.md#서버-설정-값)과 같다. 아래 값은 비밀이 아니어서 `String`으로 만든다.
+
+| 파라미터 이름 | 값 |
+|---|---|
+| `REMINDER_TIMER` | `eventbridge` |
+| `REMINDER_QUEUE_URL` | 출력 `ReminderQueueUrl` |
+| `REMINDER_QUEUE_ARN` | 출력 `ReminderQueueArn` |
+| `REMINDER_SCHEDULER_ROLE_ARN` | 출력 `ReminderSchedulerRoleArn` |
+
+```
+aws ssm put-parameter --name /dodam/backend/REMINDER_TIMER --type String --value eventbridge --overwrite
+```
+
+시연할 때는 `REMINDER_FIRST_DELAY=1m`, `REMINDER_INTERVAL=1m`도 같은 방식으로 넣는다. 기본은 10분이다. 시연이 끝나면 `aws ssm delete-parameter --name /dodam/backend/REMINDER_FIRST_DELAY`처럼 지우고 서비스를 재시작한다.
+
+### 템플릿 설명
+
+- **큐 보관 1일, DLQ 보관 4일:** 타이머는 오래되면 쓸모가 없다. 처리에 5번 실패한 메시지는 DLQ로 옮겨 원인을 볼 수 있게 4일 둔다. 둘 다 다시 만들 수 있어서 스택을 지울 때 같이 지운다(`DeletionPolicy: Delete`).
+- **Scheduler 역할:** `scheduler.amazonaws.com`만 맡을 수 있고 이 계정의 일정만 쓴다(`aws:SourceAccount`). 권한은 이 큐에 `sqs:SendMessage` 하나다.
+- **앱 정책:** `dodam-app`의 EC2 역할에 `AWS::IAM::RolePolicy`로 붙인다. 이름이 `dodam-reminder-`로 시작하는 `default` 그룹 일정만 만들 수 있고, `iam:PassRole`은 Scheduler 역할을 Scheduler에게 넘기는 것만 허용한다. 큐는 받기, 지우기, 가시성 변경만 한다.
+- 스택을 지워도 Spring이 만든 일정(`dodam-reminder-<알림 id>-<회차>`)은 남는다. 일정은 실행 뒤 스스로 지워지도록 만들어져 있다.
