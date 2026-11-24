@@ -30,7 +30,12 @@ public class GuardianEventEmitters {
     /** 연결을 만들어 목록에 넣고 {@code connected} 이벤트를 보낸 뒤 돌려준다. */
     public SseEmitter register(Long guardianId) {
         SseEmitter emitter = new SseEmitter(properties.timeout().toMillis());
-        emitters.computeIfAbsent(guardianId, id -> new CopyOnWriteArrayList<>()).add(emitter);
+        // 추가와 빈 목록 제거(remove)가 같은 맵 연산 잠금 안에서 직렬화되도록 compute 안에서 더한다.
+        emitters.compute(guardianId, (id, list) -> {
+            CopyOnWriteArrayList<SseEmitter> target = list == null ? new CopyOnWriteArrayList<>() : list;
+            target.add(emitter);
+            return target;
+        });
         emitter.onCompletion(() -> remove(guardianId, emitter));
         emitter.onError(error -> remove(guardianId, emitter));
         emitter.onTimeout(() -> {

@@ -111,4 +111,18 @@ class GuardianEventEmittersTest {
 
         assertThat(emitters.connectionCount(9141L)).isZero();
     }
+
+    @Test
+    void 마지막_연결이_빠진_뒤_새로_등록한_연결은_이벤트를_받는다() throws Exception {
+        SseEmitter old = emitters.register(9151L);
+        old.complete();
+        emitters.send(9151L, "reply-changed", Map.of("a", 1));
+        assertThat(emitters.connectionCount(9151L)).isZero();
+
+        MvcResult fresh = connect(9151);
+        emitters.send(9151L, "reply-changed", Map.of("a", 2));
+
+        assertThat(emitters.connectionCount(9151L)).isEqualTo(1);
+        assertThat(body(fresh)).contains("event:reply-changed").contains("\"a\":2");
+    }
 }
