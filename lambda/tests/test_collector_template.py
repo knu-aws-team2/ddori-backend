@@ -177,11 +177,19 @@ def test_Outputs로_연결값을_내보낸다(collector_template, artifacts_temp
     assert set(artifacts_template["Outputs"]) >= {"ArtifactBucketName"}
 
 
-@pytest.mark.parametrize("template_name", ["collector", "artifacts"])
-def test_템플릿_문자열은_영어만_쓴다(template_name):
-    template = load_template(template_name)
+TEMPLATE_PATHS = sorted(
+    path for path in INFRA_DIR.glob("*.yaml") if not path.name.endswith(".packaged.yaml")
+)
 
-    assert all(text.isascii() for text in all_strings(template))
+
+@pytest.mark.parametrize("path", TEMPLATE_PATHS, ids=lambda path: path.name)
+def test_템플릿_파일은_ASCII만_쓴다(path):
+    # 한국어 Windows의 AWS CLI는 템플릿을 cp949로 읽어서 한국어가 있으면 package가 실패한다.
+    raw = path.read_bytes()
+    if not raw.isascii():
+        lines = raw.decode("utf-8").splitlines()
+        number, line = next((n, t) for n, t in enumerate(lines, 1) if not t.isascii())
+        pytest.fail(f"{path.name}:{number} 에 ASCII가 아닌 글자가 있다: {line}")
 
 
 def test_Lambda_코드는_빌드한_zip_파일을_가리킨다(collector_template):

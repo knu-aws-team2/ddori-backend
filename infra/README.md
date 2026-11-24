@@ -157,10 +157,23 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 3. 코드 버킷을 비운다: `aws s3 rm s3://<코드버킷> --recursive`
 4. `aws cloudformation delete-stack --stack-name dodam-artifacts`
 
+### 템플릿 설명
+
+템플릿에는 한국어를 쓸 수 없어서 설정 이유를 여기에 적는다.
+
+- **코드 버킷과 샘플 버킷:** 이름은 CloudFormation이 정해서 계정 간 충돌이 없다. 공개 접근을 막고, 저장 시 암호화하고, ACL 없이 버킷 소유자가 객체를 갖는다. 코드와 샘플은 다시 올리면 되는 파일이라 `DeletionPolicy: Delete`로 스택을 지울 때 같이 지운다.
+- **큐 보관 1시간:** 재난문자는 오래되면 쓸모가 없다. Spring이 수신을 켜기 전에 쌓인 메시지가 한꺼번에 알림이 되는 것도 막는다. 처리 실패용 보관 큐(DLQ)는 두지 않는다. 실패한 메시지는 가시성 제한 시간(30초) 뒤에 다시 오고, 1시간이 지나면 사라진다.
+- **일정 기본 꺼짐:** `ScheduleState` 기본은 `DISABLED`다. 처음 배포할 때 메시지가 계속 쌓이지 않게 한다. 실패해도 다시 시도하지 않는다. 다음 일정에서 새로 보내면 된다.
+- **로그 그룹 7일:** 보관 기간을 정하려고 `/aws/lambda/dodam-collector`를 직접 만든다. 없으면 Lambda가 기간 없는 그룹을 만든다. 함수가 이 그룹에 의존하게 해서 먼저 만들어지게 한다.
+- **최소 권한:** Lambda 역할은 로그 쓰기, 이 큐에 `sqs:SendMessage`, 샘플 객체 하나(`replay/disaster-messages.json`)의 `s3:GetObject`만 갖는다. Scheduler 역할은 이 계정의 스케줄러만 맡을 수 있고 수집 함수 하나만 호출한다.
+- **cfn-lint W3002 끔:** `Code`에 로컬 zip 경로를 적으면 cfn-lint가 경고한다. `package`가 S3 위치로 바꿔 주므로 이 함수에서만 끈다.
+- **Lambda zip:** `package`는 단일 파일을 현재 폴더 기준 경로일 때만 묶는다. 레포 루트에서 실행해도 되도록 `lambda/tools/build_collector_zip.py`로 `collector.py`만 든 zip을 만든다. 시각과 권한을 고정해서 코드가 같으면 zip 바이트도 같고, 그래서 `package`가 다시 올리지 않는다.
+
 ## 지킬 것
 
 - **스택으로 만든 리소스는 콘솔에서 고치지 않는다.** 템플릿을 고쳐 다시 배포한다. 콘솔에서 고치면 템플릿과 실제가 달라지고, 다음 배포 때 덮어써질 수 있다.
-- **템플릿의 `Description`, 리소스 이름, 태그 값은 영어로 쓴다.** 한국어는 AWS에 `?`로 저장된다. 설명은 `#` 주석에 한국어로 쓴다.
+- **템플릿 파일에는 ASCII만 쓴다(주석 포함).** 한국어 Windows의 AWS CLI는 템플릿을 cp949로 읽어서 한국어가 있으면 `package`가 실패한다. 설명은 이 README에 쓴다. `lambda/tests/test_collector_template.py`가 `infra/*.yaml`을 검사한다. ASCII만 쓰면 `validate-template --template-body file://...`도 추가 설정 없이 된다.
+- **`Description`, 리소스 이름, 태그 값은 영어로 쓴다.** 한국어는 AWS에 `?`로 저장된다.
 - **비밀 값은 템플릿에 쓰지 않는다.** DB 비밀번호, API 키 등
 - **안 쓰는 스택은 지운다.** 비용 알림(Budgets)은 알림만 보내고 과금을 막지 않는다.
 
