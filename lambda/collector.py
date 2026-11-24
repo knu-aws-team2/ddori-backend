@@ -15,6 +15,7 @@ EventBridge Scheduler가 1분마다 실행한다. 재난안전데이터공유플
 import json
 import logging
 import os
+import random
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,6 +32,9 @@ NUM_OF_ROWS = 1000
 MAX_PAGES = 10
 REQUEST_TIMEOUT_SECONDS = 10
 SQS_BATCH_SIZE = 10  # SQS SendMessageBatch 한 번에 보낼 수 있는 최대 개수
+
+REPLAY_SERIAL_PREFIX = "REPLAY-"
+MAX_SERIAL_NUMBER_LENGTH = 50  # Spring의 serial_number 컬럼 길이
 
 # API 응답 필드 -> SQS 메시지 필드. Spring의 DisasterMessage 필드 이름과 같다.
 FIELD_MAP = {
@@ -205,6 +209,51 @@ def send_messages(sqs, queue_url, messages):
         # 다음 실행 때 같은 문자를 다시 보내므로 여기서 재시도하지 않는다. 실패는 CloudWatch에서 보이게 예외로 남긴다.
         raise RuntimeError(f"SQS 전송 실패 {len(failed_serial_numbers)}건 serialNumbers={failed_serial_numbers}")
     return len(messages)
+
+
+def replay_serial_number(sn, now):
+    """재생용 일련번호. 같은 분에는 같은 번호라서 Spring이 중복으로 걸러내고, 분이 바뀌면 새 문자로 받는다."""
+    return f"{REPLAY_SERIAL_PREFIX}{sn}-{now.astimezone(KST).strftime('%Y%m%d%H%M')}"
+
+
+def to_replay_message(item, now):
+    """저장해 둔 문자 한 건을 재생용 SQS 메시지로 바꾼다. 일련번호와 발송시각만 지금 기준으로 바꾼다.
+
+    원본이 필수값이 없거나 재생용 일련번호가 50자를 넘으면 None.
+    """
+    message = to_message(item)
+    if message is None:
+        return None
+    now_kst = now.astimezone(KST)
+    message["serialNumber"] = replay_serial_number(item.get("SN"), now_kst)
+    if len(message["serialNumber"]) > MAX_SERIAL_NUMBER_LENGTH:
+        logger.warning("재생용 일련번호가 %d자를 넘어서 건너뛴다 SN=%s", MAX_SERIAL_NUMBER_LENGTH, item.get("SN"))
+        return None
+    message["issuedAt"] = now_kst.replace(microsecond=0).isoformat()
+    return message
+
+
+def load_samples(s3, bucket, key):
+    """S3에 올려 둔 문자 샘플(JSON 배열)을 그대로 읽는다."""
+    samples = json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+    if not isinstance(samples, list):
+        raise ValueError("샘플이 JSON 배열이 아니다.")
+    return samples
+
+
+def pick_samples(items, now, count):
+    """분마다 정해진 샘플을 고른다. 같은 분에는 같은 결과라서 재시도해도 같은 문자가 나간다."""
+    return random.Random(int(now.timestamp()) // 60).sample(items, min(count, len(items)))
+
+
+def replay(queue_url, now, items, count, sqs):
+    """저장해 둔 문자 중 count개를 골라 지금 발송된 것처럼 SQS로 보낸다."""
+    messages = [m for m in (to_replay_message(item, now) for item in items) if m is not None]
+    if not messages:
+        raise RuntimeError("재생할 수 있는 샘플이 없다.")
+    sent = send_messages(sqs, queue_url, pick_samples(messages, now, count))
+    logger.info("재난문자 재생 완료 samples=%d sent=%d", len(messages), sent)
+    return {"samples": len(messages), "sent": sent}
 
 
 def _get_json(url, urlopen):
