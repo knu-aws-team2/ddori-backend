@@ -243,7 +243,7 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **배포 역할은 배포 문서만 실행한다:** 레포가 GitHub Free private이라 브랜치 보호로 `main` push를 막을 수 없다. 그래서 GitHub Actions 역할은 `ssm:SendCommand`를 `dodam-deploy-backend` 문서와 앱 서버 하나에만 쓸 수 있다. `AWS-RunShellScript` 같은 임의 명령 문서, Session Manager 접속, 비밀 읽기, 배포 파일 읽기는 못 한다. 실행 결과 조회(`GetCommandInvocation`, `ListCommandInvocations`)는 리소스를 제한할 수 없어서 전체(`*`)로 둔다.
 - **root로 도는 절차는 템플릿에만 둔다:** 배포 파일 받기, 서비스 파일 만들기, 재시작, health 확인, 되돌리기는 SSM 문서 안 스크립트가 root로 한다. 이 스크립트는 사람이 이 스택을 배포해야만 바뀐다. `main` 코드에서 오는 배포 파일(jar, `deploy/run.sh`)은 압축 풀기부터 실행까지 일반 사용자 `dodam` 권한으로만 돈다.
 - **배포 파일 경로 형식 제한:** 문서가 받는 값은 `releases/<커밋 SHA 40자>.tar.gz` 하나이고 정규식(`allowedPattern`)으로 형식을 막는다. 다른 값을 넣어 스크립트에 명령을 끼워 넣을 수 없다.
-- **신뢰 조건:** 토큰의 `sub`가 `repo:knu-aws-team2/backend:ref:refs/heads/main`과 정확히 같아야 역할을 맡는다. PR, 다른 브랜치, 다른 레포에서는 맡을 수 없다. GitHub Environments를 쓰면 `sub` 형식이 바뀌므로 그때는 `GitHubSubject`도 바꾼다.
+- **신뢰 조건:** 토큰의 `sub`가 `repo:knu-aws-team2@356509190/backend@1461308328:ref:refs/heads/main`과 정확히 같아야 역할을 맡는다. 이 레포는 2026-07-15 뒤에 만들어져 `sub`에 owner와 repo ID가 들어간다(GitHub immutable subject). 값은 `gh api repos/knu-aws-team2/backend/actions/oidc/customization/sub`의 `sub_claim_prefix`에 `:ref:refs/heads/main`을 붙인 것이다. PR, 다른 브랜치, 다른 레포에서는 맡을 수 없다. GitHub Environments를 쓰면 `sub` 형식이 바뀌므로 그때는 `GitHubSubject`도 바꾼다.
 - **OIDC 지문 없음:** `ThumbprintList`를 넣지 않는다. GitHub는 AWS가 믿는 인증 기관의 인증서를 써서 지문 없이 확인된다.
 - **문서 새 버전:** `UpdateMethod: NewVersion`이라 문서 내용을 고쳐 스택을 업데이트하면 새 버전이 기본 버전이 된다. 이름이 그대로라 역할 권한도 그대로다.
 - **배포 파일 14일 보관:** 버킷의 `releases/`는 14일 뒤 자동으로 지워진다. 되돌리기는 서버에 남긴 최근 3개 버전(`/opt/dodam/releases`)으로 한다.
