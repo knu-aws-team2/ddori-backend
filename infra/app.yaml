@@ -1,0 +1,172 @@
+# dodam-app: Spring Boot를 실행할 EC2와 그 앞의 CloudFront (#51)
+#
+# 요청 흐름 (docs ADR 0010)
+#   브라우저 ─HTTPS─▶ CloudFront ─HTTP 8080─▶ EC2(퍼블릭 서브넷, Elastic IP)
+#
+# 이 스택은 서버와 진입점만 만든다. Java만 설치하고 앱은 설치하지 않는다.
+# 앱 배포는 CD(#53), DB는 dodam-db(#52)에서 한다.
+#
+# 배포: dodam-network를 먼저 만든다.
+#   aws cloudformation deploy --template-file infra/app.yaml --stack-name dodam-app \
+#     --capabilities CAPABILITY_IAM --tags project=dodam
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: dodam app server - EC2 for Spring Boot behind CloudFront
+
+Parameters:
+  NetworkStackName:
+    Type: String
+    Default: dodam-network
+    Description: Stack that exports the VPC, subnets and security groups
+
+  # 크레딧 보호: 허용한 크기만 고를 수 있다. 큰 인스턴스를 실수로 만들지 않는다.
+  # 둘 다 Free Tier 대상 유형이다. t4g.medium은 대상이 아니다.
+  InstanceType:
+    Type: String
+    Default: t4g.small
+    AllowedValues:
+      - t4g.micro
+      - t4g.small
+    Description: Graviton (arm64) burstable instance
+
+  # Amazon Linux 2023 arm64 AMI. 최신 ID를 자동으로 받지 않고 고정한다.
+  # 자동으로 받으면 새 AMI가 나온 뒤 스택을 업데이트할 때 EC2가 교체될 수 있다.
+  # 최신 ID 확인: aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64 --query Parameter.Value
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Default: ami-0f9d69ac19d6dd660
+    Description: Amazon Linux 2023 arm64 (al2023-ami-2023.12.20261120.0)
+
+Resources:
+  # ── EC2 역할 ────────────────────────────────────────
+  # EC2가 AWS API를 부를 때 쓰는 권한. 액세스 키 대신 이 역할의 임시 자격 증명을 쓴다.
+  # 지금은 Session Manager 접속 권한만 준다. 비밀 값 읽기(#52), 배포 파일 읽기(#53)는 그 이슈에서 더한다.
+  AppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+
+  # 인스턴스 프로파일: 역할을 EC2에 붙이기 위한 껍데기. EC2는 역할을 직접 받지 않고 이것을 통해 받는다.
+  AppInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref AppRole
+
+  # ── EC2 ─────────────────────────────────────────────
+  AppInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref AppInstanceProfile
+      SubnetId:
+        Fn::ImportValue: !Sub ${NetworkStackName}-PublicSubnetAId
+      SecurityGroupIds:
+        - Fn::ImportValue: !Sub ${NetworkStackName}-AppSecurityGroupId
+      # 크레딧 보호: T4g는 기본이 unlimited라 CPU를 오래 많이 쓰면 추가 요금이 붙는다. standard는 느려질 뿐 추가 요금이 없다.
+      CreditSpecification:
+        CPUCredits: standard
+      # IMDSv2만 허용한다. 서버 안의 프로그램이 역할 자격 증명을 읽을 때 토큰을 먼저 받아야 해서,
+      # 외부 요청을 대신 보내게 만드는 공격(SSRF)으로 자격 증명이 새는 것을 막는다.
+      MetadataOptions:
+        HttpTokens: required
+        HttpEndpoint: enabled
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 8
+            Encrypted: true
+            DeleteOnTermination: true
+      # 처음 켤 때 한 번 실행된다. Java와 실행 사용자, 앱 폴더만 준비한다.
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euo pipefail
+          dnf install -y java-21-amazon-corretto-headless
+          useradd --system --shell /sbin/nologin --home-dir /opt/dodam dodam
+          mkdir -p /opt/dodam
+          chown dodam:dodam /opt/dodam
+      Tags:
+        - Key: Name
+          Value: dodam-app
+
+  # Elastic IP: 고정 퍼블릭 IP. EC2를 껐다 켜도 주소가 바뀌지 않아 CloudFront 원본 주소가 유지된다.
+  AppElasticIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref AppInstance
+      Tags:
+        - Key: Name
+          Value: dodam-app-eip
+
+  # ── CloudFront ──────────────────────────────────────
+  # 사용자 가까운 엣지에서 HTTPS를 받아 EC2로 넘긴다. 기본 주소 xxxx.cloudfront.net에 AWS 인증서가 붙어 있다.
+  AppDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: dodam app - Spring Boot on EC2
+        # 북미, 유럽, 아시아(한국 포함) 엣지만 쓴다.
+        PriceClass: PriceClass_200
+        HttpVersion: http2and3
+        Origins:
+          - Id: app-server
+            # CloudFront 원본은 IP가 아니라 도메인 이름이어야 한다.
+            # Elastic IP 1.2.3.4의 퍼블릭 DNS 이름은 ec2-1-2-3-4.<리전>.compute.amazonaws.com이다.
+            DomainName: !Sub
+              - ec2-${DashedIp}.${AWS::Region}.compute.amazonaws.com
+              - DashedIp: !Join ['-', !Split ['.', !Ref AppElasticIp]]
+            CustomOriginConfig:
+              HTTPPort: 8080
+              # CloudFront → EC2 구간은 HTTP다. 보안 그룹으로 CloudFront에서 오는 요청만 받는다.
+              OriginProtocolPolicy: http-only
+              # 서버 응답을 기다리는 시간(초). 기본값 30. SSE는 이보다 짧은 간격으로 heartbeat를 보내야 한다.
+              OriginReadTimeout: 30
+        # 지금은 모든 경로를 EC2로 보낸다. frontend를 배포할 때 기본 경로를 S3로 바꾸고 /api/* 등만 EC2로 보낸다.
+        DefaultCacheBehavior:
+          TargetOriginId: app-server
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          # 관리형 정책 Managed-CachingDisabled: API 응답을 캐시하지 않는다.
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          # 관리형 정책 Managed-AllViewerExceptHostHeader: Authorization 등 헤더, 쿼리, 쿠키를 서버로 넘긴다.
+          # Host만 원본 주소로 바꾼다.
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+      Tags:
+        - Key: Name
+          Value: dodam-app
+
+Outputs:
+  AppUrl:
+    Description: HTTPS address of the app (CloudFront)
+    Value: !Sub https://${AppDistribution.DomainName}
+  CloudFrontDomainName:
+    Value: !GetAtt AppDistribution.DomainName
+    Export:
+      Name: !Sub ${AWS::StackName}-CloudFrontDomainName
+  CloudFrontDistributionId:
+    Value: !Ref AppDistribution
+  InstanceId:
+    Description: Use with aws ssm start-session --target
+    Value: !Ref AppInstance
+    Export:
+      Name: !Sub ${AWS::StackName}-InstanceId
+  AppRoleName:
+    Description: Role name to attach more policies in later issues
+    Value: !Ref AppRole
+    Export:
+      Name: !Sub ${AWS::StackName}-AppRoleName

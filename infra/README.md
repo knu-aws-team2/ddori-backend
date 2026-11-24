@@ -12,6 +12,22 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 |---|---|---|---|---|
 | `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 템플릿 없음 |
 | `dodam-ai` | `ai.yaml` | Bedrock Guardrails, Knowledge Base, S3 Vectors, 행동요령 문서용 S3 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36) | 템플릿 없음 |
+| `dodam-network` | `network.yaml` | VPC, 퍼블릭·프라이빗 서브넷, 인터넷 게이트웨이, 보안 그룹(앱, DB) | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포 전 |
+| `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포 전 |
+
+### 앱 서버 스택 배포 순서
+
+`dodam-app`은 `dodam-network`가 내보낸 값(서브넷, 보안 그룹)을 쓰므로 순서대로 만든다. 지울 때는 반대로 `dodam-app`부터 지운다. 구성 이유는 [docs ADR 0010](https://github.com/knu-aws-team2/docs/blob/main/decisions/0010-backend-deployment.md)에 있다.
+
+```
+aws cloudformation deploy --template-file infra/network.yaml --stack-name dodam-network --tags project=dodam
+aws cloudformation deploy --template-file infra/app.yaml --stack-name dodam-app --capabilities CAPABILITY_IAM --tags project=dodam
+aws cloudformation describe-stacks --stack-name dodam-app --query "Stacks[0].Outputs"   # AppUrl, InstanceId 확인
+```
+
+- CloudFront는 만들고 지우는 데 각각 수 분 걸린다.
+- 서버 접속은 SSH 대신 Session Manager로 한다. 로컬에 [Session Manager 플러그인](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)을 설치한 뒤 `aws ssm start-session --target <InstanceId>`. 콘솔의 EC2 → 인스턴스 → 연결 → Session Manager로도 된다.
+- AMI ID는 `app.yaml`에 고정돼 있다. 새 AMI로 바꾸면 EC2가 새로 만들어지므로, 바꿀 때는 `--no-execute-changeset`으로 교체(Replacement) 여부를 먼저 본다.
 
 ## 준비
 

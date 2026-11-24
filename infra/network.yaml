@@ -1,0 +1,221 @@
+# dodam-network: 앱 서버와 DB가 들어갈 네트워크 (#51)
+#
+# 구성 (docs ADR 0010)
+#   VPC 10.0.0.0/16
+#   ├─ 퍼블릭 서브넷 A, B  → 인터넷 게이트웨이로 나가는 경로가 있다. EC2를 둔다.
+#   └─ 프라이빗 서브넷 A, B → 인터넷 경로가 없다. RDS를 둔다.
+#   NAT Gateway는 만들지 않는다(월 $30 이상). EC2는 퍼블릭 서브넷에 있어서 필요 없다.
+#
+# 배포: aws cloudformation deploy --template-file infra/network.yaml --stack-name dodam-network --tags project=dodam
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: dodam network - VPC, public and private subnets, security groups
+
+Parameters:
+  # CloudFront가 원본(EC2)에 요청을 보낼 때 쓰는 IP 목록. AWS가 관리하는 prefix list다.
+  # 리전마다 ID가 다르다. 확인: aws ec2 describe-managed-prefix-lists --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
+  CloudFrontPrefixListId:
+    Type: String
+    Default: pl-b8a742d1
+    Description: Managed prefix list com.amazonaws.global.cloudfront.origin-facing in this region
+
+Resources:
+  # ── VPC ─────────────────────────────────────────────
+  # 10.0.0.0/16: 10.0.x.x 주소 65,536개를 쓰는 사설 네트워크
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      # 둘 다 켜야 EC2가 퍼블릭 DNS 이름(ec2-…compute.amazonaws.com)을 받는다. CloudFront가 이 이름으로 EC2를 찾는다.
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: dodam-vpc
+
+  # 인터넷 게이트웨이: VPC와 인터넷을 잇는 출입구. VPC에 붙여야(Attachment) 쓸 수 있다.
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: dodam-igw
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  # ── 서브넷 ──────────────────────────────────────────
+  # 서브넷은 VPC 주소를 나눈 구역이고, 하나의 가용 영역(AZ, 데이터센터 묶음)에 속한다.
+  # RDS 서브넷 그룹은 AZ 두 개 이상의 서브넷을 요구해서 A, B 두 개씩 만든다. DB 인스턴스는 그중 하나에만 뜬다(단일 AZ).
+  # /24: 주소 256개(AWS가 5개를 예약해서 251개 사용 가능)
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      # 이 서브넷에서 뜨는 EC2에 퍼블릭 IP를 자동으로 준다. 곧 Elastic IP로 바뀌지만,
+      # 그 전에 UserData가 패키지를 설치하려면 인터넷에 나갈 수 있어야 한다.
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: dodam-public-a
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: dodam-public-b
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags:
+        - Key: Name
+          Value: dodam-private-a
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags:
+        - Key: Name
+          Value: dodam-private-b
+
+  # ── 라우팅 ──────────────────────────────────────────
+  # 라우팅 테이블: 서브넷에서 나가는 트래픽을 어디로 보낼지 적은 표.
+  # "퍼블릭 서브넷"은 따로 있는 종류가 아니라, 인터넷 게이트웨이로 가는 경로(0.0.0.0/0)가 있는 서브넷을 부르는 이름이다.
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: dodam-public-rt
+
+  # VPC 안(10.0.0.0/16)이 아닌 모든 주소는 인터넷 게이트웨이로 보낸다.
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetARouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnetBRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  # 프라이빗 라우팅 테이블에는 경로를 더하지 않는다. VPC 안(local) 경로만 있어서 인터넷과 주고받을 수 없다.
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: dodam-private-rt
+
+  PrivateSubnetARouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetA
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnetBRouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetB
+      RouteTableId: !Ref PrivateRouteTable
+
+  # ── 보안 그룹 ───────────────────────────────────────
+  # 보안 그룹: 리소스(EC2, RDS)에 붙는 방화벽. 허용한 것만 들어온다. 응답 트래픽은 자동으로 허용된다.
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: dodam app server - allow 8080 from CloudFront only
+      VpcId: !Ref Vpc
+      # CloudFront에서 오는 8080만 받는다. SSH(22)는 열지 않는다. 접속은 SSM Session Manager로 한다.
+      # 이 prefix list는 규칙 55개로 계산되고 보안 그룹 기본 한도가 60개라 인바운드 규칙을 더하지 않는다.
+      SecurityGroupIngress:
+        - Description: Spring Boot from CloudFront
+          IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourcePrefixListId: !Ref CloudFrontPrefixListId
+      # 나가는 트래픽은 모두 허용한다. Bedrock, Web Push, SSM, 패키지 설치 등
+      SecurityGroupEgress:
+        - Description: All outbound
+          IpProtocol: '-1'
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: dodam-app-sg
+
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: dodam database - allow PostgreSQL from app server only
+      VpcId: !Ref Vpc
+      # IP 대신 앱 보안 그룹을 출처로 지정한다. 이 보안 그룹이 붙은 리소스(EC2)만 5432로 들어올 수 있다.
+      SecurityGroupIngress:
+        - Description: PostgreSQL from app server
+          IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref AppSecurityGroup
+      Tags:
+        - Key: Name
+          Value: dodam-db-sg
+
+# 다른 스택(dodam-app, dodam-db)이 !ImportValue로 가져다 쓴다.
+# Export된 값을 다른 스택이 쓰는 동안에는 이 스택에서 그 값을 바꾸거나 지울 수 없다.
+Outputs:
+  VpcId:
+    Value: !Ref Vpc
+    Export:
+      Name: !Sub ${AWS::StackName}-VpcId
+  PublicSubnetAId:
+    Value: !Ref PublicSubnetA
+    Export:
+      Name: !Sub ${AWS::StackName}-PublicSubnetAId
+  PublicSubnetBId:
+    Value: !Ref PublicSubnetB
+    Export:
+      Name: !Sub ${AWS::StackName}-PublicSubnetBId
+  PrivateSubnetAId:
+    Value: !Ref PrivateSubnetA
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnetAId
+  PrivateSubnetBId:
+    Value: !Ref PrivateSubnetB
+    Export:
+      Name: !Sub ${AWS::StackName}-PrivateSubnetBId
+  AppSecurityGroupId:
+    Value: !Ref AppSecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-AppSecurityGroupId
+  DbSecurityGroupId:
+    Value: !Ref DbSecurityGroup
+    Export:
+      Name: !Sub ${AWS::StackName}-DbSecurityGroupId
