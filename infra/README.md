@@ -10,8 +10,8 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 
 | 스택 이름 | 템플릿 | 만드는 것 | 이슈 | 상태 |
 |---|---|---|---|---|
-| `dodam-artifacts` | `artifacts.yaml` | Lambda 코드 zip 버킷 | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 템플릿 있음, 배포 전 |
-| `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 템플릿 있음, 배포 전 |
+| `dodam-artifacts` | `artifacts.yaml` | Lambda 코드 zip 버킷 | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
+| `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
 | `dodam-ai` | `ai.yaml` | Bedrock Guardrails, Knowledge Base, S3 Vectors, 행동요령 문서용 S3 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36) | 템플릿 없음 |
 
 ## 준비
@@ -177,6 +177,7 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **비밀 값은 템플릿에 쓰지 않는다.** DB 비밀번호, API 키 등
 - **안 쓰는 스택은 지운다.** 비용 알림(Budgets)은 알림만 보내고 과금을 막지 않는다.
 
-## 확인 중인 것
+## 배포하며 확인한 것
 
-- **Lambda 코드 zip:** 첫 배포 때 Lambda가 `collector.py`만 든 zip으로 정상 실행되는지 확인한다.
+- **Lambda 코드 zip:** 2026-11-24 첫 배포에서 `collector.py`만 든 zip(약 5KB)으로 Lambda가 정상 실행됐다. 결과는 `{"samples": 35, "sent": 1}`이고, 첫 실행 시간은 약 7초로 제한 시간 30초 안이다.
+- **Windows 출력 인코딩:** 한국어 Windows의 AWS CLI는 결과를 cp949로 출력한다. `receive-message` 본문의 한국어가 깨져 보여도 메시지는 정상이다.
