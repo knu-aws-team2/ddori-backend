@@ -84,7 +84,7 @@ PR을 올리거나 `main`에 push하면 GitHub Actions(`.github/workflows/ci.yml
 
 ## API 명세
 
-Swagger로 제공한다. 로컬에서 실행한 뒤 http://localhost:8080/swagger-ui/index.html 에서 본다.
+Swagger로 제공한다. 로컬에서 실행한 뒤 http://localhost:8080/swagger-ui/index.html 에서 본다. 배포 서버는 https://d26wvag35pe5uj.cloudfront.net/swagger-ui/index.html 이다.
 
 ## 인증
 
@@ -138,7 +138,7 @@ GET /api/children/me/alerts               (아이 토큰)
 ```
 
 - `/api/children/me/alerts`는 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. 지역이 없는 옛 아이는 빈 목록이다.
-- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 기간 제한은 없다. 목록과 같은 필드에 `myReply`(내가 남긴 응답, 없으면 `null`)와 `actionCards`(따라 하기 행동 카드)가 더해진다. 목록에는 둘 다 없다. 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
+- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 목록과 같이 최근 7일 안에 온 알림만 볼 수 있다. 목록과 같은 필드에 `myReply`(내가 남긴 응답, 없으면 `null`)와 `actionCards`(따라 하기 행동 카드)가 더해진다. 목록에는 둘 다 없다. 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
 - 수신 규칙: 알림의 수신 지역을 쉼표로 나눠 띄어쓰기 단위로 앞부분이 같으면 받는다. `전체`와 옛 시도 이름 별칭도 받는다.
 - 쉬운 말 변환이 끝나기 전(`PENDING`)이나 실패(`FAILED`)면 `easyMessage`에 재난 종류별 기본 문장을 넣고 `terms`는 빈 배열이다.
 
@@ -173,7 +173,8 @@ PUT /api/children/me/alerts/3/reply       (아이 토큰)
 - 위치는 `HELP`에만 붙일 수 있다. `SAFE`에 위치를 보내면 `400`(`code`: `LOCATION_NOT_ALLOWED`)이다.
 - `HELP`를 위치 없이 다시 보내면 이전 위치가 남는다. `SAFE`로 바꾸면 위치가 지워진다.
 - 같은 값을 다시 보내도 안전하다. `respondedAt`은 바뀌지 않는다.
-- 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
+- 응답할 수 있는 알림은 목록과 같이 최근 7일 안에 온 것이다(`issuedAt` 기준). 7일이 지난 알림에 보내면 저장하지 않고 `404`(`code`: `ALERT_NOT_FOUND`)이다. 이미 남긴 응답도 바꿀 수 없다.
+- 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이도 `404`(`code`: `ALERT_NOT_FOUND`)이다.
 
 **프론트엔드에서 지킬 것**
 
@@ -334,6 +335,80 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 
 - Spring Boot 수신: `gradlew build`에 메시지 변환과 서비스 호출 테스트(`SqsDisasterMessageHandlerTest`, `SqsDisasterMessagePollerTest`)가 들어 있다. AWS 없이 돈다.
 - 알림이 만들어지는 흐름은 SQS 없이 모의 재난문자 API로 확인한다. 보호자로 로그인한 토큰을 붙여 부른다. SQS 수신도 같은 서비스 메서드를 부른다.
+
+## 배포 서버
+
+`main`에 머지되고 CI가 통과하면 GitHub Actions(`.github/workflows/deploy.yml`)가 EC2에 자동으로 배포한다. 구성 이유는 [docs ADR 0010](https://github.com/knu-aws-team2/docs/blob/main/decisions/0010-backend-deployment.md), AWS 리소스는 [infra/README.md](infra/README.md)에 있다.
+
+| 항목 | 값 |
+|---|---|
+| 주소 | https://d26wvag35pe5uj.cloudfront.net (CloudFront → EC2) |
+| 상태 확인 | `GET /actuator/health` → `{"status":"UP"}`. 로그인 없이 열리고 세부 내용은 보이지 않는다. |
+| 실행 | systemd 서비스 `dodam-backend`, 사용자 `dodam`, Java 힙 최대 512MB |
+
+### 배포 흐름
+
+1. CI가 통과하면 Deploy 워크플로가 같은 커밋으로 jar를 빌드하고 `deploy/run.sh`와 묶는다.
+2. GitHub OIDC로 AWS 배포 역할을 맡는다. GitHub에 AWS 키를 두지 않는다.
+3. 묶은 파일을 S3 배포 버킷의 `releases/<커밋>.tar.gz`로 올린다.
+4. SSM 문서 `dodam-deploy-backend`를 EC2에 실행한다. 서버가 파일을 받아 `/opt/dodam/releases/<커밋>`에 풀고, `/opt/dodam/current`를 새 버전으로 바꾸고, 재시작한다.
+5. 서버가 `localhost:8080/actuator/health`가 `UP`이 될 때까지 최대 3분 기다린다. 실패하면 이전 버전으로 되돌리고 워크플로가 실패로 끝난다. Actions 로그에 서버 로그 마지막 60줄이 나온다.
+6. 워크플로가 CloudFront 주소로 health를 한 번 더 확인한다.
+
+- 배포가 동시에 두 개 돌지 않는다. 앞 배포가 끝날 때까지 다음 배포가 기다린다.
+- 같은 `main` 커밋을 다시 배포하려면 Actions → Deploy → Run workflow에서 `main`을 골라 실행한다. 다른 브랜치에서는 AWS 역할을 맡을 수 없어서 실패한다.
+- 서버 쪽 배포 절차는 `infra/deploy.yaml`의 SSM 문서 안에 있다. 이 파일을 고쳐도 `main` 머지로는 바뀌지 않고, 스택을 다시 배포해야 바뀐다. 이유는 [infra/README.md · 배포 스택](infra/README.md#배포-스택-dodam-deploy)에 있다.
+
+### 서버 설정 값
+
+배포 서버는 `.env`를 쓰지 않는다. 서비스가 시작될 때마다 `deploy/run.sh`가 아래 값을 읽어 환경 변수로 넘긴다. 값은 파일에 쓰지 않는다.
+
+| 환경 변수 | 저장 위치 |
+|---|---|
+| `DB_URL` | Parameter Store `/dodam/backend/DB_URL` (String). `dodam-db` 스택이 만든다. |
+| `DB_USERNAME`, `DB_PASSWORD` | RDS가 관리하는 Secrets Manager 비밀 |
+| `JWT_SECRET` | Parameter Store `/dodam/backend/JWT_SECRET` (SecureString) |
+| `GEMINI_API_KEY` | Parameter Store `/dodam/backend/GEMINI_API_KEY` (SecureString) |
+| `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String) |
+| `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
+
+`/dodam/backend/` 아래 파라미터 이름이 그대로 환경 변수 이름이 된다. 이름은 대문자, 숫자, `_`만 쓴다. 비밀 값은 `SecureString`, 아닌 값은 `String`으로 만든다.
+
+비밀 값은 셸 기록에 남지 않게 입력받아 넣는다.
+
+```
+# macOS, Linux, WSL
+read -rs VALUE                       # 값을 붙여 넣고 Enter. 화면에 보이지 않는다.
+aws ssm put-parameter --name /dodam/backend/GEMINI_API_KEY --type SecureString --value "$VALUE" --overwrite
+unset VALUE
+```
+
+```
+# PowerShell
+$s = Read-Host -AsSecureString; $v = [Net.NetworkCredential]::new('', $s).Password
+aws ssm put-parameter --name /dodam/backend/GEMINI_API_KEY --type SecureString --value $v --overwrite
+Remove-Variable s, v
+```
+
+값을 바꾼 뒤에는 서비스를 재시작해야 반영된다. 서버에 접속해 `sudo systemctl restart dodam-backend`를 실행하거나, Actions에서 Deploy를 다시 실행한다.
+
+### 서버 접속과 로그
+
+SSH는 열려 있지 않다. Session Manager로 접속한다. 준비는 [infra/README.md · 앱 서버 스택 배포 순서](infra/README.md#앱-서버-스택-배포-순서)를 본다.
+
+```
+aws ssm start-session --target i-0e455f57abde8b30b
+```
+
+| 명령 | 하는 일 |
+|---|---|
+| `sudo journalctl -u dodam-backend -f` | 앱 로그를 실시간으로 본다 |
+| `sudo journalctl -u dodam-backend --since "10 min ago"` | 최근 10분 로그 |
+| `sudo systemctl status dodam-backend` | 서비스 상태 |
+| `sudo systemctl restart dodam-backend` | 재시작. 설정 값을 다시 읽는다. |
+| `readlink /opt/dodam/current` | 지금 실행 중인 버전(커밋) |
+
+로그는 서버(journald)에만 있고 CloudWatch Logs로 보내지 않는다.
 
 ## 작업 방법
 

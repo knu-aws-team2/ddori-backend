@@ -14,6 +14,7 @@ import com.knuawsteam2.backend.account.GuardianRepository;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
 import jakarta.persistence.EntityManager;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,8 +81,12 @@ class ChildAlertReplyControllerTest {
     }
 
     DisasterAlert newAlert(String region) {
+        return newAlert(region, Instant.now());
+    }
+
+    DisasterAlert newAlert(String region, Instant issuedAt) {
         return disasterAlertRepository.save(new DisasterAlert(new DisasterMessage(
-                "SN-" + serial.incrementAndGet(), "원문", region, "긴급재난", "지진", Instant.now())));
+                "SN-" + serial.incrementAndGet(), "원문", region, "긴급재난", "지진", issuedAt)));
     }
 
     ResultActions reply(String token, Long alertId, String body) throws Exception {
@@ -173,6 +178,25 @@ class ChildAlertReplyControllerTest {
                 .andExpect(jsonPath("$.code").value("ALERT_NOT_FOUND"));
 
         assertThat(alertReplyRepository.findByChildIdAndAlertId(childA.getId(), busanAlert.getId())).isEmpty();
+    }
+
+    @Test
+    void 일주일이_지난_알림에_응답하면_404_ALERT_NOT_FOUND이고_저장하지_않는다() throws Exception {
+        DisasterAlert old = newAlert(DAEGU_BUKGU, Instant.now().minus(Duration.ofDays(8)));
+
+        reply(tokenA, old.getId(), "{\"status\":\"SAFE\"}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ALERT_NOT_FOUND"));
+
+        assertThat(alertReplyRepository.findByChildIdAndAlertId(childA.getId(), old.getId())).isEmpty();
+    }
+
+    @Test
+    void 일주일이_되기_직전_알림에는_응답할_수_있다() throws Exception {
+        DisasterAlert recent = newAlert(DAEGU_BUKGU, Instant.now().minus(Duration.ofDays(7).minusMinutes(1)));
+
+        reply(tokenA, recent.getId(), "{\"status\":\"SAFE\"}")
+                .andExpect(status().isOk());
     }
 
     @Test

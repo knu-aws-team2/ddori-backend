@@ -30,15 +30,14 @@ public class ChildAlertService {
         if (regionName == null) {
             return List.of();
         }
-        Instant since = Instant.now().minus(RECENT_PERIOD);
-        return disasterAlertRepository.findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(since).stream()
+        return disasterAlertRepository.findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(recentSince()).stream()
                 .filter(alert -> RegionMatcher.matches(alert.getRegionName(), regionName))
                 .limit(MAX_ALERTS)
                 .map(ChildAlertResponse::from)
                 .toList();
     }
 
-    /** 기간 제한 없이 아이 지역에 해당하는 알림 한 건을 이 아이가 남긴 응답, 재난 종류에 맞는 행동 카드와 함께 돌려준다. */
+    /** 최근 7일 안에 온 아이 지역 알림 한 건을 이 아이가 남긴 응답, 재난 종류에 맞는 행동 카드와 함께 돌려준다. */
     public ChildAlertDetailResponse getAlert(Long childId, Long alertId) {
         DisasterAlert alert = findReceivedAlert(findChild(childId), alertId);
         AlertReplyResponse myReply = alertReplyRepository.findByChildIdAndAlertId(childId, alertId)
@@ -48,15 +47,25 @@ public class ChildAlertService {
         return new ChildAlertDetailResponse(ChildAlertResponse.from(alert), myReply, actionCards);
     }
 
-    /** 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이는 모두 AlertNotFoundException 이다. */
+    /**
+     * 단건 조회와 응답 저장이 같이 쓰는 판정이다. 목록과 같은 최근 7일 안에 온 내 지역 알림만 찾는다.
+     * 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이는 모두 AlertNotFoundException 이다.
+     */
     DisasterAlert findReceivedAlert(Child child, Long alertId) {
         String regionName = child.getRegionName();
         if (regionName == null) {
             throw new AlertNotFoundException();
         }
+        Instant since = recentSince();
         return disasterAlertRepository.findById(alertId)
+                .filter(alert -> !alert.getIssuedAt().isBefore(since))
                 .filter(alert -> RegionMatcher.matches(alert.getRegionName(), regionName))
                 .orElseThrow(AlertNotFoundException::new);
+    }
+
+    /** 목록과 단건이 같은 기준을 쓴다. 정확히 7일 전 알림은 포함한다. */
+    private Instant recentSince() {
+        return Instant.now().minus(RECENT_PERIOD);
     }
 
     private Child findChild(Long childId) {
