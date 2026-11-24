@@ -185,19 +185,26 @@ def test_Outputs로_연결값을_내보낸다(collector_template, artifacts_temp
     assert set(artifacts_template["Outputs"]) >= {"ArtifactBucketName"}
 
 
+@pytest.mark.parametrize("output_id", ["DisasterQueueUrl", "DisasterQueueArn"])
+def test_큐_주소와_ARN은_다른_스택이_가져갈_수_있게_Export한다(collector_template, output_id):
+    # 앱 서버 스택이 !ImportValue dodam-collector-<이름> 으로 가져간다.
+    export = collector_template["Outputs"][output_id]["Export"]
+
+    assert export == {"Name": {"Fn::Sub": f"${{AWS::StackName}}-{output_id}"}}
+
+
 TEMPLATE_PATHS = sorted(
     path for path in INFRA_DIR.glob("*.yaml") if not path.name.endswith(".packaged.yaml")
 )
 
 
 @pytest.mark.parametrize("path", TEMPLATE_PATHS, ids=lambda path: path.name)
-def test_템플릿_파일은_ASCII만_쓴다(path):
-    # 한국어 Windows의 AWS CLI는 템플릿을 cp949로 읽어서 한국어가 있으면 package가 실패한다.
-    raw = path.read_bytes()
-    if not raw.isascii():
-        lines = raw.decode("utf-8").splitlines()
-        number, line = next((n, t) for n, t in enumerate(lines, 1) if not t.isascii())
-        pytest.fail(f"{path.name}:{number} 에 ASCII가 아닌 글자가 있다: {line}")
+def test_템플릿_값은_영어만_쓴다(path):
+    # Description, 리소스 이름, 태그 값의 한국어는 AWS에 ?로 저장된다. # 주석은 읽을 때 빠지므로 한국어를 써도 된다.
+    with open(path, encoding="utf-8") as f:
+        template = yaml.load(f, Loader=CfnLoader)
+
+    assert all(text.isascii() for text in all_strings(template))
 
 
 def test_Lambda_코드는_빌드한_zip_파일을_가리킨다(collector_template):

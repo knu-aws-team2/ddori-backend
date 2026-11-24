@@ -138,9 +138,13 @@ Outputs:
   DisasterQueueUrl:
     Description: Queue URL for the Spring Boot consumer
     Value: !Ref DisasterQueue
+    Export:
+      Name: !Sub ${AWS::StackName}-DisasterQueueUrl
   DisasterQueueArn:
     Description: Queue ARN
     Value: !GetAtt DisasterQueue.Arn
+    Export:
+      Name: !Sub ${AWS::StackName}-DisasterQueueArn
   ReplayBucketName:
     Description: Bucket to upload the replay sample file to
     Value: !Ref ReplayBucket

@@ -19,6 +19,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 1. AWS CLI 2.32.0 이상을 설치한다. (`aws --version`)
 2. `aws login`으로 브라우저 로그인 후 프로젝트를 고른다. 자격 증명은 최대 12시간 유지되고, 만료되면 다시 로그인한다.
 3. 리전이 시드니(`ap-southeast-2`)인지 확인한다. 계정에서 다른 리전은 쓸 수 없다.
+4. Windows에서는 PowerShell을 열 때마다 `$env:AWS_CLI_FILE_ENCODING = 'UTF-8'`을 먼저 실행한다. 한국어 Windows의 AWS CLI는 템플릿 파일을 cp949로 읽어서, 한국어 주석이 있으면 `deploy`와 `package`가 `'cp949' codec can't decode`로 실패한다. 계속 쓰려면 사용자 환경변수로 등록한다.
 
 ```
 aws sts get-caller-identity          # 로그인 확인
@@ -159,6 +160,8 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 3. 코드 버킷을 비운다: `aws s3 rm s3://<코드버킷> --recursive`
 4. `aws cloudformation delete-stack --stack-name dodam-artifacts`
 
+큐 URL과 ARN을 Export하므로, 이 값을 가져다 쓰는 스택(앱 서버 등)이 있으면 그 스택을 먼저 지워야 `dodam-collector`가 지워진다.
+
 ### 템플릿 설명
 
 템플릿에는 한국어를 쓸 수 없어서 설정 이유를 여기에 적는다.
@@ -168,14 +171,14 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **일정 기본 꺼짐:** `ScheduleState` 기본은 `DISABLED`다. 처음 배포할 때 메시지가 계속 쌓이지 않게 한다. Scheduler 자체는 다시 시도하지 않는다(`MaximumRetryAttempts` 0). 다만 Scheduler는 Lambda를 비동기로 호출하므로 함수가 오류로 끝나면 Lambda가 기본값대로 최대 2번 다시 실행한다(약 1분, 2분 뒤). `REPLAY_COUNT`가 1이면 아무것도 보내지 못했을 때만 다시 실행되므로 알림이 중복되지 않는다(다른 분에 다시 실행되면 다른 문자가 뽑힐 수 있다).
 - **로그 그룹 7일:** 보관 기간을 정하려고 `/aws/lambda/dodam-collector`를 직접 만든다. 없으면 Lambda가 기간 없는 그룹을 만든다. 함수가 이 그룹에 의존하게 해서 먼저 만들어지게 한다.
 - **최소 권한:** Lambda 역할은 로그 쓰기, 이 큐에 `sqs:SendMessage`, 샘플 객체 하나(`replay/disaster-messages.json`)의 `s3:GetObject`만 갖는다. Scheduler 역할은 이 계정의 스케줄러만 맡을 수 있고 수집 함수 하나만 호출한다.
+- **큐 Export:** `DisasterQueueUrl`, `DisasterQueueArn`을 `dodam-collector-DisasterQueueUrl`, `dodam-collector-DisasterQueueArn`으로 내보낸다. 앱 서버 스택이 `!ImportValue`로 Spring 설정과 EC2 역할 권한에 쓴다. 가져다 쓰는 동안에는 큐를 교체하거나 이 스택을 지울 수 없다.
 - **cfn-lint W3002 끔:** `Code`에 로컬 zip 경로를 적으면 cfn-lint가 경고한다. `package`가 S3 위치로 바꿔 주므로 이 함수에서만 끈다.
 - **Lambda zip:** `package`는 단일 파일을 현재 폴더 기준 경로일 때만 묶는다. 레포 루트에서 실행해도 되도록 `lambda/tools/build_collector_zip.py`로 `collector.py`만 든 zip을 만든다. 시각과 권한을 고정해서 코드가 같으면 zip 바이트도 같고, 그래서 `package`가 다시 올리지 않는다.
 
 ## 지킬 것
 
 - **스택으로 만든 리소스는 콘솔에서 고치지 않는다.** 템플릿을 고쳐 다시 배포한다. 콘솔에서 고치면 템플릿과 실제가 달라지고, 다음 배포 때 덮어써질 수 있다.
-- **템플릿 파일에는 ASCII만 쓴다(주석 포함).** 한국어 Windows의 AWS CLI는 템플릿을 cp949로 읽어서 한국어가 있으면 `package`가 실패한다. 설명은 이 README에 쓴다. `lambda/tests/test_collector_template.py`가 `infra/*.yaml`을 검사한다. ASCII만 쓰면 `validate-template --template-body file://...`도 추가 설정 없이 된다.
-- **`Description`, 리소스 이름, 태그 값은 영어로 쓴다.** 한국어는 AWS에 `?`로 저장된다.
+- **`Description`, 리소스 이름, 태그 값은 영어로 쓴다.** 한국어는 AWS에 `?`로 저장된다. 설명은 `#` 주석에 한국어로 쓸 수 있다. `lambda/tests/test_collector_template.py`가 `infra/*.yaml`의 값(주석 제외)이 영어인지 검사한다.
 - **비밀 값은 템플릿에 쓰지 않는다.** DB 비밀번호, API 키 등
 - **안 쓰는 스택은 지운다.** 비용 알림(Budgets)은 알림만 보내고 과금을 막지 않는다.
 
