@@ -10,7 +10,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 
 | 스택 이름 | 템플릿 | 만드는 것 | 이슈 | 상태 |
 |---|---|---|---|---|
-| `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#46](https://github.com/knu-aws-team2/backend/issues/46) | 템플릿 없음 |
+| `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 템플릿 없음 |
 | `dodam-ai` | `ai.yaml` | Bedrock Guardrails, Knowledge Base, S3 Vectors, 행동요령 문서용 S3 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36) | 템플릿 없음 |
 
 ## 준비
@@ -79,4 +79,4 @@ aws cloudformation wait stack-delete-complete --stack-name dodam-<이름>
 
 ## 확인 중인 것
 
-- **Lambda 코드 업로드:** Lambda 코드는 `aws cloudformation package`로 S3에 올린 뒤 배포한다. 업로드용 버킷은 #46 배포 때 정한다.
+- **Lambda 코드 업로드:** Lambda 코드는 `aws cloudformation package`로 S3에 올린 뒤 배포한다. 업로드용 버킷은 [#50](https://github.com/knu-aws-team2/backend/issues/50)에서 정한다.
