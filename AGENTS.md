@@ -8,6 +8,7 @@ backend 레포에서 작업할 때 따르는 규칙이다.
 
 - Spring Boot 애플리케이션과 Lambda 코드를 이 레포에서 같이 관리한다.
 - Lambda 코드는 `lambda/` 폴더에 Python으로 작성한다.
+- AWS 리소스는 `infra/`의 CloudFormation 템플릿으로 만든다. 어떤 리소스를 코드로 만들지는 [docs ADR 0009](https://github.com/knu-aws-team2/docs/blob/main/decisions/0009-iac-cloudformation.md#코드로-만드는-것과-콘솔에-두는-것)를 따르고, 사용법은 [infra/README.md](infra/README.md)에 있다.
 - 개발 환경은 [README.md](README.md#개발-환경)에 있다. 바꿀 때는 README도 같이 고친다.
 
 ## 코드 작성

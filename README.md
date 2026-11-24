@@ -17,6 +17,7 @@ dodam-safe(가칭) 백엔드 레포다.
 |---|---|---|
 | Spring Boot | EC2 | API, 응답 저장, Bedrock·Polly 호출, 보호자 알림 |
 | Lambda (`lambda/`) | AWS Lambda | 재난문자 수집 |
+| CloudFormation 템플릿 (`infra/`) | 로컬에서 AWS CLI로 배포 | AWS 리소스 생성. 사용법은 [infra/README.md](infra/README.md) |
 
 ## 개발 환경
 
