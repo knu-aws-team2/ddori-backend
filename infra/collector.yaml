@@ -88,6 +88,13 @@ Resources:
     Type: AWS::Lambda::Function
     # 로그 그룹을 먼저 만들어야 위에서 정한 보관 기간이 적용된다.
     DependsOn: CollectorLogGroup
+    # Code의 로컬 경로는 aws cloudformation package가 S3Bucket/S3Key로 바꿔 준다.
+    # 그래서 로컬 파일 경로를 경고하는 W3002만 이 리소스에서 끈다.
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks:
+            - W3002
     Properties:
       FunctionName: dodam-collector
       Runtime: python3.13

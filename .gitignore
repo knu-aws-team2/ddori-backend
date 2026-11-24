@@ -32,3 +32,6 @@ lambda/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# aws cloudformation package가 만드는 배포용 템플릿
+infra/*.packaged.yaml
