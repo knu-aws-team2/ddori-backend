@@ -232,12 +232,16 @@ data:{}
 
 event:reply-changed
 data:{"alertId":3,"childId":10,"status":"HELP","location":{"latitude":35.8858,"longitude":128.5828,"accuracyMeters":25.0},"respondedAt":"2026-11-25T03:12:45.123456Z","statusChanged":true}
+
+event:no-response
+data:{"alertId":3,"childId":11,"remindCount":1,"maxRemindCount":2,"remindedAt":"2026-11-25T03:15:00.123456Z","last":false}
 ```
 
 - 연결 순서: 스트림을 먼저 연다. `connected`를 받으면 그다음에 `GET /api/guardians/me/alerts`로 초기 상태를 조회한다. 스트림이 먼저 열려 있어야 조회와 연결 사이에 온 응답을 놓치지 않는다.
 - `reply-changed`는 아이가 처음 응답했거나 값이 바뀔 때만 온다. 같은 값을 다시 보내면 오지 않는다. `location`은 `SAFE`면 `null`이다.
 - `statusChanged`는 처음 응답했거나 `SAFE`와 `HELP` 사이가 바뀌었을 때 `true`다. `HELP`의 위치만 바뀌면 `false`이니 화면의 위치만 갱신한다.
 - 조회 응답과 이벤트가 엇갈릴 수 있으니, 같은 (알림, 아이)에 대해 `respondedAt`이 더 늦은 쪽을 남긴다. 문자열이 아니라 날짜와 시각으로 파싱해서 비교한다(소수 자릿수가 달라질 수 있다).
+- `no-response`는 재알림 회차가 될 때까지 아이가 응답하지 않았을 때 온다. 위치와 이름은 담기지 않는다. `last`가 `true`면 마지막 회차다. 같은 아이에 `reply`가 있으면 응답을 우선한다. 응답 없음은 `GET /api/guardians/me/alerts`의 `noResponseSince`로도 알 수 있다.
 - `connected`가 항상 첫 이벤트다. 연결 직후 놓친 응답은 `connected` 뒤에 부르는 `GET /api/guardians/me/alerts`가 채운다.
 - 15초마다 `:ping` 줄이 온다. `:`로 시작하는 줄은 연결 유지용 주석이니 무시한다.
 - 서버는 연결을 30분 뒤에 끝낸다. 끊기면 다시 연결하고, `connected`를 받으면 초기 조회를 다시 부른다. 놓친 이벤트를 다시 보내 주지는 않는다(`id:`, `Last-Event-ID` 없음).
