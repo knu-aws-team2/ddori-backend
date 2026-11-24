@@ -34,6 +34,11 @@ aws cloudformation deploy --template-file infra/deploy.yaml --stack-name dodam-d
 - 서버 접속은 SSH 대신 Session Manager로 한다. 로컬에 [Session Manager 플러그인](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)을 설치한 뒤 `aws ssm start-session --target <InstanceId>`. 콘솔의 EC2 → 인스턴스 → 연결 → Session Manager로도 된다.
 - RDS는 만드는 데 10분 안팎 걸린다. 프라이빗 서브넷에 있어서 로컬 PC에서는 접속할 수 없다. EC2에 Session Manager로 접속해서 연결한다.
 - DB 비밀번호는 RDS가 만들어 Secrets Manager에 넣는다. 사람이 볼 일은 없고, EC2는 역할 권한으로 읽는다. 비밀 ARN은 `dodam-db` 스택 Outputs의 `DbSecretArn`이다.
+- RDS는 이 비밀번호를 기본 7일마다 자동으로 바꾼다. 앱은 시작할 때 읽은 비밀번호를 쓰므로 바뀐 뒤에는 새 DB 연결이 실패한다. 프로젝트 기간이 짧아서 교체 주기를 365일로 늘렸다(2026-11-24, 다음 교체 2027-11-25). 이 설정은 템플릿 밖이라 `dodam-db`를 새로 만들면 7일로 돌아간다. 그때는 아래 명령을 다시 실행한다. `--no-rotate-immediately`를 빼면 비밀번호가 바로 바뀐다. 비밀번호가 바뀌었으면 앱 서비스를 재시작하면 새 비밀번호를 읽는다.
+
+  ```
+  aws secretsmanager rotate-secret --secret-id <DbSecretArn> --rotation-rules AutomaticallyAfterDays=365 --no-rotate-immediately
+  ```
 - `dodam-db`를 지우면 RDS의 마지막 스냅숏이 남는다(`DeletionPolicy: Snapshot`). 스냅숏도 저장 용량만큼 과금되므로 필요 없으면 `aws rds delete-db-snapshot`으로 지운다.
 - AMI ID는 `app.yaml`에 고정돼 있다. 새 AMI로 바꾸면 EC2가 새로 만들어지므로, 바꿀 때는 `--no-execute-changeset`으로 교체(Replacement) 여부를 먼저 본다.
 
