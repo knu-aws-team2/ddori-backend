@@ -28,6 +28,8 @@ def build_zip(source: Path, output: Path) -> Path:
 
     info = zipfile.ZipInfo("collector.py", date_time=FIXED_TIMESTAMP)
     info.compress_type = zipfile.ZIP_DEFLATED
+    # 만든 OS 기본값(Windows는 0)이면 zip 바이트가 달라진다. 유닉스(3)로 고정한다.
+    info.create_system = 3
     info.external_attr = FILE_MODE << 16
     with zipfile.ZipFile(output, "w") as archive:
         archive.writestr(info, source.read_bytes())

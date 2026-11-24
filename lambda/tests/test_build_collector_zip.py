@@ -43,3 +43,13 @@ def test_main은_출력_경로를_찍고_0을_돌려준다(tmp_path, capsys):
 
     assert code == 0
     assert str(output) in capsys.readouterr().out
+
+
+def test_zip을_만든_OS와_상관없이_create_system은_유닉스로_고정된다(tmp_path):
+    source = tmp_path / "collector.py"
+    source.write_text("x = 1\n", encoding="utf-8")
+
+    output = build_zip(source, tmp_path / "collector.zip")
+
+    with zipfile.ZipFile(output) as archive:
+        assert archive.getinfo("collector.py").create_system == 3
