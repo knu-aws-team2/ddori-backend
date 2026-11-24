@@ -16,6 +16,8 @@ out/
 # Python (lambda/)
 .venv/
 __pycache__/
+# Lambda 배포용 zip. build_collector_zip.py가 만든다.
+lambda/dist/
 .pytest_cache/
 
 # IntelliJ
@@ -30,3 +32,6 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# aws cloudformation package가 만드는 배포용 템플릿
+infra/*.packaged.yaml

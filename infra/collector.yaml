@@ -1,0 +1,153 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Replay-mode collector Lambda, its schedule, the SQS queue and the sample bucket
+
+Parameters:
+  ScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues:
+      - ENABLED
+      - DISABLED
+    Description: Whether the schedule runs the collector
+  ScheduleExpression:
+    Type: String
+    Default: rate(30 minutes)
+    Description: How often the schedule runs the collector
+
+Resources:
+  ReplayBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  DisasterQueue:
+    Type: AWS::SQS::Queue
+    DeletionPolicy: Delete
+    Properties:
+      QueueName: dodam-disaster-messages
+      VisibilityTimeout: 30
+      MessageRetentionPeriod: 3600
+      SqsManagedSseEnabled: true
+
+  CollectorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/dodam-collector
+      RetentionInDays: 7
+
+  CollectorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: collector-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt DisasterQueue.Arn
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${ReplayBucket.Arn}/replay/disaster-messages.json"
+
+  CollectorFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: CollectorLogGroup
+    # Code is a local path that 'aws cloudformation package' rewrites, so W3002 is off here.
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks:
+            - W3002
+    Properties:
+      FunctionName: dodam-collector
+      Runtime: python3.13
+      Handler: collector.lambda_handler
+      Timeout: 30
+      MemorySize: 128
+      Role: !GetAtt CollectorRole.Arn
+      Code: ../lambda/dist/collector.zip
+      Environment:
+        Variables:
+          SOURCE: replay
+          DISASTER_SQS_QUEUE_URL: !Ref DisasterQueue
+          REPLAY_S3_BUCKET: !Ref ReplayBucket
+          REPLAY_S3_KEY: replay/disaster-messages.json
+          REPLAY_COUNT: "1"
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: invoke-collector
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt CollectorFunction.Arn
+
+  CollectorSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      State: !Ref ScheduleState
+      ScheduleExpression: !Ref ScheduleExpression
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt CollectorFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: "{}"
+        RetryPolicy:
+          MaximumRetryAttempts: 0
+          MaximumEventAgeInSeconds: 60
+
+Outputs:
+  DisasterQueueUrl:
+    Description: Queue URL for the Spring Boot consumer
+    Value: !Ref DisasterQueue
+    Export:
+      Name: !Sub ${AWS::StackName}-DisasterQueueUrl
+  DisasterQueueArn:
+    Description: Queue ARN
+    Value: !GetAtt DisasterQueue.Arn
+    Export:
+      Name: !Sub ${AWS::StackName}-DisasterQueueArn
+  ReplayBucketName:
+    Description: Bucket to upload the replay sample file to
+    Value: !Ref ReplayBucket
+  CollectorFunctionName:
+    Description: Collector Lambda function name
+    Value: !Ref CollectorFunction

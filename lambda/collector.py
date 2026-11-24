@@ -1,6 +1,6 @@
 """재난문자 수집 Lambda.
 
-EventBridge Scheduler가 1분마다 실행한다. SOURCE 환경변수로 두 모드 중 하나를 고른다. 받는 쪽은 Spring Boot(EC2)다.
+EventBridge Scheduler가 정해진 주기로 실행한다. SOURCE 환경변수로 두 모드 중 하나를 고른다. 받는 쪽은 Spring Boot(EC2)다.
 
 api 모드(기본): 재난안전데이터공유플랫폼 긴급재난문자 API(DSSP-IF-00247)에서 최근 재난문자를 가져와
 문자마다 SQS 메시지 1개로 보낸다.
@@ -8,7 +8,7 @@ api 모드(기본): 재난안전데이터공유플랫폼 긴급재난문자 API(
 replay 모드: API에 연결할 수 없는 환경에서 쓴다. S3에 올려 둔 문자 샘플 중 REPLAY_COUNT건을 골라
 지금 발송된 것처럼 SQS로 보낸다.
 
-같은 문자가 여러 번 보내져도 괜찮다. 1분마다 최근 목록을 다시 보내므로 같은 문자가 몇십 번 들어간다.
+같은 문자가 여러 번 보내져도 괜찮다. 실행마다 최근 목록을 다시 보내므로 같은 문자가 여러 번 들어간다.
 중복 제거는 Spring Boot가 일련번호(serialNumber, DB UNIQUE)로 한다. 그래서 이 Lambda는 "어디까지 보냈는지"를 기억하지 않는다.
 
 환경변수:

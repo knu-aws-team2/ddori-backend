@@ -63,4 +63,7 @@ jobs:
 
       - run: pip install -r requirements-dev.txt
 
+      # AWS 자격 증명 없이 템플릿 스키마를 검사한다.
+      - run: cfn-lint ../infra/*.yaml
+
       - run: pytest

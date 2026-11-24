@@ -221,7 +221,7 @@ PUT /api/children/me/alerts/3/reply       (아이 토큰)
 
 ## 재난문자 수집
 
-EventBridge Scheduler가 1분마다 수집 Lambda를 실행한다. Lambda는 재난문자 API에서 최근 문자를 가져와 문자마다 SQS 메시지 1개로 넣는다. Spring Boot는 SQS에서 메시지를 받아 모의 재난문자 API(`POST /api/mock/disaster-messages`)와 같은 `DisasterAlertService.receive`로 넘긴다.
+EventBridge Scheduler가 수집 Lambda를 실행한다. 주기는 Scheduler 설정을 따르고, 배포된 스택의 일정은 기본으로 꺼져 있다([infra/README.md](infra/README.md#수집-스택-dodam-collector)). Lambda는 재난문자 API에서 최근 문자를 가져와 문자마다 SQS 메시지 1개로 넣는다. Spring Boot는 SQS에서 메시지를 받아 모의 재난문자 API(`POST /api/mock/disaster-messages`)와 같은 `DisasterAlertService.receive`로 넘긴다.
 
 ```
 EventBridge Scheduler → Lambda(lambda/collector.py) → SQS → Spring Boot(alert/SqsDisasterMessagePoller) → DisasterAlertService
@@ -259,7 +259,7 @@ SQS 메시지 본문은 JSON이고, 필드는 `alert/DisasterMessage`와 1:1로 
 
 | 항목 | 값 |
 |---|---|
-| 코드 | `lambda/collector.py` 파일 하나. 표준 라이브러리와 boto3(Lambda 런타임에 있음)만 써서 따로 설치할 패키지가 없다. |
+| 코드 | `lambda/collector.py` 파일 하나. 표준 라이브러리와 boto3(Lambda 런타임에 있음)만 써서 따로 설치할 패키지가 없다. 배포하는 코드는 `collector.py`만 든 zip이고, `lambda/`에서 `python -m tools.build_collector_zip`으로 만든다. ([infra/README.md](infra/README.md#수집-스택-dodam-collector)) |
 | 핸들러 | `collector.lambda_handler` |
 | 런타임 | `python3.13` |
 | 권한 | 보낼 큐에 `sqs:SendMessage` (`SendMessageBatch`도 이 권한을 쓴다). 재생 모드는 샘플 객체에 `s3:GetObject`도 |
