@@ -234,7 +234,7 @@ event:reply-changed
 data:{"alertId":3,"childId":10,"status":"HELP","location":{"latitude":35.8858,"longitude":128.5828,"accuracyMeters":25.0},"respondedAt":"2026-11-25T03:12:45.123456Z","statusChanged":true}
 
 event:no-response
-data:{"alertId":3,"childId":11,"remindCount":1,"maxRemindCount":2,"remindedAt":"2026-11-25T03:15:00.123456Z","last":false}
+data:{"alertId":3,"childId":11,"remindCount":1,"maxRemindCount":2,"remindedAt":"2026-11-25T03:20:00.123456Z","last":false}
 ```
 
 - 연결 순서: 스트림을 먼저 연다. `connected`를 받으면 그다음에 `GET /api/guardians/me/alerts`로 초기 상태를 조회한다. 스트림이 먼저 열려 있어야 조회와 연결 사이에 온 응답을 놓치지 않는다.
@@ -427,7 +427,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 
 **로컬:** 기본값 `local`이라 AWS 없이 동작한다. 타이머는 서버 메모리에 있어서 재시작하면 사라진다. 간격을 줄여 보려면 `.env`에 `REMINDER_FIRST_DELAY=1m`, `REMINDER_INTERVAL=1m`을 넣는다.
 
-**배포 서버:** Parameter Store `/dodam/backend/`에 `REMINDER_TIMER=eventbridge`와 큐 URL, 큐 ARN, 역할 ARN을 넣고 서비스를 재시작한다. 큐와 역할은 `dodam-reminder` 스택이 만들고, 값은 그 스택의 출력에서 가져온다. 순서는 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. 시연할 때는 `REMINDER_FIRST_DELAY`와 `REMINDER_INTERVAL`을 `1m`으로 넣어 간격을 줄인다. 이 값을 넣지 않으면 기본 10분이다.
+**배포 서버:** Parameter Store `/dodam/backend/`에 `REMINDER_TIMER=eventbridge`와 큐 URL, 큐 ARN, 역할 ARN을 넣고 서비스를 재시작한다. 큐와 역할은 `dodam-reminder` 스택이 만들고, 값은 그 스택의 출력에서 가져온다. 순서는 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. 시연할 때는 `REMINDER_FIRST_DELAY`와 `REMINDER_INTERVAL`을 `1m`으로 넣어 간격을 줄인다. 이 값을 넣지 않으면 기본 10분이다. 1분보다 짧게 넣어도 빨라지지 않는다. 일정은 지금보다 1분 뒤보다 이르게 잡지 않아서, 짧게 잡으면 회차들이 한꺼번에 몰리기 때문이다.
 
 ## 배포 서버
 
@@ -464,6 +464,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `GEMINI_API_KEY` | Parameter Store `/dodam/backend/GEMINI_API_KEY` (SecureString) |
 | `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String) |
 | `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
+| `REMINDER_*` | Parameter Store `/dodam/backend/REMINDER_*` (String). 값과 순서는 위 [무응답 재알림](#무응답-재알림)과 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. |
 
 `/dodam/backend/` 아래 파라미터 이름이 그대로 환경 변수 이름이 된다. 이름은 대문자, 숫자, `_`만 쓴다. 비밀 값은 `SecureString`, 아닌 값은 `String`으로 만든다.
 
