@@ -30,8 +30,7 @@ public class ChildAlertService {
         if (regionName == null) {
             return List.of();
         }
-        Instant since = Instant.now().minus(RECENT_PERIOD);
-        return disasterAlertRepository.findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(since).stream()
+        return disasterAlertRepository.findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(recentSince()).stream()
                 .filter(alert -> RegionMatcher.matches(alert.getRegionName(), regionName))
                 .limit(MAX_ALERTS)
                 .map(ChildAlertResponse::from)
@@ -57,11 +56,16 @@ public class ChildAlertService {
         if (regionName == null) {
             throw new AlertNotFoundException();
         }
-        Instant since = Instant.now().minus(RECENT_PERIOD);
+        Instant since = recentSince();
         return disasterAlertRepository.findById(alertId)
                 .filter(alert -> !alert.getIssuedAt().isBefore(since))
                 .filter(alert -> RegionMatcher.matches(alert.getRegionName(), regionName))
                 .orElseThrow(AlertNotFoundException::new);
+    }
+
+    /** 목록과 단건이 같은 기준을 쓴다. 정확히 7일 전 알림은 포함한다. */
+    private Instant recentSince() {
+        return Instant.now().minus(RECENT_PERIOD);
     }
 
     private Child findChild(Long childId) {
