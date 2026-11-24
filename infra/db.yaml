@@ -1,0 +1,145 @@
+# dodam-db: 배포 서버가 쓸 PostgreSQL (#52)
+#
+# 구성 (docs ADR 0003, ADR 0010)
+#   EC2(dodam-app, 앱 보안 그룹) ─5432─▶ RDS PostgreSQL(프라이빗 서브넷, DB 보안 그룹)
+#   인터넷 경로가 없는 프라이빗 서브넷에 두고 퍼블릭 접근을 끈다. 로컬 PC에서는 연결되지 않는다.
+#
+# 비밀번호는 아무도 다루지 않는다. RDS가 만들어 Secrets Manager에 넣고(ManageMasterUserPassword),
+# EC2는 역할 권한으로 그 비밀을 읽는다.
+#
+# 배포: dodam-network, dodam-app을 먼저 만든다. EC2 역할에 권한을 붙이므로 CAPABILITY_IAM이 필요하다.
+#   aws cloudformation deploy --template-file infra/db.yaml --stack-name dodam-db \
+#     --capabilities CAPABILITY_IAM --tags project=dodam
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: dodam database - RDS for PostgreSQL in private subnets
+
+Parameters:
+  NetworkStackName:
+    Type: String
+    Default: dodam-network
+    Description: Stack that exports the private subnets and the DB security group
+
+  AppStackName:
+    Type: String
+    Default: dodam-app
+    Description: Stack that exports the app server role name
+
+  # 크레딧 보호: 허용한 크기만 고를 수 있다.
+  DbInstanceClass:
+    Type: String
+    Default: db.t4g.micro
+    AllowedValues:
+      - db.t4g.micro
+    Description: Graviton (arm64) burstable DB instance
+
+Resources:
+  # ── 서브넷 그룹 ─────────────────────────────────────
+  # RDS가 뜰 수 있는 서브넷 목록. AZ 두 개 이상이 필요해서 프라이빗 서브넷 A, B를 넣는다.
+  # 단일 AZ라 DB는 그중 하나에만 뜬다.
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: dodam database - private subnets
+      SubnetIds:
+        - Fn::ImportValue: !Sub ${NetworkStackName}-PrivateSubnetAId
+        - Fn::ImportValue: !Sub ${NetworkStackName}-PrivateSubnetBId
+      Tags:
+        - Key: Name
+          Value: dodam-db-subnets
+
+  # ── RDS ─────────────────────────────────────────────
+  # 스택을 지우거나 DB가 교체되면 마지막 스냅숏을 남긴다. 데이터를 잃지 않는다.
+  # 스냅숏은 저장 용량만큼 과금되므로, 필요 없으면 콘솔이나 CLI로 지운다.
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: postgres
+      # 로컬 compose.yaml(postgres:17)과 메이저 버전을 맞춘다. 만들 때 쓸 수 있는 최신 17.x로 고정한다.
+      # 마이너 버전 패치는 AutoMinorVersionUpgrade로 RDS가 점검 시간에 적용한다. 템플릿 값과 달라져도 스택 업데이트에는 영향이 없다.
+      EngineVersion: '17.11'
+      AutoMinorVersionUpgrade: true
+      DBInstanceClass: !Ref DbInstanceClass
+      # Spring 기본 설정(application.yaml)과 로컬 DB와 같은 이름을 쓴다.
+      DBName: dodam
+      MasterUsername: dodam
+      # 비밀번호를 RDS가 만들어 Secrets Manager에 넣는다. 비밀 이름은 rds!db-로 시작한다.
+      ManageMasterUserPassword: true
+      # 저장소: gp3 20GB, 암호화. 자동 확장(MaxAllocatedStorage)은 켜지 않는다.
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      # 단일 AZ. Multi-AZ는 대기 DB를 하나 더 띄워 비용이 두 배다.
+      MultiAZ: false
+      # 퍼블릭 IP를 주지 않는다. VPC 안(EC2)에서만 접속한다.
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups:
+        - Fn::ImportValue: !Sub ${NetworkStackName}-DbSecurityGroupId
+      # 크레딧 절약: 자동 백업은 1일만 보관하고, 유료 모니터링 기능은 끈다.
+      BackupRetentionPeriod: 1
+      EnablePerformanceInsights: false
+      MonitoringInterval: 0
+      CopyTagsToSnapshot: true
+      # 스택 삭제로 지울 수 있게 둔다. 지워도 DeletionPolicy로 스냅숏이 남는다.
+      DeletionProtection: false
+      Tags:
+        - Key: Name
+          Value: dodam-db
+
+  # ── 앱 설정 값 ──────────────────────────────────────
+  # 비밀이 아닌 접속 주소는 Parameter Store String으로 둔다. 앱 서버가 시작할 때 읽어 DB_URL로 넘긴다(#53).
+  DbUrlParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /dodam/backend/DB_URL
+      Type: String
+      Value: !Sub jdbc:postgresql://${Database.Endpoint.Address}:${Database.Endpoint.Port}/dodam
+      Description: JDBC URL of the dodam database
+
+  # ── 앱 서버 권한 ────────────────────────────────────
+  # dodam-app의 EC2 역할에 DB 관련 읽기 권한을 붙인다. 이 스택을 지우면 권한도 같이 사라진다.
+  AppDbAccessPolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName:
+        Fn::ImportValue: !Sub ${AppStackName}-AppRoleName
+      PolicyName: dodam-db-access
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          # 이 DB의 비밀 하나만 읽는다. 다른 RDS 비밀은 읽을 수 없다.
+          - Sid: ReadDbSecret
+            Effect: Allow
+            Action: secretsmanager:GetSecretValue
+            Resource: !GetAtt Database.MasterUserSecret.SecretArn
+          # /dodam/backend/ 아래 설정 값을 읽는다. 경로 단위 조회(GetParametersByPath)는 경로 자체가 리소스다.
+          # 주의: dodam-app 역할의 AmazonSSMManagedInstanceCore(Session Manager용)가 GetParameter, GetParameters를
+          # 모든 파라미터(*)에 이미 허용한다. 그래서 이 두 권한의 범위 제한은 실제로 효과가 없다.
+          # GetParametersByPath만 /dodam/backend로 제한된다. 이 계정은 프로젝트 전용이라 받아들였다(#52).
+          - Sid: ReadBackendParameters
+            Effect: Allow
+            Action:
+              - ssm:GetParameter
+              - ssm:GetParameters
+            Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/dodam/backend/*
+          - Sid: ReadBackendParametersByPath
+            Effect: Allow
+            Action: ssm:GetParametersByPath
+            Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/dodam/backend
+
+Outputs:
+  DbEndpoint:
+    Description: Database host name (reachable only from inside the VPC)
+    Value: !GetAtt Database.Endpoint.Address
+    Export:
+      Name: !Sub ${AWS::StackName}-DbEndpoint
+  DbSecretArn:
+    Description: Secrets Manager secret with the master username and password
+    Value: !GetAtt Database.MasterUserSecret.SecretArn
+    Export:
+      Name: !Sub ${AWS::StackName}-DbSecretArn
+  DbUrlParameterName:
+    Value: !Ref DbUrlParameter
