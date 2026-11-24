@@ -5,6 +5,8 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
@@ -210,11 +212,22 @@ class AlertReplyStreamIntegrationTest {
 
     @Test
     void 보내기가_실패해도_아이_응답은_200이고_저장된다() throws Exception {
-        doThrow(new RuntimeException("전송 실패")).when(emitters).send(any(), eq("reply-changed"), any());
+        MvcResult stream = openStream(guardianA);
+        // 첫 전송만 실패하고 이후에는 실제 전송을 한다.
+        doThrow(new RuntimeException("전송 실패")).doCallRealMethod()
+                .when(emitters).send(any(), eq("reply-changed"), any());
 
         reply(childA, ReplyStatus.SAFE, null);
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-                assertThat(alertReplyRepository.findByChildIdAndAlertId(childA.getId(), alert.getId())).isPresent());
+                verify(emitters, times(1)).send(eq(guardianA.getId()), eq("reply-changed"), any()));
+        assertThat(alertReplyRepository.findByChildIdAndAlertId(childA.getId(), alert.getId())).isPresent();
+        assertThat(body(stream)).doesNotContain("event:reply-changed");
+
+        reply(childA, ReplyStatus.HELP, LOCATION);
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(body(stream))
+                .contains("event:reply-changed")
+                .contains("\"status\":\"HELP\""));
     }
 }
