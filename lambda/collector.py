@@ -286,7 +286,11 @@ def load_samples(s3, bucket, key):
 
 
 def pick_samples(items, now, count):
-    """분마다 정해진 샘플을 고른다. 같은 분에는 같은 결과라서 재시도해도 같은 문자가 나간다."""
+    """분마다 정해진 샘플을 고른다. 같은 분에 다시 실행되면 같은 문자가 나간다.
+
+    Scheduler의 재시도는 1~2분 뒤라 분이 바뀌어 다른 문자가 나갈 수 있다. count가 1이면 전송이 실패해 보낸 문자가
+    없을 때만 재시도되므로 알림이 중복되지는 않는다.
+    """
     return random.Random(int(now.timestamp()) // 60).sample(items, min(count, len(items)))
 
 
