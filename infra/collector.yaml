@@ -1,0 +1,161 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Replay-mode collector Lambda, its schedule, the SQS queue and the sample bucket
+
+Parameters:
+  # 처음 배포할 때 메시지가 계속 쌓이지 않도록 일정은 꺼 둔다. 켤 때 ENABLED로 다시 배포한다.
+  ScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues:
+      - ENABLED
+      - DISABLED
+    Description: Whether the schedule runs the collector
+  ScheduleExpression:
+    Type: String
+    Default: rate(30 minutes)
+    Description: How often the schedule runs the collector
+
+Resources:
+  # 재생할 샘플 JSON을 올려 두는 버킷. 이름은 CloudFormation이 정한다.
+  ReplayBucket:
+    Type: AWS::S3::Bucket
+    # 스택을 지우면 버킷도 같이 지운다. 샘플은 다시 올리면 된다.
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  # Spring Boot가 읽어 갈 재난문자 큐
+  DisasterQueue:
+    Type: AWS::SQS::Queue
+    DeletionPolicy: Delete
+    Properties:
+      QueueName: dodam-disaster-messages
+      # 메시지를 받은 쪽이 처리할 시간을 준다.
+      VisibilityTimeout: 30
+      # 재난문자는 오래되면 쓸모가 없어 한 시간만 보관한다.
+      MessageRetentionPeriod: 3600
+      SqsManagedSseEnabled: true
+
+  # 로그 보관 기간을 정하려고 로그 그룹을 직접 만든다. 없으면 Lambda가 기간 없는 그룹을 만든다.
+  CollectorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/dodam-collector
+      RetentionInDays: 7
+
+  # Lambda 실행 역할. 로그 쓰기, 큐 전송, 샘플 파일 읽기만 허용한다.
+  CollectorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: collector-access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # 이 큐에만 보낼 수 있다.
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt DisasterQueue.Arn
+              # 샘플 객체 하나만 읽을 수 있다.
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${ReplayBucket.Arn}/replay/disaster-messages.json"
+
+  # 수집 함수. 코드는 collector.py 한 파일이라 package 명령이 그대로 올린다.
+  CollectorFunction:
+    Type: AWS::Lambda::Function
+    # 로그 그룹을 먼저 만들어야 위에서 정한 보관 기간이 적용된다.
+    DependsOn: CollectorLogGroup
+    Properties:
+      FunctionName: dodam-collector
+      Runtime: python3.13
+      Handler: collector.lambda_handler
+      Timeout: 30
+      MemorySize: 128
+      Role: !GetAtt CollectorRole.Arn
+      Code: ../lambda/collector.py
+      Environment:
+        Variables:
+          SOURCE: replay
+          DISASTER_SQS_QUEUE_URL: !Ref DisasterQueue
+          REPLAY_S3_BUCKET: !Ref ReplayBucket
+          REPLAY_S3_KEY: replay/disaster-messages.json
+          REPLAY_COUNT: "1"
+
+  # EventBridge Scheduler가 함수를 호출할 때 맡는 역할
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            # 이 계정의 스케줄러만 이 역할을 쓸 수 있다.
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: invoke-collector
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # 수집 함수 하나만 호출할 수 있다.
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt CollectorFunction.Arn
+
+  # 정해진 간격으로 함수를 호출하는 일정
+  CollectorSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      State: !Ref ScheduleState
+      ScheduleExpression: !Ref ScheduleExpression
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt CollectorFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: "{}"
+        # 실패해도 다시 시도하지 않는다. 다음 일정에서 새로 보내면 된다.
+        RetryPolicy:
+          MaximumRetryAttempts: 0
+          MaximumEventAgeInSeconds: 60
+
+Outputs:
+  # 아래 값은 Spring 설정과 샘플 업로드에 쓴다.
+  DisasterQueueUrl:
+    Description: Queue URL for the Spring Boot consumer
+    Value: !Ref DisasterQueue
+  DisasterQueueArn:
+    Description: Queue ARN
+    Value: !GetAtt DisasterQueue.Arn
+  ReplayBucketName:
+    Description: Bucket to upload the replay sample file to
+    Value: !Ref ReplayBucket
+  CollectorFunctionName:
+    Description: Collector Lambda function name
+    Value: !Ref CollectorFunction

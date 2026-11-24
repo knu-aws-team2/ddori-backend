@@ -1,0 +1,190 @@
+from pathlib import Path
+
+import pytest
+import yaml
+
+import collector
+
+INFRA_DIR = Path(__file__).resolve().parents[2] / "infra"
+
+COLLECTOR_ENV_NAMES = {
+    "SOURCE",
+    "DISASTER_SQS_QUEUE_URL",
+    "REPLAY_S3_BUCKET",
+    "REPLAY_S3_KEY",
+    "REPLAY_COUNT",
+    "SAFETYDATA_SERVICE_KEY",
+    "LOOKBACK_MINUTES",
+}
+
+
+class CfnLoader(yaml.SafeLoader):
+    """CloudFormation 단축 태그(!Ref 등)를 읽는 로더."""
+
+
+def _construct_tag(loader, tag_suffix, node):
+    # !Ref x -> {"Ref": x}, !Sub s -> {"Fn::Sub": s}. 태그 이름을 키로 쓴다.
+    if isinstance(node, yaml.ScalarNode):
+        value = loader.construct_scalar(node)
+    elif isinstance(node, yaml.SequenceNode):
+        value = loader.construct_sequence(node, deep=True)
+    else:
+        value = loader.construct_mapping(node, deep=True)
+    key = "Ref" if tag_suffix == "Ref" else f"Fn::{tag_suffix}"
+    # !GetAtt A.B 는 ["A", "B"]로 맞춘다. 목록 표기와 같은 모양이 된다.
+    if tag_suffix == "GetAtt" and isinstance(value, str):
+        value = value.split(".", 1)
+    return {key: value}
+
+
+CfnLoader.add_multi_constructor("!", _construct_tag)
+
+
+def load_template(name):
+    with open(INFRA_DIR / f"{name}.yaml", encoding="utf-8") as f:
+        return yaml.load(f, Loader=CfnLoader)
+
+
+@pytest.fixture(scope="module")
+def collector_template():
+    return load_template("collector")
+
+
+@pytest.fixture(scope="module")
+def artifacts_template():
+    return load_template("artifacts")
+
+
+def resources(template):
+    return template["Resources"]
+
+
+def function_props(template):
+    return resources(template)["CollectorFunction"]["Properties"]
+
+
+def role_statements(template, role_id):
+    policies = resources(template)[role_id]["Properties"]["Policies"]
+    assert len(policies) == 1
+    return policies[0]["PolicyDocument"]["Statement"]
+
+
+def as_list(value):
+    return value if isinstance(value, list) else [value]
+
+
+def all_strings(node):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            yield from all_strings(key)
+            yield from all_strings(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from all_strings(item)
+
+
+def test_핸들러와_런타임이_collector와_맞다(collector_template):
+    props = function_props(collector_template)
+
+    assert props["Handler"] == "collector.lambda_handler"
+    assert callable(collector.lambda_handler)
+    assert props["Runtime"] == "python3.13"
+
+
+def test_환경변수는_collector가_읽는_이름이다(collector_template):
+    variables = function_props(collector_template)["Environment"]["Variables"]
+
+    assert set(variables) <= COLLECTOR_ENV_NAMES
+    assert variables["SOURCE"] == "replay"
+    assert variables["DISASTER_SQS_QUEUE_URL"] == {"Ref": "DisasterQueue"}
+    assert variables["REPLAY_S3_BUCKET"] == {"Ref": "ReplayBucket"}
+
+
+def test_샘플_키와_읽기_권한이_같은_객체를_가리킨다(collector_template):
+    variables = function_props(collector_template)["Environment"]["Variables"]
+    statements = role_statements(collector_template, "CollectorRole")
+    get_object = next(s for s in statements if "s3:GetObject" in as_list(s["Action"]))
+
+    assert variables["REPLAY_S3_KEY"] == collector.DEFAULT_REPLAY_S3_KEY
+    assert get_object["Resource"] == {
+        "Fn::Sub": "${ReplayBucket.Arn}/" + collector.DEFAULT_REPLAY_S3_KEY
+    }
+
+
+def test_Lambda_역할은_큐_전송과_샘플_읽기만_한다(collector_template):
+    statements = role_statements(collector_template, "CollectorRole")
+    actions = {action for s in statements for action in as_list(s["Action"])}
+    send_message = next(s for s in statements if "sqs:SendMessage" in as_list(s["Action"]))
+
+    assert actions == {"sqs:SendMessage", "s3:GetObject"}
+    assert not any("*" in text for text in all_strings(statements))
+    assert send_message["Resource"] == {"Fn::GetAtt": ["DisasterQueue", "Arn"]}
+
+
+def test_Scheduler_역할은_이_함수_호출만_한다(collector_template):
+    statements = role_statements(collector_template, "SchedulerRole")
+
+    assert len(statements) == 1
+    assert as_list(statements[0]["Action"]) == ["lambda:InvokeFunction"]
+    assert statements[0]["Resource"] == {"Fn::GetAtt": ["CollectorFunction", "Arn"]}
+
+
+def test_일정은_기본으로_꺼져_있다(collector_template):
+    parameters = collector_template["Parameters"]
+    schedule = resources(collector_template)["CollectorSchedule"]["Properties"]
+
+    assert parameters["ScheduleState"]["Default"] == "DISABLED"
+    assert parameters["ScheduleState"]["AllowedValues"] == ["ENABLED", "DISABLED"]
+    assert parameters["ScheduleExpression"]["Default"] == "rate(30 minutes)"
+    assert schedule["State"] == {"Ref": "ScheduleState"}
+
+
+@pytest.mark.parametrize(
+    "template_name, bucket_id",
+    [("collector", "ReplayBucket"), ("artifacts", "ArtifactBucket")],
+)
+def test_버킷은_공개되지_않고_암호화된다(template_name, bucket_id):
+    bucket = resources(load_template(template_name))[bucket_id]["Properties"]
+    block = bucket["PublicAccessBlockConfiguration"]
+    rule = bucket["BucketEncryption"]["ServerSideEncryptionConfiguration"][0]
+
+    assert block == {
+        "BlockPublicAcls": True,
+        "BlockPublicPolicy": True,
+        "IgnorePublicAcls": True,
+        "RestrictPublicBuckets": True,
+    }
+    assert rule["ServerSideEncryptionByDefault"]["SSEAlgorithm"] == "AES256"
+
+
+def test_큐는_한_시간만_보관한다(collector_template):
+    queue = resources(collector_template)["DisasterQueue"]["Properties"]
+
+    assert queue["MessageRetentionPeriod"] == 3600
+    assert queue["QueueName"] == "dodam-disaster-messages"
+
+
+def test_Outputs로_연결값을_내보낸다(collector_template, artifacts_template):
+    assert set(collector_template["Outputs"]) >= {
+        "DisasterQueueUrl",
+        "DisasterQueueArn",
+        "ReplayBucketName",
+        "CollectorFunctionName",
+    }
+    assert set(artifacts_template["Outputs"]) >= {"ArtifactBucketName"}
+
+
+@pytest.mark.parametrize("template_name", ["collector", "artifacts"])
+def test_템플릿_문자열은_영어만_쓴다(template_name):
+    template = load_template(template_name)
+
+    assert all(text.isascii() for text in all_strings(template))
+
+
+def test_Lambda_코드는_collector_파일_하나다(collector_template):
+    code = function_props(collector_template)["Code"]
+
+    assert code == "../lambda/collector.py"
+    assert (INFRA_DIR / code).resolve() == Path(collector.__file__).resolve()

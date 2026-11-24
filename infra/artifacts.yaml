@@ -1,0 +1,32 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Bucket that holds Lambda code packages for the dodam stacks
+
+Resources:
+  # aws cloudformation package가 Lambda 코드를 올리는 버킷. 이름은 CloudFormation이 정해서 계정 간 충돌이 없다.
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    # 스택을 지우면 버킷도 같이 지운다. 코드는 다시 올리면 되는 파일이라 남길 이유가 없다.
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      # 코드 파일이 공개되지 않게 막는다.
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # 저장할 때 암호화한다.
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # ACL을 쓰지 않고 버킷 소유자가 모든 객체를 갖는다.
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+Outputs:
+  # package 명령의 --s3-bucket 에 넣는 값
+  ArtifactBucketName:
+    Description: Bucket name for aws cloudformation package
+    Value: !Ref ArtifactBucket
