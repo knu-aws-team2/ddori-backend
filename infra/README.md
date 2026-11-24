@@ -125,16 +125,16 @@ aws cloudformation wait stack-delete-complete --stack-name dodam-<이름>
 7. 한 번 실행해서 확인한다.
 
    ```
-   aws lambda invoke --function-name dodam-collector out.json
+   aws lambda invoke --function-name dodam-collector lambda/dist/invoke-out.json
    ```
 
-   `out.json`에 `{"samples": 35, "sent": 1}`이 나와야 한다. 큐에 메시지가 들어갔는지 본다.
+   `lambda/dist/invoke-out.json`에 `{"samples": 35, "sent": 1}`이 나와야 한다. 큐에 메시지가 들어갔는지 본다.
 
    ```
    aws sqs receive-message --queue-url <DisasterQueueUrl> --wait-time-seconds 10
    ```
 
-   본 뒤에는 큐를 반드시 비우고 `out.json`을 지운다.
+   본 뒤에는 큐를 반드시 비운다. 결과 파일은 Git이 무시하는 `lambda/dist/`에 생긴다.
 
    ```
    aws sqs purge-queue --queue-url <DisasterQueueUrl>
