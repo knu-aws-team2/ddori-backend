@@ -272,7 +272,7 @@ aws cloudformation deploy --stack-name dodam-reminder --template-file infra/remi
 aws cloudformation describe-stacks --stack-name dodam-reminder --query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output text
 ```
 
-출력 값을 Parameter Store `/dodam/backend/` 아래에 넣고 서비스를 재시작한다. 값 입력 방법은 [README.md · 서버 설정 값](../README.md#서버-설정-값)과 같다. 아래 값은 비밀이 아니어서 `String`으로 만든다.
+출력 값을 Parameter Store `/dodam/backend/` 아래에 넣고 서비스를 재시작한다. 값 입력 방법은 [README.md의 서버 설정 값](../README.md#서버-설정-값)과 같다. 아래 값은 비밀이 아니어서 `String`으로 만든다.
 
 | 파라미터 이름 | 값 |
 |---|---|
