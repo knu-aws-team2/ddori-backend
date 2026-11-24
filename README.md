@@ -182,6 +182,33 @@ PUT /api/children/me/alerts/3/reply       (아이 토큰)
 - `UNAUTHORIZED`를 받으면 저장한 토큰을 지우고 로그인 화면으로 보낸다. `INVALID_CREDENTIALS`, `INVALID_LINK_CODE`는 입력을 다시 받는다.
 - `FORBIDDEN`은 다른 역할의 화면으로 잘못 들어간 경우다. 토큰을 지우지 않는다.
 
+### 보호자 아이 상태 조회
+
+보호자는 최근 알림마다 내 아이들이 어떻게 응답했는지 한 번에 받는다.
+
+```
+GET /api/guardians/me/alerts       (보호자 토큰)
+→ 200
+[
+  {
+    "id": 3, "disasterType": "지진", "emergencyStep": "긴급재난",
+    "issuedAt": "2026-11-25T03:10:00Z", "originalMessage": "[행정안전부] ...",
+    "children": [
+      {"childId": 10, "childName": "김아이",
+       "reply": {"alertId": 3, "status": "HELP", "location": {"latitude": 35.8858, "longitude": 128.5828, "accuracyMeters": 25.0},
+                 "respondedAt": "2026-11-25T03:12:45.123456Z"}},
+      {"childId": 11, "childName": "이아이", "reply": null}
+    ]
+  }
+]
+```
+
+- 최근 7일 안에 온 알림 중, 내 아이 가운데 한 명이라도 지역이 맞는 알림을 최신순으로 최대 20건 돌려준다.
+- `children`에는 그 알림 지역에 맞는 내 아이만 아이 id 오름차순으로 담긴다. 지역이 없는 아이는 빠진다.
+- `reply`는 아이가 알림에 남긴 응답이다(아이의 `PUT` 응답과 같은 모양). 아직 응답하지 않았으면 `null`이다.
+- 아이가 없거나 해당하는 알림이 없으면 빈 배열이다.
+- 토큰이 없거나 토큰의 보호자가 없으면 `401`(`code`: `UNAUTHORIZED`), 아이 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
+
 ## 에러 응답
 
 에러는 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)의 `ProblemDetail` 형식에 `code` 필드를 더해 응답한다. 프론트엔드는 `detail` 문구가 아니라 `code`로 분기한다.
