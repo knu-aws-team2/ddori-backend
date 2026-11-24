@@ -4,6 +4,7 @@ import pytest
 import yaml
 
 import collector
+from tools import build_collector_zip
 
 INFRA_DIR = Path(__file__).resolve().parents[2] / "infra"
 
@@ -183,8 +184,79 @@ def test_템플릿_문자열은_영어만_쓴다(template_name):
     assert all(text.isascii() for text in all_strings(template))
 
 
-def test_Lambda_코드는_collector_파일_하나다(collector_template):
+def test_Lambda_코드는_빌드한_zip_파일을_가리킨다(collector_template):
     code = function_props(collector_template)["Code"]
 
-    assert code == "../lambda/collector.py"
-    assert (INFRA_DIR / code).resolve() == Path(collector.__file__).resolve()
+    assert code == "../lambda/dist/collector.zip"
+    assert (INFRA_DIR / code).resolve() == build_collector_zip.DEFAULT_OUTPUT.resolve()
+
+
+def test_함수_설정이_정해진_값이다(collector_template):
+    function = resources(collector_template)["CollectorFunction"]
+    props = function["Properties"]
+    role = resources(collector_template)["CollectorRole"]["Properties"]
+
+    assert props["FunctionName"] == "dodam-collector"
+    assert props["Timeout"] == 30
+    assert props["MemorySize"] == 128
+    assert function["DependsOn"] == "CollectorLogGroup"
+    assert any(
+        arn == {"Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"}
+        for arn in role["ManagedPolicyArns"]
+    )
+
+
+def test_로그_그룹은_이름이_정해지고_7일_보관한다(collector_template):
+    props = resources(collector_template)["CollectorLogGroup"]["Properties"]
+
+    assert props["LogGroupName"] == "/aws/lambda/dodam-collector"
+    assert props["RetentionInDays"] == 7
+
+
+def test_큐는_30초_가시성과_서버측_암호화를_쓴다(collector_template):
+    props = resources(collector_template)["DisasterQueue"]["Properties"]
+
+    assert props["VisibilityTimeout"] == 30
+    assert props["SqsManagedSseEnabled"] is True
+
+
+def test_일정은_재시도_없이_함수를_부른다(collector_template):
+    props = resources(collector_template)["CollectorSchedule"]["Properties"]
+    target = props["Target"]
+
+    assert props["FlexibleTimeWindow"] == {"Mode": "OFF"}
+    assert target["Arn"] == {"Fn::GetAtt": ["CollectorFunction", "Arn"]}
+    assert target["RoleArn"] == {"Fn::GetAtt": ["SchedulerRole", "Arn"]}
+    assert target["Input"] == "{}"
+    assert target["RetryPolicy"] == {"MaximumRetryAttempts": 0, "MaximumEventAgeInSeconds": 60}
+
+
+def test_역할은_정해진_서비스만_맡을_수_있다(collector_template):
+    lambda_trust = resources(collector_template)["CollectorRole"]["Properties"]["AssumeRolePolicyDocument"]
+    scheduler_trust = resources(collector_template)["SchedulerRole"]["Properties"]["AssumeRolePolicyDocument"]
+    scheduler_statement = scheduler_trust["Statement"][0]
+
+    assert lambda_trust["Statement"][0]["Principal"] == {"Service": "lambda.amazonaws.com"}
+    assert scheduler_statement["Principal"] == {"Service": "scheduler.amazonaws.com"}
+    assert scheduler_statement["Condition"] == {
+        "StringEquals": {"aws:SourceAccount": {"Ref": "AWS::AccountId"}}
+    }
+
+
+@pytest.mark.parametrize(
+    "template_name, resource_id",
+    [
+        ("collector", "ReplayBucket"),
+        ("artifacts", "ArtifactBucket"),
+        ("collector", "DisasterQueue"),
+    ],
+)
+def test_스택을_지우면_버킷과_큐도_같이_지워진다(template_name, resource_id):
+    resource = resources(load_template(template_name))[resource_id]
+
+    assert resource["DeletionPolicy"] == "Delete"
+    if resource["Type"] == "AWS::S3::Bucket":
+        assert resource["UpdateReplacePolicy"] == "Delete"
+        assert resource["Properties"]["OwnershipControls"] == {
+            "Rules": [{"ObjectOwnership": "BucketOwnerEnforced"}]
+        }
