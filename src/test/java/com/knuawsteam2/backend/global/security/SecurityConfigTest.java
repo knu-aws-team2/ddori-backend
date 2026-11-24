@@ -59,6 +59,20 @@ class SecurityConfigTest {
     }
 
     @Test
+    void 서버_상태는_로그인_없이_UP만_보여_준다() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components").doesNotExist());
+    }
+
+    @Test
+    void 상태_확인_외의_actuator_주소는_열지_않는다() throws Exception {
+        mockMvc.perform(get("/actuator/env"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void 서명이_맞지_않는_토큰이면_401과_UNAUTHORIZED를_돌려준다() throws Exception {
         String forged = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwicm9sZSI6IkdVQVJESUFOIn0.invalid-signature";
 
