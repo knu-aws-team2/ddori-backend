@@ -10,7 +10,8 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 
 | 스택 이름 | 템플릿 | 만드는 것 | 이슈 | 상태 |
 |---|---|---|---|---|
-| `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 템플릿 없음 |
+| `dodam-artifacts` | `artifacts.yaml` | Lambda 코드 zip 버킷 | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 템플릿 있음, 배포 전 |
+| `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 템플릿 있음, 배포 전 |
 | `dodam-ai` | `ai.yaml` | Bedrock Guardrails, Knowledge Base, S3 Vectors, 행동요령 문서용 S3 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36) | 템플릿 없음 |
 
 ## 준비
@@ -28,7 +29,7 @@ aws configure get region             # ap-southeast-2 가 나와야 한다
 
 ## 사용법
 
-명령은 레포 루트에서 실행한다. `<이름>`은 위 표의 스택에 맞춰 바꾼다.
+명령은 레포 루트에서 실행한다. `<이름>`은 위 표의 스택에 맞춰 바꾼다. 명령은 한 줄로 적는다. PowerShell은 `\`로 줄을 바꿀 수 없다.
 
 ### 템플릿 검사
 
@@ -38,16 +39,17 @@ aws cloudformation validate-template --template-body file://infra/<이름>.yaml
 
 문법만 검사한다. 리소스를 실제로 만들 수 있는지는 배포해야 안다.
 
+PR마다 CI가 `cfn-lint`로 템플릿 스키마를 검사한다. 로컬에서는 `lambda/`에서 `cfn-lint ../infra/*.yaml`을 실행한다.
+
 ### 배포 (만들기와 고치기)
 
 ```
-aws cloudformation deploy \
-  --template-file infra/<이름>.yaml \
-  --stack-name dodam-<이름> \
-  --tags project=dodam
+aws cloudformation deploy --template-file infra/<이름>.yaml --stack-name dodam-<이름> --tags project=dodam --no-fail-on-empty-changeset
 ```
 
 - 처음 실행하면 스택을 만들고, 템플릿을 고친 뒤 다시 실행하면 바뀐 리소스만 고친다.
+- 바뀐 것이 없으면 `deploy`는 원래 종료 코드 255로 끝난다. `--no-fail-on-empty-changeset`을 붙이면 0으로 끝난다.
+- 처음 배포가 실패하면 스택이 `ROLLBACK_COMPLETE`로 남아 같은 이름으로 다시 배포할 수 없다. `aws cloudformation delete-stack --stack-name dodam-<이름>`으로 지운 뒤 다시 배포한다. 원인은 `aws cloudformation describe-stack-events --stack-name dodam-<이름>`의 `ResourceStatusReason`에서 찾는다.
 - 템플릿에 IAM 역할(예: Lambda 실행 역할)이 있으면 `--capabilities CAPABILITY_IAM`을 붙인다. 역할 이름을 `RoleName`으로 직접 정했다면 `CAPABILITY_NAMED_IAM`을 붙인다. 붙이지 않으면 배포가 거부된다.
 - 무엇이 바뀌는지 먼저 보려면 `--no-execute-changeset`를 붙인다. 출력에 나오는 `describe-change-set` 명령으로 변경 내용을 보고, `execute-change-set`으로 반영한다.
 - 몇 분 걸린다. 빈 SQS 큐 하나짜리 스택도 만들고 지우는 데 각각 1분 반쯤 걸렸다.
@@ -70,6 +72,91 @@ aws cloudformation wait stack-delete-complete --stack-name dodam-<이름>
 - S3 버킷은 비어 있어야 지워진다. 먼저 `aws s3 rm s3://<버킷> --recursive`로 비운다.
 - `DeletionPolicy: Retain`을 단 리소스는 스택을 지워도 남는다. 필요 없으면 따로 지운다.
 
+## 수집 스택 (dodam-collector)
+
+재생 모드 수집 Lambda를 배포한다. `dodam-artifacts`(코드 버킷)를 먼저 만들고, Lambda 코드 zip을 올린 뒤 `dodam-collector`를 배포한다. `<코드버킷>`, `<ReplayBucketName>`, `<DisasterQueueUrl>`은 아래 단계에서 나오는 값으로 바꾼다.
+
+0. 코드 버킷 스택을 배포한다. 한 번만 하면 된다.
+
+   ```
+   aws cloudformation deploy --template-file infra/artifacts.yaml --stack-name dodam-artifacts --tags project=dodam --no-fail-on-empty-changeset
+   ```
+
+1. 코드 버킷 이름을 조회한다. 이 값이 `<코드버킷>`이다.
+
+   ```
+   aws cloudformation describe-stacks --stack-name dodam-artifacts --query "Stacks[0].Outputs[?OutputKey=='ArtifactBucketName'].OutputValue" --output text
+   ```
+
+2. Lambda 코드 zip을 만든다. `lambda/`에서 실행하고, `lambda/dist/collector.zip`이 생긴다(git에는 올라가지 않는다). 이 단계를 건너뛰면 새로 받은 레포에서 다음 `package`가 파일이 없다는 오류로 실패한다.
+
+   ```
+   python -m tools.build_collector_zip
+   ```
+
+3. 레포 루트로 돌아와 zip을 코드 버킷에 올리고 업로드 경로가 들어간 템플릿을 만든다. 결과 `infra/collector.packaged.yaml`은 git에 올리지 않는다.
+
+   ```
+   aws cloudformation package --template-file infra/collector.yaml --s3-bucket <코드버킷> --s3-prefix collector --output-template-file infra/collector.packaged.yaml
+   ```
+
+4. 수집 스택을 배포한다. 일정은 기본으로 꺼진 채 만들어진다. IAM 역할이 있어서 `CAPABILITY_IAM`이 필요하다.
+
+   ```
+   aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-name dodam-collector --capabilities CAPABILITY_IAM --tags project=dodam --no-fail-on-empty-changeset
+   ```
+
+5. 출력 값을 조회한다. `<ReplayBucketName>`과 `<DisasterQueueUrl>`이 여기서 나온다.
+
+   ```
+   aws cloudformation describe-stacks --stack-name dodam-collector --query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output text
+   ```
+
+   하나만 뽑을 때는 `--query "Stacks[0].Outputs[?OutputKey=='ReplayBucketName'].OutputValue" --output text`처럼 키를 지정한다. 키는 `DisasterQueueUrl`, `DisasterQueueArn`, `ReplayBucketName`, `CollectorFunctionName`이다.
+
+6. 샘플 파일을 올린다. 샘플은 [README.md](../README.md#샘플-만들기)대로 만들어 커밋해 둔 `data/disaster-messages/replay-samples.json`이다.
+
+   ```
+   aws s3 cp data/disaster-messages/replay-samples.json s3://<ReplayBucketName>/replay/disaster-messages.json
+   ```
+
+   샘플을 올리기 전에 Lambda를 실행하면 `AccessDenied`가 난다. 실행 역할에 `ListBucket` 권한이 없어서 없는 객체도 404 대신 `AccessDenied`로 돌아온다.
+
+7. 한 번 실행해서 확인한다.
+
+   ```
+   aws lambda invoke --function-name dodam-collector out.json
+   ```
+
+   `out.json`에 `{"samples": 35, "sent": 1}`이 나와야 한다. 큐에 메시지가 들어갔는지 본다.
+
+   ```
+   aws sqs receive-message --queue-url <DisasterQueueUrl> --wait-time-seconds 10
+   ```
+
+   본 뒤에는 큐를 반드시 비우고 `out.json`을 지운다.
+
+   ```
+   aws sqs purge-queue --queue-url <DisasterQueueUrl>
+   ```
+
+   큐를 비우는 이유는 Spring이 수신을 켜면 쌓인 메시지가 모두 알림이 되기 때문이다. 메시지는 1시간 보관된다.
+
+### 일정 켜고 끄기
+
+일정은 `ScheduleState`로 정한다. 기본은 `DISABLED`다. 4번 `deploy`에 `--parameter-overrides ScheduleState=ENABLED`를 붙여 켜고, 끌 때는 `ScheduleState=DISABLED`를 명시한다. 파라미터를 빼면 이전 값이 유지되므로 끌 때도 빼지 않는다. 콘솔에서 바꾸지 않는다. 주기는 `ScheduleExpression`(기본 `rate(30 minutes)`)으로 바꾼다.
+
+```
+aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-name dodam-collector --capabilities CAPABILITY_IAM --tags project=dodam --no-fail-on-empty-changeset --parameter-overrides ScheduleState=ENABLED
+```
+
+### 삭제
+
+1. 샘플 버킷을 비운다: `aws s3 rm s3://<ReplayBucketName> --recursive`
+2. `aws cloudformation delete-stack --stack-name dodam-collector`
+3. 코드 버킷을 비운다: `aws s3 rm s3://<코드버킷> --recursive`
+4. `aws cloudformation delete-stack --stack-name dodam-artifacts`
+
 ## 지킬 것
 
 - **스택으로 만든 리소스는 콘솔에서 고치지 않는다.** 템플릿을 고쳐 다시 배포한다. 콘솔에서 고치면 템플릿과 실제가 달라지고, 다음 배포 때 덮어써질 수 있다.
@@ -79,4 +166,4 @@ aws cloudformation wait stack-delete-complete --stack-name dodam-<이름>
 
 ## 확인 중인 것
 
-- **Lambda 코드 업로드:** Lambda 코드는 `aws cloudformation package`로 S3에 올린 뒤 배포한다. 업로드용 버킷은 [#50](https://github.com/knu-aws-team2/backend/issues/50)에서 정한다.
+- **Lambda 코드 zip:** 첫 배포 때 Lambda가 `collector.py`만 든 zip으로 정상 실행되는지 확인한다.
