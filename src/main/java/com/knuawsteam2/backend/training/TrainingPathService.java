@@ -4,6 +4,7 @@ import com.knuawsteam2.backend.account.ChildRepository;
 import com.knuawsteam2.backend.global.exception.BusinessException;
 import com.knuawsteam2.backend.global.exception.ErrorCode;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,24 +47,40 @@ public class TrainingPathService {
                 .toList();
     }
 
+    /**
+     * 한 섹션 안의 레슨 목록(step 오름차순)에 대해 아이의 완료 기록을 바탕으로 각 레슨 상태를 계산한다.
+     * 완료한 레슨은 COMPLETED, 아직 완료하지 않은 레슨 중 가장 앞선 단계는 AVAILABLE, 나머지는 LOCKED다.
+     */
+    static Map<Long, LessonStatus> resolveSectionStatuses(
+            List<TrainingLesson> lessonsInStepOrder, Set<Long> completedLessonIds) {
+        Map<Long, LessonStatus> statuses = new LinkedHashMap<>(lessonsInStepOrder.size());
+        boolean foundAvailable = false;
+
+        for (TrainingLesson lesson : lessonsInStepOrder) {
+            if (completedLessonIds.contains(lesson.getId())) {
+                statuses.put(lesson.getId(), LessonStatus.COMPLETED);
+            } else if (!foundAvailable) {
+                statuses.put(lesson.getId(), LessonStatus.AVAILABLE);
+                foundAvailable = true;
+            } else {
+                statuses.put(lesson.getId(), LessonStatus.LOCKED);
+            }
+        }
+        return statuses;
+    }
+
     private TrainingSectionResponse toSectionResponse(
             TrainingSection section,
             List<TrainingLesson> lessons,
             Set<Long> completedLessonIds) {
+        Map<Long, LessonStatus> statuses = resolveSectionStatuses(lessons, completedLessonIds);
         int completedCount = 0;
-        boolean foundAvailable = false;
         List<TrainingLessonSummaryResponse> lessonResponses = new ArrayList<>(lessons.size());
 
         for (TrainingLesson lesson : lessons) {
-            LessonStatus status;
-            if (completedLessonIds.contains(lesson.getId())) {
-                status = LessonStatus.COMPLETED;
+            LessonStatus status = statuses.get(lesson.getId());
+            if (status == LessonStatus.COMPLETED) {
                 completedCount++;
-            } else if (!foundAvailable) {
-                status = LessonStatus.AVAILABLE;
-                foundAvailable = true;
-            } else {
-                status = LessonStatus.LOCKED;
             }
             lessonResponses.add(TrainingLessonSummaryResponse.of(lesson, status));
         }

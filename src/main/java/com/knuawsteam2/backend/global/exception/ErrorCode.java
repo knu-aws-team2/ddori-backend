@@ -15,8 +15,10 @@ public enum ErrorCode {
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 맞지 않아요."),
     INVALID_LINK_CODE(HttpStatus.UNAUTHORIZED, "연결 코드가 맞지 않거나 만료됐어요. 보호자에게 새 코드를 받아 주세요."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "이 기능을 사용할 권한이 없어요."),
+    LESSON_LOCKED(HttpStatus.FORBIDDEN, "앞 단계를 먼저 끝내야 풀 수 있어요."),
     CHILD_NOT_FOUND(HttpStatus.NOT_FOUND, "아이를 찾을 수 없어요."),
     ALERT_NOT_FOUND(HttpStatus.NOT_FOUND, "재난 알림을 찾을 수 없어요."),
+    LESSON_NOT_FOUND(HttpStatus.NOT_FOUND, "훈련 레슨을 찾을 수 없어요."),
     DUPLICATE_LOGIN_ID(HttpStatus.CONFLICT, "이미 사용 중인 아이디예요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버에서 문제가 생겼어요. 잠시 후 다시 시도해 주세요.");
 
