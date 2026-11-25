@@ -428,7 +428,7 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 | `AWS_REGION` | `aws.region` | 없음 | 공통 AWS 리전(시드니는 `ap-southeast-2`). 비우면 `~/.aws/config` 기본 리전이나 EC2 메타데이터 등 AWS SDK 기본 리전 체인을 따른다. |
 | `AWS_BEDROCK_ENABLED` | `aws.bedrock.enabled` | `false` | `true`면 Knowledge Bases 검색용 `BedrockAgentRuntimeClient` 빈을 등록한다. 켰는데 `KNOWLEDGE_BASE_ID`나 리전을 찾을 수 없으면 서버가 뜨지 않는다. |
 | `KNOWLEDGE_BASE_ID` | `aws.bedrock.knowledge-base-id` | 없음 | 검색(`Retrieve`)에 쓰는 지식 베이스 ID. 서버는 `infra/ai.yaml`이 만든 Parameter Store `/dodam/backend/KNOWLEDGE_BASE_ID`를 같은 이름의 환경변수로 받는다. 기능마다 따로 받지 않고 `AwsBedrockProperties.knowledgeBaseId()`를 쓴다. |
-| `GUARDRAIL_ID` | `aws.bedrock.guardrail-id` | 없음 | 쉬운 말 변환 결과를 검사하는 Guardrail ID. 비어 있으면 Guardrail 검사를 건너뛴다. 서버는 `infra/ai.yaml`이 만든 Parameter Store `/dodam/backend/GUARDRAIL_ID`로 받는다. 기준은 [infra/README.md](infra/README.md#guardrail-기준). |
+| `GUARDRAIL_ID` | `aws.bedrock.guardrail-id` | 없음 | 쉬운 말 변환 결과를 검사하는 Guardrail ID. 비어 있으면 Guardrail 검사를 건너뛴다. 검사는 `AWS_BEDROCK_ENABLED=true`일 때만 하고, 꺼져 있는데 ID가 있으면 서버가 뜰 때 경고를 남긴다. 서버는 `infra/ai.yaml`이 만든 Parameter Store `/dodam/backend/GUARDRAIL_ID`로 받는다. 기준은 [infra/README.md](infra/README.md#guardrail-기준). |
 | `GUARDRAIL_VERSION` | `aws.bedrock.guardrail-version` | 없음 | 검사에 쓰는 Guardrail 버전. Parameter Store `/dodam/backend/GUARDRAIL_VERSION`. |
 | `AWS_BEDROCK_ATTEMPT_TIMEOUT` | `aws.bedrock.attempt-timeout` | `10s` | HTTP 요청 한 번의 제한 시간(`apiCallAttemptTimeout`). 0보다 커야 한다. |
 | `AWS_BEDROCK_TOTAL_TIMEOUT` | `aws.bedrock.total-timeout` | `25s` | 재시도까지 포함한 전체 제한 시간(`apiCallTimeout`). `attempt-timeout` 이상이어야 하고, 크게 잡을수록 재시도가 들어갈 시간이 남는다. |

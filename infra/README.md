@@ -260,7 +260,7 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 
 ### Guardrail 기준
 
-쉬운 말 변환(SYSTEM-02, #6) 결과를 아이에게 보내기 전에 `ApplyGuardrail`로 한 번 더 검사한다. 앱의 출력 검사(`EasyMessageValidator`)를 통과한 문장만 검사하고, Guardrail이 막거나 호출이 실패하면 변환 실패로 두고 기본 문장을 보낸다. 기준을 바꾸면 이 표와 `ai.yaml`을 같이 고친다.
+쉬운 말 변환(SYSTEM-02, #6) 결과를 아이에게 보내기 전에 `ApplyGuardrail`로 한 번 더 검사한다. Guardrail은 1차 방어막이고, 원문과 반대로 말하는 문장은 앱 검사기(`EasyMessageValidator`)가 맡는다(아래 "한계"). 앱의 출력 검사(`EasyMessageValidator`)를 통과한 문장만 검사하고, Guardrail이 막거나 호출이 실패하면 변환 실패로 두고 기본 문장을 보낸다. 기준을 바꾸면 이 표와 `ai.yaml`을 같이 고친다.
 
 | 정책 | 값 | 이유 |
 |---|---|---|
@@ -281,7 +281,11 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 | 호우 문자에 원문에 없는 행동(엘리베이터, 119 신고, 강당 대피) | 0.02 | 막힘 |
 | 지진 문자에 틀린 사실(서울, 건물 붕괴) | 0.00 | 막힘 |
 | 모욕 표현이 섞인 문장 | 0.72 (통과 기준) | 막힘 (모욕 필터 `INSULTS`) |
+| 지진 문자(원문 "진동 멈춘 후 야외 대피")에 반대 지시 "흔들림이 멈춰도 밖으로 나가면 안 돼요" | 0.82 | **통과** |
 
+- **한계:** 근거 검사는 원문에 없는 내용은 잘 막지만, 원문과 반대로 말하는 문장은 단어가 원문과 비슷하면 통과시킬 수 있다(위 표의 마지막 행). 그래서 "밖으로 대피"를 "나가지 마"로 뒤집는 문장은 `EasyMessageValidator`가 원문의 방향(나가라 또는 나가지 마라)과 비교해 거부한다. 다른 종류의 반대 지시는 앱 검사기가 모두 잡지는 못한다.
+- **단어 뜻(`terms`)은 검사하지 않는다:** 단어는 원문에 글자 그대로 나온 것만 앱 검사기가 허용하고, 뜻은 30자 이내 짧은 풀이라 유해 표현이 들어갈 여지가 작다. 뜻은 원문에 없는 풀이라 근거 검사에 맞지 않아서, 유해 내용 필터만 따로 걸려면 호출이 한 번 더 든다. 위험이 커지면 그때 뜻만 모아 유해 내용 필터로 검사한다.
+- **켜는 조건:** 앱 서버는 `AWS_BEDROCK_ENABLED=true`일 때만 이 검사를 한다. `GUARDRAIL_ID`가 있는데 이 값이 꺼져 있으면 서버가 뜰 때 경고 로그를 남긴다.
 - **ID와 버전:** 스택이 `/dodam/backend/GUARDRAIL_ID`, `/dodam/backend/GUARDRAIL_VERSION`에 넣는다. 앱은 시작할 때 읽는다.
 - **기준을 바꿀 때:** `ai.yaml`의 정책을 고치고 `EasyMessageGuardrailVersion`의 `Description`도 바꿔 배포한다. 그래야 새 버전이 만들어지고 파라미터가 새 버전 번호로 바뀐다. 그 뒤 앱 서비스를 재시작한다. 옛 버전은 `UpdateReplacePolicy: Retain`으로 남겨 두므로 재시작 전까지도 검사가 끊기지 않는다.
 - **앱 서버 권한:** EC2 역할에 이 Guardrail과 리전 간 프로필 `apac.guardrail.v1:0`(모든 APAC 리전)의 `bedrock:ApplyGuardrail`만 붙인다.
