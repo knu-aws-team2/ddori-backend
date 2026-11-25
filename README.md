@@ -189,6 +189,30 @@ PUT /api/children/me/alerts/3/reply       (아이 토큰)
 - 응답할 수 있는 알림은 목록과 같이 최근 7일 안에 온 것이다(`issuedAt` 기준). 7일이 지난 알림에 보내면 저장하지 않고 `404`(`code`: `ALERT_NOT_FOUND`)이다. 이미 남긴 응답도 바꿀 수 없다.
 - 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이도 `404`(`code`: `ALERT_NOT_FOUND`)이다.
 
+**아이 훈련 학습 경로**
+
+아이는 재난 유형별 섹션 목록과 각 섹션의 진행률, 레슨별 상태를 조회한다.
+
+```
+GET /api/children/me/training/sections    (아이 토큰)
+→ 200
+[
+  {
+    "id": 1, "code": "EARTHQUAKE", "title": "흔들흔들! 지진에서 살아남기",
+    "disasterGroup": "지진", "displayOrder": 1,
+    "completedLessonCount": 1, "totalLessonCount": 2,
+    "lessons": [
+      {"id": 1, "step": 1, "title": "집에서 흔들릴 때", "status": "COMPLETED"},
+      {"id": 2, "step": 2, "title": "밖으로 나갈 때", "status": "AVAILABLE"}
+    ]
+  }
+]
+```
+
+- 섹션은 행동 카드 묶음과 같은 4개(`EARTHQUAKE`, `WATER`, `FIRE`, `HEAT`)를 `displayOrder` 순서로 돌려준다.
+- 레슨 상태(`status`)는 DB에 저장하지 않고 아이의 완료 기록으로 계산한다: 완료한 레슨은 `COMPLETED`, 아직 완료하지 않은 레슨 중 가장 앞선 단계는 `AVAILABLE`, 그 뒤는 `LOCKED`다.
+- 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
+
 **프론트엔드에서 지킬 것**
 
 - `/api/auth/**`(가입, 로그인)에는 토큰을 붙이지 않는다. 잘못되거나 만료된 토큰이 붙어 있으면 열린 주소라도 `401`(`UNAUTHORIZED`)이 난다.
