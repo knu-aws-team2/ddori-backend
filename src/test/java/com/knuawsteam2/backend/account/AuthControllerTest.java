@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.knuawsteam2.backend.TestcontainersConfiguration;
+import com.knuawsteam2.backend.global.security.JwtIssuer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +17,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +39,9 @@ class AuthControllerTest {
     @Autowired
     PasswordEncoder passwordEncoder;
 
+    @Autowired
+    JwtDecoder jwtDecoder;
+
     @Test
     void 가입에_성공하면_201과_id를_돌려준다() throws Exception {
         String body = """
@@ -49,6 +55,29 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.id").isNumber());
 
         assertThat(guardianRepository.existsByLoginId("parent01")).isTrue();
+    }
+
+    @Test
+    void 가입_요청에_role을_넣어도_보호자로_가입된다() throws Exception {
+        String signupBody = """
+                {"loginId": "parent01", "password": "password123", "name": "김보호", "role": "ADMIN"}
+                """;
+        mockMvc.perform(post(SIGNUP_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(signupBody))
+                .andExpect(status().isCreated());
+
+        String loginBody = """
+                {"loginId": "parent01", "password": "password123"}
+                """;
+        String response = mockMvc.perform(post(LOGIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        String token = JsonPath.read(response, "$.accessToken");
+        assertThat(jwtDecoder.decode(token).getClaimAsString(JwtIssuer.ROLE_CLAIM)).isEqualTo("GUARDIAN");
     }
 
     @Test

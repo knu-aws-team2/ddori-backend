@@ -40,14 +40,14 @@ class MockDisasterMessageControllerTest {
         return "Bearer " + jwtIssuer.issueAccessToken(1L, role);
     }
 
-    /** 모의 재난문자 API는 보호자 토큰이 있어야 부를 수 있다. 컨트롤러는 토큰의 보호자 id를 쓰지 않는다. */
-    private MockHttpServletRequestBuilder guardianPost() {
-        return post(URL).header(HttpHeaders.AUTHORIZATION, bearer(Role.GUARDIAN));
+    /** 모의 재난문자 API는 관리자 토큰이 있어야 부를 수 있다. 컨트롤러는 토큰의 관리자 id를 쓰지 않는다. */
+    private MockHttpServletRequestBuilder adminPost() {
+        return post(URL).header(HttpHeaders.AUTHORIZATION, bearer(Role.ADMIN));
     }
 
     @Test
     void 모의_재난문자를_보내면_재난_알림이_만들어진다() throws Exception {
-        mockMvc.perform(guardianPost()
+        mockMvc.perform(adminPost()
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -76,9 +76,9 @@ class MockDisasterMessageControllerTest {
                 }
                 """;
 
-        mockMvc.perform(guardianPost().contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(adminPost().contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
-        mockMvc.perform(guardianPost().contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(adminPost().contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
 
         assertThat(disasterAlertRepository.count()).isEqualTo(2);
@@ -96,9 +96,9 @@ class MockDisasterMessageControllerTest {
                 }
                 """;
 
-        mockMvc.perform(guardianPost().contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(adminPost().contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
-        mockMvc.perform(guardianPost().contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(adminPost().contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.serialNumber").value("MOCK-dup-test"))
                 .andExpect(jsonPath("$.created").value(false));
@@ -110,7 +110,7 @@ class MockDisasterMessageControllerTest {
     void 일련번호가_MOCK으로_시작하지_않으면_400을_돌려준다() throws Exception {
         // 실제 재난문자 번호(숫자)를 모의 문자가 먼저 차지하면 나중에 들어온 실제 문자가 중복으로 버려진다.
         for (String serialNumber : new String[] {"218001", "", "MOCK-demo 1"}) {
-            mockMvc.perform(guardianPost()
+            mockMvc.perform(adminPost()
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {
@@ -129,7 +129,7 @@ class MockDisasterMessageControllerTest {
 
     @Test
     void 긴급단계가_정해진_값이_아니면_400을_돌려준다() throws Exception {
-        mockMvc.perform(guardianPost()
+        mockMvc.perform(adminPost()
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -146,7 +146,7 @@ class MockDisasterMessageControllerTest {
 
     @Test
     void 문자_내용이_비어_있으면_400을_돌려준다() throws Exception {
-        mockMvc.perform(guardianPost()
+        mockMvc.perform(adminPost()
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -183,6 +183,26 @@ class MockDisasterMessageControllerTest {
     void 아이_토큰으로_보내면_403이고_알림을_만들지_않는다() throws Exception {
         mockMvc.perform(post(URL)
                         .header(HttpHeaders.AUTHORIZATION, bearer(Role.CHILD))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        assertThat(disasterAlertRepository.count()).isZero();
+    }
+
+    @Test
+    void 관리자는_모의_재난문자를_보낼_수_있다() throws Exception {
+        mockMvc.perform(adminPost().contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isCreated());
+
+        assertThat(disasterAlertRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void 보호자_토큰으로_보내면_403이고_알림을_만들지_않는다() throws Exception {
+        mockMvc.perform(post(URL)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(Role.GUARDIAN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY))
                 .andExpect(status().isForbidden())
