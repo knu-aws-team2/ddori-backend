@@ -28,7 +28,7 @@ public class GoogleCredentialsTokenProvider implements VertexAccessTokenProvider
 
     private static GoogleCredentials load(String base64) {
         try {
-            byte[] json = Base64.getDecoder().decode(base64);
+            byte[] json = Base64.getDecoder().decode(base64.replaceAll("\\s", ""));
             return GoogleCredentials.fromStream(new ByteArrayInputStream(json)).createScoped(List.of(SCOPE));
         } catch (IOException | RuntimeException e) {
             // 키 내용이 메시지에 섞이지 않도록 원인은 cause로만 넣는다.

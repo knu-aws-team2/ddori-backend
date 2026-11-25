@@ -133,7 +133,41 @@ class VertexAiClientTest {
     void 요청_과다가_두_번이면_실패한다() {
         server.expect(times(2), requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
 
-        assertThatThrownBy(() -> client.generateContent(minimalRequest())).isInstanceOf(VertexAiException.class);
+        assertThatThrownBy(() -> client.generateContent(minimalRequest()))
+                .isInstanceOf(VertexAiException.class)
+                .hasMessageContaining("status=429");
+        server.verify();
+    }
+
+    @Test
+    void 서버_오류가_두_번이면_상태_코드와_함께_실패한다() {
+        server.expect(times(2), requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        assertThatThrownBy(() -> client.generateContent(minimalRequest()))
+                .isInstanceOf(VertexAiException.class)
+                .hasMessageContaining("status=503");
+        server.verify();
+    }
+
+    @Test
+    void 연결_오류_뒤_성공하면_다시_부른다() {
+        server.expect(requestTo(URL)).andRespond(request -> {
+            throw new java.net.SocketTimeoutException("timeout");
+        });
+        expectOk();
+
+        assertThat(client.generateContent(minimalRequest())).isEqualTo("답");
+        server.verify();
+    }
+
+    @Test
+    void 인증_실패가_두_번이면_토큰을_한_번_버리고_실패한다() {
+        server.expect(times(2), requestTo(URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        assertThatThrownBy(() -> client.generateContent(minimalRequest()))
+                .isInstanceOf(VertexAiException.class)
+                .hasMessageContaining("status=401");
+        assertThat(tokens.invalidations.get()).isEqualTo(1);
         server.verify();
     }
 
@@ -159,7 +193,8 @@ class VertexAiClientTest {
 
             assertThatThrownBy(() -> client.generateContent(minimalRequest()))
                     .isInstanceOf(VertexAiException.class)
-                    .hasMessageContaining("status=" + status.value());
+                    .hasMessageContaining("status=" + status.value())
+                    .hasNoCause();
             server.verify();
         }
     }

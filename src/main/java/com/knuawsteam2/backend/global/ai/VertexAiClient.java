@@ -85,7 +85,9 @@ public class VertexAiClient {
 
     private static VertexAiException failure(RuntimeException e) {
         Integer status = e instanceof RestClientResponseException r ? r.getStatusCode().value() : null;
-        return new VertexAiException("Vertex AI 호출에 실패했다. " + describe(e), e, status);
+        // 응답 예외의 메시지에는 Vertex 응답 본문이 들어 있어 cause로 달지 않는다. 연결 오류는 그대로 단다.
+        Throwable cause = e instanceof RestClientResponseException ? null : e;
+        return new VertexAiException("Vertex AI 호출에 실패했다. " + describe(e), cause, status);
     }
 
     private void pause() {

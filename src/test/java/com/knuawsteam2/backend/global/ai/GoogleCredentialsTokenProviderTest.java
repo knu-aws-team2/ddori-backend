@@ -37,6 +37,19 @@ class GoogleCredentialsTokenProviderTest {
     }
 
     @Test
+    void 줄바꿈이_섞인_Base64도_읽는다() throws Exception {
+        String plain = serviceAccountBase64();
+        StringBuilder wrapped = new StringBuilder();
+        for (int i = 0; i < plain.length(); i += 60) {
+            wrapped.append(plain, i, Math.min(plain.length(), i + 60)).append("\n");
+        }
+
+        GoogleCredentialsTokenProvider provider = new GoogleCredentialsTokenProvider(wrapped.toString());
+
+        assertThat(provider.credentials()).isNotNull();
+    }
+
+    @Test
     void 깨진_값은_IllegalStateException이고_메시지에_입력값이_없다() {
         for (String bad : new String[] {"not-base64!!", b64("{}"), b64("hello")}) {
             assertThatThrownBy(() -> new GoogleCredentialsTokenProvider(bad))
