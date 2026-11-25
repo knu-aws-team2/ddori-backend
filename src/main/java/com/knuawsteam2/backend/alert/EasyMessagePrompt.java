@@ -1,5 +1,8 @@
 package com.knuawsteam2.backend.alert;
 
+import java.util.List;
+import java.util.Map;
+
 /**
  * 공급자와 무관한 쉬운 말 변환 지시문. 입력에는 원문, 재난 종류, 지역만 넣는다.
  */
@@ -28,6 +31,22 @@ public final class EasyMessagePrompt {
         return "재난 종류: " + nullToEmpty(message.disasterType()) + "\n"
                 + "지역: " + nullToEmpty(message.regionName()) + "\n"
                 + "<원문>" + nullToEmpty(message.message()) + "</원문>";
+    }
+
+    /** 응답 JSON 스키마. Gemini 와 Vertex 변환기가 같이 쓴다. */
+    public static Map<String, Object> responseSchema() {
+        Map<String, Object> termSchema = Map.of(
+                "type", "OBJECT",
+                "properties", Map.of(
+                        "word", Map.of("type", "STRING"),
+                        "meaning", Map.of("type", "STRING")),
+                "required", List.of("word", "meaning"));
+        return Map.of(
+                "type", "OBJECT",
+                "properties", Map.of(
+                        "sentence", Map.of("type", "STRING"),
+                        "terms", Map.of("type", "ARRAY", "items", termSchema)),
+                "required", List.of("sentence", "terms"));
     }
 
     private static String nullToEmpty(String value) {

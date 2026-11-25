@@ -106,18 +106,7 @@ public class GeminiEasyMessageConverter implements EasyMessageConverter {
     }
 
     private String buildRequestBody(DisasterMessage message) {
-        Map<String, Object> termSchema = Map.of(
-                "type", "OBJECT",
-                "properties", Map.of(
-                        "word", Map.of("type", "STRING"),
-                        "meaning", Map.of("type", "STRING")),
-                "required", List.of("word", "meaning"));
-        Map<String, Object> responseSchema = Map.of(
-                "type", "OBJECT",
-                "properties", Map.of(
-                        "sentence", Map.of("type", "STRING"),
-                        "terms", Map.of("type", "ARRAY", "items", termSchema)),
-                "required", List.of("sentence", "terms"));
+        Map<String, Object> responseSchema = EasyMessagePrompt.responseSchema();
         Map<String, Object> body = Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", EasyMessagePrompt.systemInstruction()))),
                 "contents", List.of(Map.of("parts", List.of(Map.of("text", EasyMessagePrompt.userText(message))))),
