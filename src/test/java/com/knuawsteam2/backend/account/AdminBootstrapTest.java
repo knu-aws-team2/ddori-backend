@@ -3,9 +3,12 @@ package com.knuawsteam2.backend.account;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.knuawsteam2.backend.TestcontainersConfiguration;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -94,5 +97,20 @@ class AdminBootstrapTest {
         bootstrapWith("", "").bootstrap();
 
         assertThat(adminRepository.findByLoginId(LOGIN_ID)).isPresent();
+    }
+
+    @Test
+    void 같은_아이디가_동시에_만들어지면_이미_있는_것으로_본다() {
+        adminRepository.saveAndFlush(new Admin(LOGIN_ID, passwordEncoder.encode("admin-pass1")));
+        // 다른 서버가 먼저 만든 상황: 조회는 비어 있다고 답하고 저장은 실제 DB의 UNIQUE 제약에 부딪힌다.
+        AdminRepository racing = Mockito.mock(AdminRepository.class, AdditionalAnswers.delegatesTo(adminRepository));
+        Mockito.doReturn(Optional.empty()).when(racing).findByLoginId(LOGIN_ID);
+        AdminBootstrap bootstrap = new AdminBootstrap(racing, passwordEncoder,
+                new AdminProperties(LOGIN_ID, "admin-pass1"));
+
+        AdminBootstrap.Result result = bootstrap.bootstrap();
+
+        assertThat(result).isEqualTo(AdminBootstrap.Result.UNCHANGED);
+        assertThat(adminRepository.count()).isEqualTo(1);
     }
 }
