@@ -14,12 +14,12 @@ class AwsBedrockPropertiesTest {
 
         assertThat(properties.enabled()).isFalse();
         assertThat(properties.knowledgeBaseId()).isNull();
-        assertThat(properties.connectTimeout()).isEqualTo(Duration.ofSeconds(5));
-        assertThat(properties.readTimeout()).isEqualTo(Duration.ofSeconds(25));
+        assertThat(properties.attemptTimeout()).isEqualTo(Duration.ofSeconds(10));
+        assertThat(properties.totalTimeout()).isEqualTo(Duration.ofSeconds(25));
     }
 
     @Test
-    void 타임아웃이_0_이하면_예외가_난다() {
+    void 시간_제한이_0_이하면_예외가_난다() {
         assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", Duration.ZERO, Duration.ofSeconds(10)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", Duration.ofSeconds(-1), Duration.ofSeconds(10)))
@@ -28,5 +28,16 @@ class AwsBedrockPropertiesTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", Duration.ofSeconds(5), Duration.ofSeconds(-1)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 전체_제한이_한_번_제한보다_짧으면_예외가_난다() {
+        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", Duration.ofSeconds(10), Duration.ofSeconds(9)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("total-timeout");
+
+        AwsBedrockProperties equal =
+                new AwsBedrockProperties(true, "kb", Duration.ofSeconds(10), Duration.ofSeconds(10));
+        assertThat(equal.totalTimeout()).isEqualTo(Duration.ofSeconds(10));
     }
 }

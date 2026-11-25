@@ -30,8 +30,8 @@ public class BedrockClientConfig {
         BedrockAgentRuntimeClientBuilder builder = BedrockAgentRuntimeClient.builder()
                 .credentialsProvider(credentialsProvider)
                 .overrideConfiguration(ClientOverrideConfiguration.builder()
-                        .apiCallAttemptTimeout(properties.readTimeout())
-                        .apiCallTimeout(properties.connectTimeout().plus(properties.readTimeout()))
+                        .apiCallAttemptTimeout(properties.attemptTimeout())
+                        .apiCallTimeout(properties.totalTimeout())
                         .build());
         builder.region(regionResolver.resolveRequiredRegion());
         return builder.build();

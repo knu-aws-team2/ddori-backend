@@ -25,7 +25,7 @@ class BedrockClientConfigTest {
 
     @Test
     void 꺼져_있으면_Bedrock_설정값이_잘못돼도_기동에_실패하지_않는다() {
-        runner.withPropertyValues("aws.bedrock.enabled=false", "aws.bedrock.read-timeout=0s")
+        runner.withPropertyValues("aws.bedrock.enabled=false", "aws.bedrock.attempt-timeout=0s")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).doesNotHaveBean(AwsBedrockProperties.class);
@@ -38,16 +38,16 @@ class BedrockClientConfigTest {
                         "aws.bedrock.enabled=true",
                         "aws.bedrock.knowledge-base-id=KB12345678",
                         "aws.region=ap-southeast-2",
-                        "aws.bedrock.connect-timeout=4s",
-                        "aws.bedrock.read-timeout=20s")
+                        "aws.bedrock.attempt-timeout=8s",
+                        "aws.bedrock.total-timeout=20s")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     BedrockAgentRuntimeClient client = context.getBean(BedrockAgentRuntimeClient.class);
                     assertThat(client.serviceClientConfiguration().region()).isEqualTo(Region.AP_SOUTHEAST_2);
                     assertThat(client.serviceClientConfiguration().overrideConfiguration().apiCallAttemptTimeout())
-                            .isEqualTo(Optional.of(Duration.ofSeconds(20)));
+                            .isEqualTo(Optional.of(Duration.ofSeconds(8)));
                     assertThat(client.serviceClientConfiguration().overrideConfiguration().apiCallTimeout())
-                            .isEqualTo(Optional.of(Duration.ofSeconds(24)));
+                            .isEqualTo(Optional.of(Duration.ofSeconds(20)));
                 });
     }
 
