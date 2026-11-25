@@ -242,7 +242,7 @@ GET /api/children/me/training/lessons/2   (아이 토큰)
 ```
 
 - 문제 유형은 `OX`, `MULTIPLE_CHOICE`, `ORDERING`이다. `answer`는 `options`에 있는 문자열 그대로이며, `ORDERING`은 올바른 순서대로 담긴다.
-- 정답 위치가 드러나지 않게 `MULTIPLE_CHOICE`와 `ORDERING`의 `options`는 내려줄 때 서버에서 섞는다. `ORDERING`은 `options`가 `answer`와 다른 순서로 내려가도록 보장한다. `OX`는 `["O", "X"]` 순서를 유지한다.
+- 정답 위치가 드러나지 않게 `MULTIPLE_CHOICE`와 `ORDERING`의 `options`는 내려줄 때 서버에서 섞는다. `ORDERING`은 `options`가 `answer`와 다른 순서로 내려가도록 보장한다. `OX`는 섞지 않고 저장된 순서 그대로 내려준다(시드는 `["O", "X"]`).
 - `AVAILABLE`과 `COMPLETED`(다시 풀기) 레슨만 조회할 수 있다. `LOCKED` 레슨은 `403`(`code`: `LESSON_LOCKED`), 없는 레슨은 `404`(`code`: `LESSON_NOT_FOUND`)이다.
 - 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
