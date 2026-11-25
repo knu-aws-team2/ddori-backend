@@ -164,22 +164,66 @@ class TrainingLessonServiceTest {
     }
 
     @Test
-    void OX_보기는_섞지_않고_O_X_순서를_유지한다() {
+    void OX_보기는_섞지_않고_저장된_순서를_유지한다() {
         TrainingSection eq = section(1L, "EARTHQUAKE", "지진 섹션", "지진", 1);
         TrainingLesson l1 = lesson(10L, eq, 1, "1단계");
         TrainingQuestion ox = question(
                 100L, l1, 1, QuestionType.OX, "문제", List.of("O", "X"), List.of("X"), "해설");
+        stubSingleQuestionLesson(l1, ox);
 
+        // 섞으면 보기 2개는 반드시 자리가 바뀌는 난수기로도 순서가 그대로여야 한다.
+        TrainingQuestionResponse result = serviceWith(alwaysZeroRandom()).getLesson(1L, 10L).questions().getFirst();
+
+        assertThat(result.options()).containsExactly("O", "X");
+    }
+
+    @Test
+    void 객관식_보기는_섞어서_내려준다() {
+        TrainingSection eq = section(1L, "EARTHQUAKE", "지진 섹션", "지진", 1);
+        TrainingLesson l1 = lesson(10L, eq, 1, "1단계");
+        TrainingQuestion choice = question(
+                100L,
+                l1,
+                1,
+                QuestionType.MULTIPLE_CHOICE,
+                "문제",
+                List.of("책상", "창문", "선반"),
+                List.of("책상"),
+                "해설");
+        stubSingleQuestionLesson(l1, choice);
+
+        // nextInt가 늘 0이면 Collections.shuffle은 [책상, 창문, 선반]을 [창문, 선반, 책상]으로 만든다.
+        TrainingQuestionResponse result = serviceWith(alwaysZeroRandom()).getLesson(1L, 10L).questions().getFirst();
+
+        assertThat(result.options()).containsExactly("창문", "선반", "책상");
+        assertThat(result.answer()).containsExactly("책상");
+    }
+
+    private void stubSingleQuestionLesson(TrainingLesson lesson, TrainingQuestion question) {
         when(childRepository.existsById(1L)).thenReturn(true);
-        when(lessonRepository.findWithSectionById(10L)).thenReturn(Optional.of(l1));
-        when(lessonRepository.findAllBySectionIdOrderByStepAsc(1L)).thenReturn(List.of(l1));
+        when(lessonRepository.findWithSectionById(lesson.getId())).thenReturn(Optional.of(lesson));
+        when(lessonRepository.findAllBySectionIdOrderByStepAsc(lesson.getSection().getId())).thenReturn(List.of(lesson));
         when(completionRepository.findCompletedLessonIdsByChildId(1L)).thenReturn(Set.of());
-        when(questionRepository.findAllByLessonIdOrderByQuestionOrderAsc(10L)).thenReturn(List.of(ox));
+        when(questionRepository.findAllByLessonIdOrderByQuestionOrderAsc(lesson.getId())).thenReturn(List.of(question));
+    }
 
-        for (int i = 0; i < 20; i++) {
-            TrainingLessonDetailResponse result = service.getLesson(1L, 10L);
-            assertThat(result.questions().getFirst().options()).containsExactly("O", "X");
-        }
+    private TrainingLessonService serviceWith(RandomGenerator random) {
+        return new TrainingLessonService(
+                childRepository, lessonRepository, completionRepository, questionRepository, () -> random);
+    }
+
+    private static RandomGenerator alwaysZeroRandom() {
+        return new RandomGenerator() {
+            @Override
+            public long nextLong() {
+                return 0L;
+            }
+
+            @Override
+            public int nextInt(int bound) {
+                return 0;
+            }
+        };
     }
 
     @Test
