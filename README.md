@@ -363,9 +363,9 @@ AWS 호출에는 코드에 액세스 키를 넣지 않고 AWS SDK 기본 자격 
 ### 로컬 설정 방법
 
 1. AWS CLI 2.32.0 이상을 설치한다.
-2. `aws login`을 실행하고 브라우저에서 팀 AWS Builder ID로 로그인한 뒤 프로젝트를 선택한다.
+2. `aws login`을 실행하고 브라우저에서 팀 AWS 계정의 콘솔 로그인 정보로 로그인한다.
 3. `aws sts get-caller-identity`로 로그인 상태를 확인한다.
-4. 임시 자격 증명은 최대 12시간 유지된다. 만료되면 `aws login`을 다시 실행한다.
+4. CLI 가 임시 자격 증명을 알아서 갱신한다. 로그인 세션이 끝나 만료되면 `aws login`을 다시 실행한다.
 5. 필요하면 `.env`에 `AWS_REGION=ap-southeast-2`, `AWS_BEDROCK_ENABLED=true`(또는 `AWS_BEDROCK_MANTLE_ENABLED=true`)를 넣는다.
 
 ### 환경변수
@@ -378,7 +378,7 @@ AWS 호출에는 코드에 액세스 키를 넣지 않고 AWS SDK 기본 자격 
 | `AWS_BEDROCK_READ_TIMEOUT` | `aws.bedrock.read-timeout` | `25s` | Mantle 응답 대기 제한 시간이며, Bedrock SDK에는 `apiCallAttemptTimeout = readTimeout`, `apiCallTimeout = connectTimeout + readTimeout`으로 적용된다. 0보다 커야 한다. |
 | `AWS_BEDROCK_MANTLE_ENABLED` | `aws.bedrock.mantle.enabled` | `false` | `true`면 Bedrock Mantle(OpenAI 호환) `RestClient`(`mantleRestClient`) 빈을 등록한다. |
 | `AWS_BEDROCK_MANTLE_BASE_URL` | `aws.bedrock.mantle.base-url` | 없음 | Mantle 엔드포인트 URL. 비우면 `https://bedrock-mantle.{region}.api.aws/v1`을 쓴다. |
-| `AWS_BEARER_TOKEN_BEDROCK` | `aws.bedrock.mantle.api-key` | 없음 | Mantle 정적 Bearer 토큰. 비우면 AWS SDK 기본 자격 증명 체인으로 단기 토큰을 자동 발급한다. |
+| `AWS_BEDROCK_MANTLE_API_KEY` | `aws.bedrock.mantle.api-key` | 없음 | Mantle 에만 쓰는 정적 Bearer 토큰. 비우면 AWS SDK 기본 자격 증명 체인으로 단기 토큰을 자동 발급한다. AWS 문서의 `AWS_BEARER_TOKEN_BEDROCK` 이름은 쓰지 않는다. 그 환경변수가 있으면 SDK 가 `BedrockRuntimeClient` 도 인스턴스 역할 대신 그 키로 부르기 때문이다. |
 | `AWS_BEDROCK_MANTLE_TOKEN_EXPIRY` | `aws.bedrock.mantle.token-expiry` | `15m` | 자동 발급되는 Mantle 단기 토큰 유효 시간. 0보다 크고 12시간 이하여야 한다. |
 
 ### 테스트와 CI
@@ -564,7 +564,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String) |
 | `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
 | `REMINDER_*` | Parameter Store `/dodam/backend/REMINDER_*` (String). 값과 순서는 위 [무응답 재알림](#무응답-재알림)과 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. |
-| `AWS_BEDROCK_*` | Parameter Store `/dodam/backend/AWS_BEDROCK_*` (String). 값 설명은 위 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다. `AWS_REGION`은 systemd 유닛이 `ap-southeast-2`로 주입하고, Mantle 정적 키(`AWS_BEARER_TOKEN_BEDROCK`)를 따로 둘 때만 `SecureString`으로 넣는다. |
+| `AWS_BEDROCK_*` | Parameter Store `/dodam/backend/AWS_BEDROCK_*` (String). 값 설명은 위 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다. `AWS_REGION`은 systemd 유닛이 `ap-southeast-2`로 주입하고, Mantle 정적 키(`AWS_BEDROCK_MANTLE_API_KEY`)를 따로 둘 때만 `SecureString`으로 넣는다. |
 
 `/dodam/backend/` 아래 파라미터 이름이 그대로 환경 변수 이름이 된다. 이름은 대문자, 숫자, `_`만 쓴다. 비밀 값은 `SecureString`, 아닌 값은 `String`으로 만든다.
 

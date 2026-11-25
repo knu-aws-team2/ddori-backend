@@ -76,7 +76,22 @@ class BedrockClientConfigTest {
     }
 
     @Test
-    void 테스트_기본_프로퍼티에서는_환경변수가_켜져_있어도_Bedrock과_Mantle_클라이언트가_비활성화된다() {
+    void Mantle_정적_키는_AWS_BEDROCK_MANTLE_API_KEY로만_받고_SDK용_AWS_BEARER_TOKEN_BEDROCK은_읽지_않는다() {
+        ApplicationContextRunner runner = new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(AwsConfig.class);
+
+        runner.withPropertyValues("AWS_BEARER_TOKEN_BEDROCK=sdk-key")
+                .run(context -> assertThat(context.getBean(AwsBedrockProperties.class).mantle().apiKey()).isNullOrEmpty());
+        runner.withPropertyValues("AWS_BEDROCK_MANTLE_API_KEY=mantle-key")
+                .run(context -> assertThat(context.getBean(AwsBedrockProperties.class).mantle().apiKey())
+                        .isEqualTo("mantle-key"));
+    }
+
+    // .env 처럼 application.yml 의 ${AWS_BEDROCK_ENABLED:false} 자리를 채우는 값보다 테스트 설정이 우선한다는 것만 확인한다.
+    // 실제 OS 환경변수는 aws.bedrock.enabled 에 바로 묶여 테스트 설정보다 우선하므로, 테스트를 돌릴 때는 켜 두지 않는다.
+    @Test
+    void 테스트_기본_프로퍼티는_application_yml_자리표시자로_켠_스위치보다_우선해_클라이언트를_끈다() {
         new ApplicationContextRunner()
                 .withInitializer(new ConfigDataApplicationContextInitializer())
                 .withUserConfiguration(AwsConfig.class, BedrockClientConfig.class, MantleClientConfig.class)

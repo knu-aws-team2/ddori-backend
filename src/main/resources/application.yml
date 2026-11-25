@@ -46,7 +46,8 @@ aws:
     mantle:
       enabled: ${AWS_BEDROCK_MANTLE_ENABLED:false}
       base-url: ${AWS_BEDROCK_MANTLE_BASE_URL:}
-      api-key: ${AWS_BEARER_TOKEN_BEDROCK:}
+      # AWS_BEARER_TOKEN_BEDROCK 은 쓰지 않는다. SDK 가 그 환경변수를 읽으면 BedrockRuntimeClient 도 SigV4 대신 그 키로 부른다.
+      api-key: ${AWS_BEDROCK_MANTLE_API_KEY:}
       token-expiry: ${AWS_BEDROCK_MANTLE_TOKEN_EXPIRY:15m}
 
 # 재난문자 SQS 수신. 기본은 꺼져 있다. 배포 서버에서만 켠다.
