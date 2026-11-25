@@ -24,6 +24,15 @@ class BedrockClientConfigTest {
     }
 
     @Test
+    void 꺼져_있으면_Bedrock_설정값이_잘못돼도_기동에_실패하지_않는다() {
+        runner.withPropertyValues("aws.bedrock.enabled=false", "aws.bedrock.read-timeout=0s")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean(AwsBedrockProperties.class);
+                });
+    }
+
+    @Test
     void 활성화하면_리전과_타임아웃이_적용된_클라이언트_빈이_만들어진다() {
         runner.withPropertyValues(
                         "aws.bedrock.enabled=true",

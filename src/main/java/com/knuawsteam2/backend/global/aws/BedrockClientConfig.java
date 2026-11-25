@@ -1,6 +1,7 @@
 package com.knuawsteam2.backend.global.aws;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
@@ -14,6 +15,7 @@ import software.amazon.awssdk.services.bedrockagentruntime.BedrockAgentRuntimeCl
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "aws.bedrock", name = "enabled", havingValue = "true")
+@EnableConfigurationProperties(AwsBedrockProperties.class)
 public class BedrockClientConfig {
 
     @Bean

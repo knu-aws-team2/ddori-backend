@@ -11,7 +11,7 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
  * 자격 증명과 리전은 실제 호출 시점에 지연 평가되므로 로컬과 테스트에서 AWS 없이 뜬다.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({AwsProperties.class, AwsBedrockProperties.class})
+@EnableConfigurationProperties(AwsProperties.class)
 public class AwsConfig {
 
     @Bean
