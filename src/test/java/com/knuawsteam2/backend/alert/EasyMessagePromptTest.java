@@ -25,6 +25,10 @@ class EasyMessagePromptTest {
 
     @Test
     void 시스템_지시문에_핵심_제약이_들어간다() {
-        assertThat(EasyMessagePrompt.systemInstruction()).contains("원문에 없는", "80자");
+        String instruction = EasyMessagePrompt.systemInstruction();
+
+        assertThat(instruction).contains("90자 이내", "하나도 빼지 마", "원문에 없는 행동", "\"~해요\" 체");
+        assertThat(instruction).doesNotContain("80자");
+        assertThat(instruction).contains("중간점(·)과 긴 줄표(—)는 쓰지 마");
     }
 }
