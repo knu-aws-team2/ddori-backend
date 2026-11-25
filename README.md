@@ -113,6 +113,9 @@ Authorization: Bearer eyJ...
 - 로컬은 `.env`에 `ADMIN_LOGIN_ID`(영문 소문자와 숫자 4~20자)와 `ADMIN_PASSWORD`(공백 없는 8~64자)를 넣고 서버를 시작한다. 둘 다 넣거나 둘 다 비워야 하고, 비워 두면 관리자를 만들지 않는다.
 - 배포 서버는 Parameter Store `/dodam/backend/`에 `ADMIN_LOGIN_ID`(String)와 `ADMIN_PASSWORD`(SecureString)를 넣고 서비스를 재시작한다.
 - 비밀번호를 바꾸려면 `ADMIN_PASSWORD` 값을 바꾸고 재시작한다. 설정을 지워도 이미 만든 계정은 남는다.
+- `ADMIN_LOGIN_ID`를 바꾸면 새 관리자가 만들어지고, 예전 계정도 남아서 계속 로그인할 수 있다. 관리자를 지우는 기능은 없어서 DB에서 행을 직접 지운다.
+- 아이디는 `^[a-z0-9]{4,20}$`, 비밀번호는 공백 없는 출력 가능한 ASCII 8~64자여야 한다. 형식이 틀리면 서버가 뜨지 않는다.
+- `ADMIN_PASSWORD`에는 `$`와 `\`를 쓰지 않는다. Spring이 값 안의 `${...}`를 다시 풀고 `.env`도 properties처럼 읽어서, 저장되는 비밀번호가 입력한 값과 달라질 수 있다.
 
 **아이 로그인**
 

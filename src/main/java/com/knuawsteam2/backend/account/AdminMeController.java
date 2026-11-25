@@ -22,7 +22,8 @@ public class AdminMeController {
             summary = "내 정보 조회",
             description = """
                     로그인한 관리자의 정보를 돌려준다. `Authorization: Bearer {accessToken}` 헤더가 필요하다.
-                    토큰이 없거나 잘못됐거나 만료되면 401(UNAUTHORIZED), 관리자 토큰이 아니면 403(FORBIDDEN)을 돌려준다.""")
+                    토큰이 없거나 잘못됐거나 만료되면 401(UNAUTHORIZED), 관리자 토큰이 아니면 403(FORBIDDEN),
+                    토큰은 맞지만 관리자 계정이 더는 없으면 401(UNAUTHORIZED)을 돌려준다.""")
     @GetMapping("/me")
     public AdminMeResponse me(@AuthenticationPrincipal Jwt jwt) {
         return adminService.getMe(JwtSubjects.userId(jwt));
