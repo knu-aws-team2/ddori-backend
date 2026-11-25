@@ -74,7 +74,7 @@ DB 접속 정보는 `compose.yaml`과 `application.yml`에 있다. 다른 DB에 
 - 파일 이름은 `V{번호}__{설명}.sql`이다. (예: `V2__create_disaster_message.sql`)
 - 새 파일을 만들기 전에 `main`을 pull해서 마지막 번호를 확인하고 다음 번호를 쓴다.
 - 머지된 파일은 고치지 않는다. 테이블을 바꿀 때는 새 파일을 추가한다.
-- 예외: 행동 카드 초기 데이터는 반복 마이그레이션 `R__seed_action_cards.sql`이다. 내용이 바뀌면 Flyway가 다음 실행 때 다시 실행하므로, 이 파일은 고쳐도 된다. 버전 마이그레이션이 모두 끝난 뒤에 실행된다.
+- 예외: 행동 카드와 대피소 초기 데이터는 반복 마이그레이션 `R__seed_action_cards.sql`, `R__seed_shelters.sql`이다. 내용이 바뀌면 Flyway가 다음 실행 때 다시 실행하므로, 이 파일들은 고쳐도 된다. 버전 마이그레이션이 모두 끝난 뒤에 실행된다.
 
 ### 테스트
 
@@ -295,6 +295,25 @@ GET /api/children/me/badges   (아이 토큰)
 
 - 전체 배지 5종을 `id` 순서대로 돌려주며, 미획득 배지는 `earned: false`, `earnedAt: null`이다.
 - `currentLessonCount`는 해당 배지 조건에 대해 완료한 레슨 수이며, 진행 바 표시를 위해 `requiredLessonCount`를 넘지 않는다.
+- 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
+
+**우리 동네 대피소**
+
+아이 지역의 지진 옥외대피소(운동장, 공원)를 이름 순서대로 조회한다.
+
+```
+GET /api/children/me/shelters   (아이 토큰)
+→ 200
+[
+  {"id": 12, "name": "강북고등학교", "address": "대구광역시 북구 ...",
+   "latitude": 35.94..., "longitude": 128.55..., "type": "운동장"},
+  ...
+]
+```
+
+- 지금은 시연 지역인 `대구광역시 북구`(63곳)에만 데이터가 있다. 다른 지역이나 지역이 없는 아이는 빈 배열이다. 데이터 출처와 고른 기준은 [data/shelters/README.md](data/shelters/README.md)에 있다.
+- 아이 위치는 받지 않는다. 거리 계산과 가까운 순 정렬은 프론트엔드가 기기 안에서 한다.
+- `id`는 초기 데이터가 다시 들어갈 때마다 바뀐다. 저장해 두고 쓰지 않는다.
 - 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
 **프론트엔드에서 지킬 것**
