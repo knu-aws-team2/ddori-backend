@@ -1,0 +1,139 @@
+package com.knuawsteam2.backend.training;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.knuawsteam2.backend.TestcontainersConfiguration;
+import com.knuawsteam2.backend.account.Child;
+import com.knuawsteam2.backend.account.ChildRepository;
+import com.knuawsteam2.backend.account.Guardian;
+import com.knuawsteam2.backend.account.GuardianRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * 훈련 테이블(V10)과 초기 시드 데이터(V11)가 Flyway와 ddl-auto: validate를 통과하고
+ * 스키마 제약 조건과 조회 메서드가 의도대로 동작하는지 검증한다.
+ */
+@DataJpaTest
+@Import(TestcontainersConfiguration.class)
+class TrainingRepositoryTest {
+
+    @Autowired
+    TrainingSectionRepository sectionRepository;
+
+    @Autowired
+    TrainingLessonRepository lessonRepository;
+
+    @Autowired
+    TrainingQuestionRepository questionRepository;
+
+    @Autowired
+    TrainingLessonCompletionRepository completionRepository;
+
+    @Autowired
+    GuardianRepository guardianRepository;
+
+    @Autowired
+    ChildRepository childRepository;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
+    @Test
+    void 섹션_4개가_표시_순서대로_들어_있다() {
+        List<TrainingSection> sections = sectionRepository.findAllByOrderByDisplayOrderAsc();
+
+        assertThat(sections).extracting(TrainingSection::getCode)
+                .containsExactly("EARTHQUAKE", "WATER", "FIRE", "HEAT");
+        assertThat(sections).extracting(TrainingSection::getDisasterGroup)
+                .containsExactly("지진", "비·물", "불", "더위");
+    }
+
+    @Test
+    void 초기_시드_레슨마다_검수된_문제가_4개씩_순서대로_들어_있다() {
+        List<TrainingLesson> lessons = lessonRepository.findAllByOrderBySectionIdAscStepAsc();
+
+        assertThat(lessons).hasSize(5);
+        assertThat(lessons).allSatisfy(lesson -> {
+            assertThat(lesson.getTitle()).isNotBlank();
+            assertThat(lesson.getTopic()).isNotBlank();
+
+            List<TrainingQuestion> questions = questionRepository
+                    .findAllByLessonIdOrderByQuestionOrderAsc(lesson.getId());
+            assertThat(questions).hasSize(4);
+            assertThat(questions).extracting(TrainingQuestion::getQuestionOrder)
+                    .containsExactly(1, 2, 3, 4);
+            assertThat(questions).allSatisfy(q -> {
+                assertThat(q.getType()).isNotNull();
+                assertThat(q.getQuestion()).isNotBlank();
+                assertThat(q.getOptions()).hasSizeGreaterThanOrEqualTo(2);
+                assertThat(q.getAnswer()).isNotEmpty();
+                assertThat(q.getExplanation()).isNotBlank();
+                assertThat(q.getSourceId()).endsWith(".md");
+                assertThat(q.getSourceQuote()).isNotBlank();
+            });
+        });
+    }
+
+    @Test
+    void 한_섹션에_같은_step의_레슨을_중복_저장할_수_없다() {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+
+        assertThatThrownBy(() -> {
+            lessonRepository.saveAndFlush(new TrainingLesson(earthquake, 1, "중복 레슨", "중복 주제"));
+        }).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 레슨에_5번_문제를_넣으면_CHECK_제약으로_거부된다() {
+        Long lessonId = lessonRepository.findAllByOrderBySectionIdAscStepAsc().getFirst().getId();
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                """
+                INSERT INTO training_question
+                    (lesson_id, question_order, type, question, options, answer, explanation, source_id, source_quote, created_at, updated_at)
+                VALUES (?, 5, 'OX', '문제', '["O","X"]'::jsonb, '["O"]'::jsonb, '해설', 'earthquake.md', '근거', NOW(), NOW())
+                """,
+                lessonId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 같은_아이가_같은_레슨을_중복_완료_저장할_수_없다() {
+        Guardian guardian = guardianRepository.save(new Guardian("trainparent1", "encoded-pw", "김보호"));
+        Child child = childRepository.save(new Child(guardian, "김아이", "대구광역시 북구"));
+        TrainingLesson lesson = lessonRepository.findAllByOrderBySectionIdAscStepAsc().getFirst();
+
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child, lesson, Instant.now()));
+
+        assertThatThrownBy(() -> completionRepository
+                .saveAndFlush(new TrainingLessonCompletion(child, lesson, Instant.now())))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 아이별_완료한_레슨_id_집합만_조회한다() {
+        Guardian guardian = guardianRepository.save(new Guardian("trainparent2", "encoded-pw", "김보호"));
+        Child child1 = childRepository.save(new Child(guardian, "김아이", "대구광역시 북구"));
+        Child child2 = childRepository.save(new Child(guardian, "이아이", "대구광역시 북구"));
+        List<TrainingLesson> lessons = lessonRepository.findAllByOrderBySectionIdAscStepAsc();
+
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child1, lessons.get(0), Instant.now()));
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child1, lessons.get(1), Instant.now()));
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child2, lessons.get(2), Instant.now()));
+
+        Set<Long> child1Completed = completionRepository.findCompletedLessonIdsByChildId(child1.getId());
+        Set<Long> child2Completed = completionRepository.findCompletedLessonIdsByChildId(child2.getId());
+
+        assertThat(child1Completed).containsExactlyInAnyOrder(lessons.get(0).getId(), lessons.get(1).getId());
+        assertThat(child2Completed).containsExactly(lessons.get(2).getId());
+    }
+}
