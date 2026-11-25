@@ -8,6 +8,7 @@ import com.knuawsteam2.backend.account.Child;
 import com.knuawsteam2.backend.account.ChildRepository;
 import com.knuawsteam2.backend.account.Guardian;
 import com.knuawsteam2.backend.account.GuardianRepository;
+import com.knuawsteam2.backend.global.config.JpaAuditingConfig;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -23,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 스키마 제약 조건과 조회 메서드가 의도대로 동작하는지 검증한다.
  */
 @DataJpaTest
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, JpaAuditingConfig.class})
 class TrainingRepositoryTest {
 
     @Autowired
@@ -110,6 +111,48 @@ class TrainingRepositoryTest {
                 """,
                 lessonId))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 정답이_보기에_없으면_CHECK_제약으로_거부된다() {
+        Long lessonId = lessonRepository.findAllByOrderBySectionIdAscStepAsc().getFirst().getId();
+        jdbcTemplate.update("DELETE FROM training_question WHERE lesson_id = ? AND question_order = 4", lessonId);
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                """
+                INSERT INTO training_question
+                    (lesson_id, question_order, type, question, options, answer, explanation, source_id, source_quote, created_at, updated_at)
+                VALUES (?, 4, 'MULTIPLE_CHOICE', '문제', '["책상", "창문"]'::jsonb, '["책상 "]'::jsonb, '해설', 'earthquake.md', '근거', NOW(), NOW())
+                """,
+                lessonId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 순서_맞추기_정답이_보기_전체가_아니면_CHECK_제약으로_거부된다() {
+        Long lessonId = lessonRepository.findAllByOrderBySectionIdAscStepAsc().getFirst().getId();
+        jdbcTemplate.update("DELETE FROM training_question WHERE lesson_id = ? AND question_order = 4", lessonId);
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                """
+                INSERT INTO training_question
+                    (lesson_id, question_order, type, question, options, answer, explanation, source_id, source_quote, created_at, updated_at)
+                VALUES (?, 4, 'ORDERING', '문제', '["가", "나", "다"]'::jsonb, '["가", "나"]'::jsonb, '해설', 'earthquake.md', '근거', NOW(), NOW())
+                """,
+                lessonId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 시드_객관식_정답이_첫_번째_보기에만_몰려_있지_않다() {
+        List<Integer> answerPositions = lessonRepository.findAllByOrderBySectionIdAscStepAsc().stream()
+                .flatMap(lesson -> questionRepository.findAllByLessonIdOrderByQuestionOrderAsc(lesson.getId()).stream())
+                .filter(q -> q.getType() == QuestionType.MULTIPLE_CHOICE)
+                .map(q -> q.getOptions().indexOf(q.getAnswer().getFirst()))
+                .toList();
+
+        assertThat(answerPositions).isNotEmpty().doesNotContain(-1);
+        assertThat(answerPositions.stream().distinct().count()).isGreaterThan(1);
     }
 
     @Test

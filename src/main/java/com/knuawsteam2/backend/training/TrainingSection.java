@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 
 /**
- * 훈련 섹션 (재난 유형 1개 = 섹션 1개). 예: 지진, 비·물, 불, 더위.
+ * 훈련 섹션 (재난 유형 1개 = 섹션 1개). 예: 지진, 비와 물, 불, 더위.
  * 4개 섹션은 Flyway 초기 데이터(V11__seed_training_data.sql)로 넣고 애플리케이션은 읽기만 한다.
  */
 @Entity

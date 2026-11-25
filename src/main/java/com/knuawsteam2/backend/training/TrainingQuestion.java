@@ -21,7 +21,8 @@ import org.hibernate.type.SqlTypes;
 
 /**
  * 검수를 통과한 훈련 문제 한 건. 레슨당 4개씩 저장한다.
- * 검수 상태와 난이도 컬럼은 두지 않는다. 순서 맞추기(ORDERING)의 options는 올바른 순서로 저장한다.
+ * 검수 상태와 난이도 컬럼은 두지 않는다. answer는 options에 있는 문자열 그대로이고,
+ * 순서 맞추기(ORDERING)는 answer가 올바른 순서다. 정답 위치가 드러나지 않게 options는 내려줄 때 섞는다.
  */
 @Entity
 @Table(name = "training_question")

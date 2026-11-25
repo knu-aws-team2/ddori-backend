@@ -50,7 +50,11 @@ CREATE TABLE training_question (
     CONSTRAINT ck_training_question_options_array CHECK (
         jsonb_typeof(options) = 'array' AND jsonb_array_length(options) >= 2),
     CONSTRAINT ck_training_question_answer_array CHECK (
-        jsonb_typeof(answer) = 'array' AND jsonb_array_length(answer) >= 1)
+        jsonb_typeof(answer) = 'array' AND jsonb_array_length(answer) >= 1),
+    -- 정답은 보기 문자열 그대로여야 채점할 수 있다. 순서 맞추기는 정답이 보기 전체의 순서다.
+    CONSTRAINT ck_training_question_answer_in_options CHECK (answer <@ options),
+    CONSTRAINT ck_training_question_ordering_answer_length CHECK (
+        type <> 'ORDERING' OR jsonb_array_length(answer) = jsonb_array_length(options))
 );
 
 -- 아이별 레슨 완료 기록(Fact). 레슨 상태(COMPLETED/AVAILABLE/LOCKED)와 섹션 진행률은 이 기록으로 계산한다.
