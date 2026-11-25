@@ -5,8 +5,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.knuawsteam2.backend.TestcontainersConfiguration;
 import com.knuawsteam2.backend.account.Child;
 import com.knuawsteam2.backend.account.ChildRepository;
@@ -27,6 +25,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -37,7 +37,7 @@ class ChildTrainingControllerTest {
     static final String SECTIONS_URL = "/api/children/me/training/sections";
     static final String LESSON_URL_TEMPLATE = "/api/children/me/training/lessons/{lessonId}";
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     @Autowired
     MockMvc mockMvc;
@@ -212,7 +212,7 @@ class ChildTrainingControllerTest {
                 .andExpect(jsonPath("$.questions[3].type").value("ORDERING"))
                 .andReturn();
 
-        JsonNode orderingQuestion = objectMapper.readTree(result.getResponse().getContentAsString())
+        JsonNode orderingQuestion = jsonMapper.readTree(result.getResponse().getContentAsString())
                 .get("questions")
                 .get(3);
         List<String> options = toStringList(orderingQuestion.get("options"));
@@ -280,7 +280,7 @@ class ChildTrainingControllerTest {
 
     private List<String> toStringList(JsonNode arrayNode) {
         List<String> values = new ArrayList<>(arrayNode.size());
-        arrayNode.forEach(node -> values.add(node.asText()));
+        arrayNode.forEach(node -> values.add(node.asString()));
         return values;
     }
 }
