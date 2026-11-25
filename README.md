@@ -690,9 +690,16 @@ Remove-Variable s, v
 Vertex AI 서비스 계정 키는 키 파일에서 바로 Base64로 바꿔 넣는다. 값이 화면에 찍히지 않는다.
 
 ```
-# macOS, Linux, WSL, Git Bash
+# Linux, WSL, Git Bash
 aws ssm put-parameter --name /dodam/backend/AI_VERTEX_CREDENTIALS_BASE64 --type SecureString --value "$(base64 -w0 <키 파일 경로>)" --overwrite
 ```
+
+```
+# macOS (기본 base64는 줄을 나누지 않는다)
+aws ssm put-parameter --name /dodam/backend/AI_VERTEX_CREDENTIALS_BASE64 --type SecureString --value "$(base64 -i <키 파일 경로>)" --overwrite
+```
+
+값은 줄바꿈 없는 한 줄이어야 한다. `deploy/run.sh`는 값을 한 줄씩 읽어서 줄바꿈이 있으면 첫 줄만 들어가고, `AI_PROVIDER=vertex`일 때 서버가 뜨지 않는다.
 
 ```
 # PowerShell
