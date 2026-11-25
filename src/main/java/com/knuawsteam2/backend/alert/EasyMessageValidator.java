@@ -3,6 +3,7 @@ package com.knuawsteam2.backend.alert;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -28,6 +29,15 @@ public class EasyMessageValidator {
     private static final List<String> ACTION_KEYWORDS = List.of(
             "대피", "대피소", "신고", "119", "112", "엘리베이터", "계단", "책상", "탁자",
             "가스", "전기", "창문", "높은 곳", "지하", "밖으로", "실내");
+
+    // 쉬운 말로 바꾸면 글자가 달라지는 행동 키워드. 원문에 같은 뜻의 말이 있으면 새 행동으로 보지 않는다.
+    // 예: 원문 "야외 대피"를 "밖으로 대피해요"로 바꾼 경우
+    private static final Map<String, List<String>> SAME_MEANING = Map.of(
+            "밖으로", List.of("야외", "실외", "밖"));
+
+    private static boolean hasSameMeaningInOriginal(String original, String keyword) {
+        return SAME_MEANING.getOrDefault(keyword, List.of()).stream().anyMatch(original::contains);
+    }
 
     public void validate(String originalMessage, EasyMessage output) {
         if (output == null) {
@@ -65,6 +75,9 @@ public class EasyMessageValidator {
         // "밖으로 나가지 말고" 같은 부정 표현은 새 행동을 시키는 말이 아니므로 검사에서 뺀다.
         String actionText = OUTSIDE_NEGATION.matcher(sentence).replaceAll("");
         for (String keyword : ACTION_KEYWORDS) {
+            if (hasSameMeaningInOriginal(original, keyword)) {
+                continue;
+            }
             if (containsNew(original, actionText, keyword)) {
                 throw reject("원문에 없는 행동 안내가 있다: " + keyword);
             }
