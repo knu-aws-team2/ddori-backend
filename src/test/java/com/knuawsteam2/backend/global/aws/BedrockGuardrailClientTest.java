@@ -147,6 +147,18 @@ class BedrockGuardrailClientTest {
     }
 
     @Test
+    void 알_수_없는_판정이나_판정이_없으면_막는다() {
+        given(runtime.applyGuardrail(any(ApplyGuardrailRequest.class)))
+                .willReturn(ApplyGuardrailResponse.builder()
+                        .action(GuardrailAction.UNKNOWN_TO_SDK_VERSION)
+                        .build())
+                .willReturn(ApplyGuardrailResponse.builder().build());
+
+        assertThat(client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT).blocked()).isTrue();
+        assertThat(client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT).blocked()).isTrue();
+    }
+
+    @Test
     void SDK_예외는_문장_내용_없이_GuardrailCheckException으로_감싼다() {
         given(runtime.applyGuardrail(any(ApplyGuardrailRequest.class)))
                 .willThrow(SdkClientException.create("연결 실패"));

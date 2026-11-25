@@ -47,7 +47,7 @@ public class BedrockGuardrailClient {
         } catch (SdkException e) {
             throw new GuardrailCheckException("Guardrail 검사를 하지 못했다. cause=" + e.getClass().getSimpleName(), e);
         }
-        if (response.action() != GuardrailAction.GUARDRAIL_INTERVENED) {
+        if (response.action() == GuardrailAction.NONE) {
             return new GuardrailResult(false, List.of());
         }
         return new GuardrailResult(true, blockedPolicies(response));

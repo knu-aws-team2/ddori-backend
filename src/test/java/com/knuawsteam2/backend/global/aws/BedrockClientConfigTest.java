@@ -88,6 +88,23 @@ class BedrockClientConfigTest {
     }
 
     @Test
+    void Guardrail_ID는_있는데_버전이_비어_있으면_기동에_실패한다() {
+        runner.withPropertyValues(
+                        "aws.bedrock.enabled=true",
+                        "aws.bedrock.knowledge-base-id=KB12345678",
+                        "aws.bedrock.guardrail-id=gr-123",
+                        "aws.bedrock.guardrail-version= ",
+                        "aws.region=ap-southeast-2")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .rootCause()
+                            .isInstanceOf(IllegalStateException.class)
+                            .hasMessageContaining("GUARDRAIL_VERSION");
+                });
+    }
+
+    @Test
     void 꺼져_있으면_Guardrail_관련_빈이_없다() {
         runner.withPropertyValues("aws.bedrock.guardrail-id=gr-123", "aws.region=ap-southeast-2")
                 .run(context -> {

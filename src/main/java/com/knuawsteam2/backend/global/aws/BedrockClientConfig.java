@@ -51,6 +51,10 @@ public class BedrockClientConfig {
             AwsBedrockProperties properties,
             AwsRegionResolver regionResolver,
             AwsCredentialsProvider credentialsProvider) {
+        if (properties.guardrailVersion() == null || properties.guardrailVersion().isBlank()) {
+            throw new IllegalStateException(
+                    "aws.bedrock.guardrail-id가 있으면 aws.bedrock.guardrail-version(GUARDRAIL_VERSION)도 필요하다.");
+        }
         BedrockRuntimeClientBuilder builder = BedrockRuntimeClient.builder()
                 .credentialsProvider(credentialsProvider)
                 .overrideConfiguration(ClientOverrideConfiguration.builder()
