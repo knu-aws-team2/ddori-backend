@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChildTrainingController {
 
     private final TrainingPathService trainingPathService;
+    private final TrainingLessonService trainingLessonService;
 
     @Operation(
             summary = "내 훈련 학습 경로 조회",
@@ -29,5 +31,20 @@ public class ChildTrainingController {
     @GetMapping("/sections")
     public List<TrainingSectionResponse> getSections(@AuthenticationPrincipal Jwt jwt) {
         return trainingPathService.getSections(JwtSubjects.userId(jwt));
+    }
+
+    @Operation(
+            summary = "레슨 문제 조회",
+            description = """
+                    레슨 한 건의 정보와 검수 완료된 문제 목록(정답, 해설 포함)을 questionOrder 순서대로 돌려준다. 아이 토큰이 필요하다.
+                    채점과 틀린 문제 다시 풀기는 프론트엔드가 처리한다.
+                    정답 위치가 드러나지 않게 MULTIPLE_CHOICE와 ORDERING의 options는 내려줄 때 섞는다. OX는 섞지 않고 저장된 순서 그대로 내려준다(시드는 ["O", "X"]).
+                    ORDERING의 answer는 올바른 순서이며, options는 answer와 다른 순서로 내려준다.
+                    AVAILABLE 또는 COMPLETED 상태의 레슨만 조회할 수 있다. LOCKED 레슨은 403(LESSON_LOCKED), 없는 레슨은 404(LESSON_NOT_FOUND)이다.
+                    토큰의 아이가 없으면 401(UNAUTHORIZED), 보호자나 관리자 토큰이면 403(FORBIDDEN)이다.""")
+    @GetMapping("/lessons/{lessonId}")
+    public TrainingLessonDetailResponse getLesson(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable Long lessonId) {
+        return trainingLessonService.getLesson(JwtSubjects.userId(jwt), lessonId);
     }
 }
