@@ -407,6 +407,50 @@ data:{"alertId":3,"childId":11,"remindCount":1,"maxRemindCount":2,"remindedAt":"
 
 요청 객체나 예외 메시지(`e.getMessage()`)를 로그로 남길 때는 비밀번호 같은 입력값이 들어가지 않는지 확인한다.
 
+## AWS SDK 설정과 로컬 자격 증명
+
+AWS 호출에는 코드에 액세스 키를 넣지 않고 AWS SDK 기본 자격 증명 체인(`DefaultCredentialsProvider`)을 쓴다. 로컬은 `aws login`, 배포 서버(EC2)는 인스턴스 역할을 사용한다. `software.amazon.awssdk:signin` 런타임 모듈을 포함해 AWS SDK v2(2.59.7)가 `aws login` 세션을 읽는다.
+
+Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRuntimeClient` 하나만 둔다. 생성 모델은 아래 [OpenAI 호환 API 설정](#openai-호환-api-설정)으로 부른다. ([#35](https://github.com/knu-aws-team2/backend/issues/35))
+
+### 로컬 설정 방법
+
+1. AWS CLI 2.32.0 이상을 설치한다.
+2. `aws login`을 실행하고 브라우저에서 팀 AWS 계정의 콘솔 로그인 정보로 로그인한다.
+3. `aws sts get-caller-identity`로 로그인 상태를 확인한다.
+4. CLI 가 임시 자격 증명을 알아서 갱신한다. 로그인 세션이 끝나 만료되면 `aws login`을 다시 실행한다.
+5. 필요하면 `.env`에 `AWS_REGION=ap-southeast-2`, `AWS_BEDROCK_ENABLED=true`, `KNOWLEDGE_BASE_ID=<지식 베이스 ID>`를 넣는다.
+
+### 환경변수
+
+| 환경변수 | 설정 | 기본값 | 설명 |
+|---|---|---|---|
+| `AWS_REGION` | `aws.region` | 없음 | 공통 AWS 리전(시드니는 `ap-southeast-2`). 비우면 `~/.aws/config` 기본 리전이나 EC2 메타데이터 등 AWS SDK 기본 리전 체인을 따른다. |
+| `AWS_BEDROCK_ENABLED` | `aws.bedrock.enabled` | `false` | `true`면 Knowledge Bases 검색용 `BedrockAgentRuntimeClient` 빈을 등록한다. 켰는데 `KNOWLEDGE_BASE_ID`나 리전을 찾을 수 없으면 서버가 뜨지 않는다. |
+| `KNOWLEDGE_BASE_ID` | `aws.bedrock.knowledge-base-id` | 없음 | 검색(`Retrieve`)에 쓰는 지식 베이스 ID. 서버는 `infra/ai.yaml`이 만든 Parameter Store `/dodam/backend/KNOWLEDGE_BASE_ID`를 같은 이름의 환경변수로 받는다. 기능마다 따로 받지 않고 `AwsBedrockProperties.knowledgeBaseId()`를 쓴다. |
+| `AWS_BEDROCK_ATTEMPT_TIMEOUT` | `aws.bedrock.attempt-timeout` | `10s` | HTTP 요청 한 번의 제한 시간(`apiCallAttemptTimeout`). 0보다 커야 한다. |
+| `AWS_BEDROCK_TOTAL_TIMEOUT` | `aws.bedrock.total-timeout` | `25s` | 재시도까지 포함한 전체 제한 시간(`apiCallTimeout`). `attempt-timeout` 이상이어야 하고, 크게 잡을수록 재시도가 들어갈 시간이 남는다. |
+
+## OpenAI 호환 API 설정
+
+생성 모델은 OpenAI 호환 API(OpenRouter, Vercel AI Gateway, Bedrock Mantle 등)로 부른다. 공통 설정은 주소, 키, 타임아웃만 정하고, 모델 ID와 추론 수준은 쓰는 기능이 요청 본문에 넣는다. 켜면 `openAiCompatibleRestClient` 빈이 생기고, 쓰는 쪽은 `@Qualifier(OpenAiCompatibleClientConfig.REST_CLIENT_BEAN)`으로 주입받는다. 요청마다 `Authorization: Bearer <키>`가 붙는다.
+
+| 환경변수 | 설정 | 기본값 | 설명 |
+|---|---|---|---|
+| `AI_OPENAI_COMPATIBLE_ENABLED` | `ai.openai-compatible.enabled` | `false` | `true`면 클라이언트 빈을 등록한다. 켰는데 주소나 키가 없으면 서버가 뜨지 않는다. |
+| `AI_OPENAI_COMPATIBLE_BASE_URL` | `ai.openai-compatible.base-url` | 없음 | `/chat/completions` 앞까지의 주소. 예: `https://openrouter.ai/api/v1`, `https://ai-gateway.vercel.sh/v1` |
+| `AI_OPENAI_COMPATIBLE_API_KEY` | `ai.openai-compatible.api-key` | 없음 | API 키. 로그와 `toString`에는 가려서 찍힌다. |
+| `AI_OPENAI_COMPATIBLE_CONNECT_TIMEOUT` | `ai.openai-compatible.connect-timeout` | `5s` | 연결 제한 시간. 0보다 커야 한다. |
+| `AI_OPENAI_COMPATIBLE_READ_TIMEOUT` | `ai.openai-compatible.read-timeout` | `30s` | 응답 대기 제한 시간. 0보다 커야 한다. |
+
+Bedrock Mantle을 쓸 때 키 환경변수 이름으로 `AWS_BEARER_TOKEN_BEDROCK`은 쓰지 않는다. AWS SDK가 그 이름을 읽으면 다른 Bedrock 클라이언트도 인스턴스 역할 대신 그 키로 부른다.
+
+### 테스트와 CI
+
+Knowledge Bases 검색 클라이언트와 OpenAI 호환 클라이언트는 기본값이 꺼져(`false`) 있어서 AWS 자격 증명, 리전, API 키 없이 `gradlew build`가 통과한다.
+
+테스트를 돌릴 때는 셸에 `AWS_BEDROCK_ENABLED`나 `AI_OPENAI_COMPATIBLE_ENABLED`를 `export`하지 않는다. OS 환경변수는 설정에 바로 묶여 테스트 설정보다 우선하므로, 클라이언트가 켜져서 `contextLoads`가 실패한다. `.env`에 넣은 값은 `application.yml`의 `${...}` 자리만 채우고 테스트 설정이 우선하므로 괜찮다.
+
 ## 재난문자 수집
 
 EventBridge Scheduler가 수집 Lambda를 실행한다. 주기는 Scheduler 설정을 따르고, 배포된 스택의 일정은 기본으로 꺼져 있다([infra/README.md](infra/README.md#수집-스택-dodam-collector)). Lambda는 재난문자 API에서 최근 문자를 가져와 문자마다 SQS 메시지 1개로 넣는다. Spring Boot는 SQS에서 메시지를 받아 모의 재난문자 API(`POST /api/mock/disaster-messages`)와 같은 `DisasterAlertService.receive`로 넘긴다.
@@ -586,6 +630,8 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String) |
 | `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
 | `REMINDER_*` | Parameter Store `/dodam/backend/REMINDER_*` (String). 값과 순서는 위 [무응답 재알림](#무응답-재알림)과 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. |
+| `AWS_BEDROCK_*` | Parameter Store `/dodam/backend/AWS_BEDROCK_*` (String). 값 설명은 위 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다. `AWS_REGION`은 systemd 유닛이 `ap-southeast-2`로 주입한다. |
+| `AI_OPENAI_COMPATIBLE_*` | Parameter Store `/dodam/backend/AI_OPENAI_COMPATIBLE_*`. `AI_OPENAI_COMPATIBLE_API_KEY`는 `SecureString`, 나머지는 `String`. 값 설명은 위 [OpenAI 호환 API 설정](#openai-호환-api-설정)에 있다. |
 
 `/dodam/backend/` 아래 파라미터 이름이 그대로 환경 변수 이름이 된다. 이름은 대문자, 숫자, `_`만 쓴다. 비밀 값은 `SecureString`, 아닌 값은 `String`으로 만든다.
 
