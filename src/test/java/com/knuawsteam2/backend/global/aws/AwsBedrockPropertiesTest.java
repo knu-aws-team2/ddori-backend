@@ -10,7 +10,7 @@ class AwsBedrockPropertiesTest {
 
     @Test
     void 기본값이_적용된다() {
-        AwsBedrockProperties properties = new AwsBedrockProperties(false, null, null, null);
+        AwsBedrockProperties properties = new AwsBedrockProperties(false, null, null, null, null, null);
 
         assertThat(properties.enabled()).isFalse();
         assertThat(properties.knowledgeBaseId()).isNull();
@@ -19,25 +19,34 @@ class AwsBedrockPropertiesTest {
     }
 
     @Test
+    void Guardrail_ID와_버전은_앞뒤_공백을_제거한다() {
+        AwsBedrockProperties properties =
+                new AwsBedrockProperties(true, "kb", " gr-1 ", " 3 ", null, null);
+
+        assertThat(properties.guardrailId()).isEqualTo("gr-1");
+        assertThat(properties.guardrailVersion()).isEqualTo("3");
+    }
+
+    @Test
     void 시간_제한이_0_이하면_예외가_난다() {
-        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", Duration.ZERO, Duration.ofSeconds(10)))
+        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", null, null, Duration.ZERO, Duration.ofSeconds(10)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", Duration.ofSeconds(-1), Duration.ofSeconds(10)))
+        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", null, null, Duration.ofSeconds(-1), Duration.ofSeconds(10)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", Duration.ofSeconds(5), Duration.ZERO))
+        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", null, null, Duration.ofSeconds(5), Duration.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", Duration.ofSeconds(5), Duration.ofSeconds(-1)))
+        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", null, null, Duration.ofSeconds(5), Duration.ofSeconds(-1)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void 전체_제한이_한_번_제한보다_짧으면_예외가_난다() {
-        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", Duration.ofSeconds(10), Duration.ofSeconds(9)))
+        assertThatThrownBy(() -> new AwsBedrockProperties(true, "kb", null, null, Duration.ofSeconds(10), Duration.ofSeconds(9)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("total-timeout");
 
         AwsBedrockProperties equal =
-                new AwsBedrockProperties(true, "kb", Duration.ofSeconds(10), Duration.ofSeconds(10));
+                new AwsBedrockProperties(true, "kb", null, null, Duration.ofSeconds(10), Duration.ofSeconds(10));
         assertThat(equal.totalTimeout()).isEqualTo(Duration.ofSeconds(10));
     }
 }

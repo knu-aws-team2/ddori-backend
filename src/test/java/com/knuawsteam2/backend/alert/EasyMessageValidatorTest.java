@@ -30,6 +30,88 @@ class EasyMessageValidatorTest {
         return new EasyMessage("땅이 흔들려요.", terms);
     }
 
+    private void assertAccepted(String original, String sentence) {
+        assertThatCode(() -> validator.validate(original, withSentence(sentence))).doesNotThrowAnyException();
+    }
+
+    private void assertRejected(String original, String sentence) {
+        assertThatThrownBy(() -> validator.validate(original, withSentence(sentence)))
+                .isInstanceOf(EasyMessageConversionException.class);
+    }
+
+    @Test
+    void 밖으로_나가지_말라는_문장은_원문에_없어도_통과한다() {
+        assertAccepted("야외활동 자제 바랍니다", "비가 많이 와요. 밖으로 나가지 말고 집에 있어요.");
+    }
+
+    @Test
+    void 밖으로_나가면_안_된다는_문장은_통과한다() {
+        assertAccepted("야외활동 자제 바랍니다", "밖으로 나가면 안 돼요.");
+    }
+
+    @Test
+    void 밖으로_대피하라는_문장은_원문에_없으면_거절한다() {
+        assertRejected("야외활동 자제 바랍니다", "밖으로 대피해요.");
+    }
+
+    @Test
+    void 원문에_야외_대피가_있으면_밖으로_대피하라는_문장은_통과한다() {
+        assertAccepted("진동 멈춘 후 야외 대피하며 여진 주의", "흔들림이 멈추면 밖으로 대피해요.");
+    }
+
+    @Test
+    void 나가지_않으면_처럼_밖으로_나가라는_뜻이면_거절한다() {
+        assertRejected("야외활동 자제 바랍니다", "밖으로 나가지 않으면 위험해요.");
+        assertRejected("야외활동 자제 바랍니다", "밖으로 나가지 않으면 안 돼요.");
+    }
+
+    @Test
+    void 원문에_야외만_있고_대피가_없으면_밖으로_나가라는_문장은_거절한다() {
+        assertRejected("야외활동 자제 바랍니다", "밖으로 나가요.");
+    }
+
+    @Test
+    void 밖으로_나가지_말라는_말_뒤에_원문에_없는_행동이_붙으면_거절한다() {
+        assertRejected("야외활동 자제 바랍니다", "밖으로 나가지 말고 대피해요.");
+    }
+
+    @Test
+    void 원문에_대피만_있고_밖으로는_없을_때_밖으로_대피하라는_문장은_거절한다() {
+        assertRejected("안전한 곳으로 대피 바랍니다", "밖으로 빨리 대피해요.");
+    }
+
+    private static final String GO_OUTSIDE =
+            "[기상청] 경주시 규모 3.2 지진 발생 / 낙하물로부터 몸 보호, 진동 멈춘 후 야외 대피하며 여진 주의";
+    private static final String STAY_INSIDE = "위험기상 시 야외활동 자제 바랍니다";
+    private static final String NO_DIRECTION = "안전에 유의 바랍니다";
+
+    @Test
+    void 원문이_밖으로_대피하라는데_나가지_말라고_바꾸면_거절한다() {
+        assertRejected(GO_OUTSIDE, "흔들림이 멈춰도 밖으로 나가지 말고 기다려요.");
+        assertRejected(GO_OUTSIDE, "흔들림이 멈춰도 밖으로 나가면 안 돼요.");
+        assertRejected(GO_OUTSIDE, "흔들림이 멈춰도 밖에 나가지 말고 집 안에 있어요.");
+    }
+
+    @Test
+    void 원문이_밖으로_대피하라면_밖으로_대피하라는_문장은_통과한다() {
+        assertAccepted(GO_OUTSIDE, "흔들림이 멈추면 밖으로 대피해요.");
+    }
+
+    @Test
+    void 원문이_나가지_말라면_밖에_나가지_말라는_문장은_통과하고_밖으로_나가라는_문장은_거절한다() {
+        assertAccepted(STAY_INSIDE, "밖에 나가지 말고 집에 있어요.");
+        assertAccepted(STAY_INSIDE, "밖으로 나가면 안 돼요.");
+        assertRejected(STAY_INSIDE, "밖으로 대피해요.");
+        assertRejected(STAY_INSIDE, "비가 오면 밖으로 빨리 나가요.");
+    }
+
+    @Test
+    void 원문에_방향이_없으면_밖으로_나가거나_나가지_말라는_문장은_모두_거절한다() {
+        assertRejected(NO_DIRECTION, "밖으로 나가지 말고 기다려요.");
+        assertRejected(NO_DIRECTION, "밖에 나가지 말고 집에 있어요.");
+        assertRejected(NO_DIRECTION, "밖으로 대피해요.");
+    }
+
     @Test
     void 정상_출력은_통과한다() {
         assertAccepted(new EasyMessage("땅이 흔들려요. 떨어지는 물건을 조심해요.",

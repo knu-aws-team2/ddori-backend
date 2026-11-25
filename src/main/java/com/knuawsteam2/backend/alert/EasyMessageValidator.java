@@ -3,6 +3,7 @@ package com.knuawsteam2.backend.alert;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,9 +24,29 @@ public class EasyMessageValidator {
     private static final Pattern NUMBER = Pattern.compile("\\d+(\\.\\d+)?");
     private static final Pattern PHONE = Pattern.compile("\\d{2,4}-\\d{3,4}-\\d{4}");
     private static final Pattern HANGUL = Pattern.compile("[가-힣]");
+    private static final String STAY_INSIDE_TAIL =
+            "(?=(?:나가지|가지)\\s*(?:마|말|않아|않고|않기|않도록)|나가면\\s*안\\s*돼|나가는\\s*것도\\s*하지\\s*않)";
+    private static final Pattern OUTSIDE_NEGATION = Pattern.compile("밖으로\\s*" + STAY_INSIDE_TAIL);
+    // 쉬운 말 문장이 "밖에 나가지 마"라고 하는 부분
+    private static final Pattern TELLS_TO_STAY_INSIDE = Pattern.compile("밖(?:으로|에는|에)?\\s*" + STAY_INSIDE_TAIL);
+    // 원문이 밖으로 나가라고 하는지, 나가지 말라고 하는지. 쉬운 말 문장은 원문과 같은 방향이어야 한다.
+    private static final Pattern ORIGINAL_GO_OUTSIDE = Pattern.compile("(야외|실외|밖)(으로|에서)?\\s*대피");
+    private static final Pattern ORIGINAL_STAY_INSIDE = Pattern.compile(
+            "(외출|야외\\s*활동|실외\\s*활동|바깥\\s*활동|외부\\s*활동)[^.,/]{0,6}(자제|금지|삼가|제한)"
+                    + "|실내\\s*(대기|머물)|밖(으로)?\\s*나가지\\s*마");
     private static final List<String> ACTION_KEYWORDS = List.of(
             "대피", "대피소", "신고", "119", "112", "엘리베이터", "계단", "책상", "탁자",
             "가스", "전기", "창문", "높은 곳", "지하", "밖으로", "실내");
+
+    // 쉬운 말로 바꾸면 글자가 달라지는 행동 키워드. 원문에 같은 뜻의 말이 있으면 새 행동으로 보지 않는다.
+    // 예: 원문 "야외 대피"를 "밖으로 대피해요"로 바꾼 경우
+    private static final Map<String, Pattern> SAME_MEANING = Map.of(
+            "밖으로", Pattern.compile("(야외|실외|밖)으?로?\\s*대피"));
+
+    private static boolean hasSameMeaningInOriginal(String original, String keyword) {
+        Pattern pattern = SAME_MEANING.get(keyword);
+        return pattern != null && pattern.matcher(original).find();
+    }
 
     public void validate(String originalMessage, EasyMessage output) {
         if (output == null) {
@@ -60,8 +81,23 @@ public class EasyMessageValidator {
                 throw reject("원문에 없는 전화번호가 있다");
             }
         }
+        // "밖에 나가지 마"는 원문이 나가지 말라고 할 때만 허용한다. 원문이 밖으로 대피하라거나
+        // 방향이 없으면 반대 지시이거나 지어낸 안내다. Guardrail 근거 검사는 이 반대 지시를 못 잡는다.
+        boolean originalGoOutside = ORIGINAL_GO_OUTSIDE.matcher(original).find();
+        boolean originalStayInside = ORIGINAL_STAY_INSIDE.matcher(original).find();
+        if (TELLS_TO_STAY_INSIDE.matcher(sentence).find() && !originalStayInside) {
+            throw reject(originalGoOutside ? "원문과 반대로 밖에 나가지 말라고 한다" : "원문에 없는 외출 금지 안내가 있다");
+        }
+        // "밖으로 나가지 말고" 같은 부정 표현은 새 행동을 시키는 말이 아니므로 검사에서 뺀다.
+        String actionText = OUTSIDE_NEGATION.matcher(sentence).replaceAll("");
+        if (originalStayInside && !originalGoOutside && actionText.contains("밖으로")) {
+            throw reject("원문과 반대로 밖으로 나가라고 한다");
+        }
         for (String keyword : ACTION_KEYWORDS) {
-            if (containsNew(original, sentence, keyword)) {
+            if (hasSameMeaningInOriginal(original, keyword)) {
+                continue;
+            }
+            if (containsNew(original, actionText, keyword)) {
                 throw reject("원문에 없는 행동 안내가 있다: " + keyword);
             }
         }

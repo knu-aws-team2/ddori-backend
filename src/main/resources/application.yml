@@ -27,7 +27,22 @@ admin:
   password: ${ADMIN_PASSWORD:}
 
 ai:
-  provider: ${AI_PROVIDER:gemini}
+  provider: ${AI_PROVIDER:vertex}
+  # Vertex AI 공통 연결. 서비스 계정 키는 JSON 파일을 Base64 한 줄로 넣는다. 비어 있으면 서버는 뜨고 변환만 실패한다.
+  vertex:
+    project-id: ${AI_VERTEX_PROJECT_ID:dodam-515810}
+    location: ${AI_VERTEX_LOCATION:global}
+    credentials-base64: ${AI_VERTEX_CREDENTIALS_BASE64:}
+    connect-timeout: 5s
+    read-timeout: 30s
+    retry-delay: 1s
+  # 쉬운 말 변환 모델. 기능마다 모델과 추론 수준을 따로 고른다. (#35)
+  easy-message:
+    model: ${AI_EASY_MESSAGE_MODEL:gemini-3.5-flash-lite}
+    thinking-level: ${AI_EASY_MESSAGE_THINKING_LEVEL:minimal}
+    max-output-tokens: 2048
+    temperature: 0.2
+  # AI Studio Gemini API. AI_PROVIDER=gemini 일 때만 쓴다. 서버를 vertex 로 옮긴 뒤 지운다.
   gemini:
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-2.5-flash}
@@ -50,6 +65,9 @@ aws:
     enabled: ${AWS_BEDROCK_ENABLED:false}
     # infra/ai.yaml 이 만든 Parameter Store /dodam/backend/KNOWLEDGE_BASE_ID 를 서버가 같은 이름의 환경변수로 넘긴다.
     knowledge-base-id: ${KNOWLEDGE_BASE_ID:}
+    # infra/ai.yaml이 만든 Parameter Store 값. 비어 있으면 Guardrail 검사를 건너뛴다.
+    guardrail-id: ${GUARDRAIL_ID:}
+    guardrail-version: ${GUARDRAIL_VERSION:}
     # attempt-timeout 은 요청 한 번, total-timeout 은 재시도까지 포함한 전체 제한이다.
     attempt-timeout: ${AWS_BEDROCK_ATTEMPT_TIMEOUT:10s}
     total-timeout: ${AWS_BEDROCK_TOTAL_TIMEOUT:25s}
