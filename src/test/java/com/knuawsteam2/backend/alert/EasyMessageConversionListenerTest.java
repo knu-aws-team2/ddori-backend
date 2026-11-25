@@ -1,5 +1,6 @@
 package com.knuawsteam2.backend.alert;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -7,17 +8,23 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Instant;
 import com.knuawsteam2.backend.global.aws.BedrockGuardrailClient;
 import com.knuawsteam2.backend.global.aws.GuardrailCheckException;
 import com.knuawsteam2.backend.global.aws.GuardrailResult;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 
 @ExtendWith(MockitoExtension.class)
 class EasyMessageConversionListenerTest {
@@ -44,9 +51,61 @@ class EasyMessageConversionListenerTest {
     DisasterAlertCreatedEvent event = new DisasterAlertCreatedEvent(1L, message);
     EasyMessage easy = new EasyMessage("땅이 흔들려요.", List.of(new Term("낙하물", "떨어지는 물건")));
 
+    Logger logger = (Logger) LoggerFactory.getLogger(EasyMessageConversionListener.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+
     @BeforeEach
     void setUp() {
         listener = new EasyMessageConversionListener(converter, validator, service, guardrailProvider);
+        appender.start();
+        logger.addAppender(appender);
+    }
+
+    @AfterEach
+    void detach() {
+        logger.detachAppender(appender);
+    }
+
+    private List<String> infoLogs() {
+        return appender.list.stream()
+                .filter(e -> e.getLevel() == Level.INFO)
+                .map(ILoggingEvent::getFormattedMessage)
+                .toList();
+    }
+
+    @Test
+    void 성공하면_알림_번호와_변환기_이름과_Guardrail_검사_여부를_로그로_남긴다() {
+        given(guardrailProvider.getIfAvailable()).willReturn(guardrail);
+        given(guardrail.checkGrounded(message.message(), QUERY, easy.sentence()))
+                .willReturn(new GuardrailResult(false, List.of()));
+        given(converter.convert(message)).willReturn(easy);
+        given(converter.name()).willReturn("vertex/gemini-3.5-flash-lite");
+
+        listener.onAlertCreated(event);
+
+        assertThat(infoLogs()).singleElement().asString()
+                .contains("alertId=1", "converter=vertex/gemini-3.5-flash-lite", "guardrail=true", "elapsedMs=")
+                .doesNotContain(easy.sentence());
+    }
+
+    @Test
+    void Guardrail이_꺼져_있으면_성공_로그에_검사하지_않았다고_남긴다() {
+        given(guardrailProvider.getIfAvailable()).willReturn(null);
+        given(converter.convert(message)).willReturn(easy);
+        given(converter.name()).willReturn("fake");
+
+        listener.onAlertCreated(event);
+
+        assertThat(infoLogs()).singleElement().asString().contains("guardrail=false");
+    }
+
+    @Test
+    void 실패하면_성공_로그를_남기지_않는다() {
+        given(converter.convert(message)).willThrow(new EasyMessageConversionException("boom"));
+
+        listener.onAlertCreated(event);
+
+        assertThat(infoLogs()).isEmpty();
     }
 
     @Test
