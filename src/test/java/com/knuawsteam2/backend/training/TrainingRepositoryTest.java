@@ -178,6 +178,18 @@ class TrainingRepositoryTest {
     }
 
     @Test
+    void 포인트를_빠뜨린_완료_기록은_기본값_없이_거부된다() {
+        Guardian guardian = guardianRepository.save(new Guardian("trainparent5", "encoded-pw", "김보호"));
+        Child child = childRepository.save(new Child(guardian, "김아이", "대구광역시 북구"));
+        TrainingLesson lesson = lessonRepository.findAllByOrderBySectionIdAscStepAsc().getFirst();
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO training_lesson_completion (child_id, lesson_id, completed_at) VALUES (?, ?, NOW())",
+                child.getId(), lesson.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void 아이별_완료한_레슨_id_집합과_누적_포인트를_조회한다() {
         Guardian guardian = guardianRepository.save(new Guardian("trainparent2", "encoded-pw", "김보호"));
         Child child1 = childRepository.save(new Child(guardian, "김아이", "대구광역시 북구"));

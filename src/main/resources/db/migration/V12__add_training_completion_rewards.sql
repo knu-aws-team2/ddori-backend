@@ -1,9 +1,11 @@
 -- 레슨 완료 포인트(points_earned), 오답 기록(training_wrong_answer), 훈련 배지(badge, child_badge) 추가.
 -- 총 포인트는 완료 기록의 points_earned 합산으로 구하고, 레벨은 총 포인트에서 30P당 1레벨로 계산한다.
 
+-- 이미 있는 완료 기록은 10P로 채운다. 그 뒤 기본값을 지워서, 포인트를 빠뜨린 INSERT는 조용히 10P가 되지 않고 거부되게 한다.
 ALTER TABLE training_lesson_completion
     ADD COLUMN points_earned INTEGER NOT NULL DEFAULT 10,
     ADD CONSTRAINT ck_training_lesson_completion_points CHECK (points_earned >= 0);
+ALTER TABLE training_lesson_completion ALTER COLUMN points_earned DROP DEFAULT;
 
 -- 아이별 오답 기록(REVIEW-01 AI 맞춤 복습용). 같은 문제를 다시 틀리면 wrong_count를 올리고 시각을 갱신한다.
 CREATE TABLE training_wrong_answer (
