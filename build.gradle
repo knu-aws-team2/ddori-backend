@@ -31,6 +31,7 @@ dependencies {
     implementation 'software.amazon.awssdk:sqs'
     implementation 'software.amazon.awssdk:scheduler'
     implementation 'software.amazon.awssdk:bedrockagentruntime'
+    implementation 'software.amazon.awssdk:bedrockruntime'
     runtimeOnly 'software.amazon.awssdk:signin'
     implementation 'com.google.auth:google-auth-library-oauth2-http:1.58.0'
     compileOnly 'org.projectlombok:lombok'

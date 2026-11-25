@@ -15,6 +15,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record AwsBedrockProperties(
         boolean enabled,
         String knowledgeBaseId,
+        String guardrailId,
+        String guardrailVersion,
         Duration attemptTimeout,
         Duration totalTimeout) {
 
@@ -24,6 +26,12 @@ public record AwsBedrockProperties(
     public AwsBedrockProperties {
         if (knowledgeBaseId != null) {
             knowledgeBaseId = knowledgeBaseId.trim();
+        }
+        if (guardrailId != null) {
+            guardrailId = guardrailId.trim();
+        }
+        if (guardrailVersion != null) {
+            guardrailVersion = guardrailVersion.trim();
         }
         if (attemptTimeout == null) {
             attemptTimeout = DEFAULT_ATTEMPT_TIMEOUT;

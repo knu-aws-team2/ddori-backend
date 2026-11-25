@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.bedrockagentruntime.BedrockAgentRuntimeClient;
+import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeClient;
 
 class BedrockClientConfigTest {
 
@@ -48,6 +49,51 @@ class BedrockClientConfigTest {
                             .isEqualTo(Optional.of(Duration.ofSeconds(8)));
                     assertThat(client.serviceClientConfiguration().overrideConfiguration().apiCallTimeout())
                             .isEqualTo(Optional.of(Duration.ofSeconds(20)));
+                });
+    }
+
+    @Test
+    void 켜고_Guardrail_ID가_있으면_Runtime_클라이언트와_Guardrail_검사기_빈이_만들어진다() {
+        runner.withPropertyValues(
+                        "aws.bedrock.enabled=true",
+                        "aws.bedrock.knowledge-base-id=KB12345678",
+                        "aws.bedrock.guardrail-id=gr-123",
+                        "aws.bedrock.guardrail-version=1",
+                        "aws.region=ap-southeast-2",
+                        "aws.bedrock.attempt-timeout=8s",
+                        "aws.bedrock.total-timeout=20s")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(BedrockGuardrailClient.class);
+                    BedrockRuntimeClient client = context.getBean(BedrockRuntimeClient.class);
+                    assertThat(client.serviceClientConfiguration().region()).isEqualTo(Region.AP_SOUTHEAST_2);
+                    assertThat(client.serviceClientConfiguration().overrideConfiguration().apiCallAttemptTimeout())
+                            .isEqualTo(Optional.of(Duration.ofSeconds(8)));
+                    assertThat(client.serviceClientConfiguration().overrideConfiguration().apiCallTimeout())
+                            .isEqualTo(Optional.of(Duration.ofSeconds(20)));
+                });
+    }
+
+    @Test
+    void Guardrail_ID가_비어_있으면_Guardrail_검사기_빈이_없다() {
+        runner.withPropertyValues(
+                        "aws.bedrock.enabled=true",
+                        "aws.bedrock.knowledge-base-id=KB12345678",
+                        "aws.bedrock.guardrail-id= ",
+                        "aws.region=ap-southeast-2")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean(BedrockGuardrailClient.class);
+                });
+    }
+
+    @Test
+    void 꺼져_있으면_Guardrail_관련_빈이_없다() {
+        runner.withPropertyValues("aws.bedrock.guardrail-id=gr-123", "aws.region=ap-southeast-2")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean(BedrockRuntimeClient.class);
+                    assertThat(context).doesNotHaveBean(BedrockGuardrailClient.class);
                 });
     }
 
