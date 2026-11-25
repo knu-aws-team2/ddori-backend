@@ -46,6 +46,8 @@ ai:
   quiz:
     model: ${AI_QUIZ_MODEL:gemini-4-hydrogen}
     thinking-level: ${AI_QUIZ_THINKING_LEVEL:low}
+    max-per-type: ${AI_QUIZ_MAX_PER_TYPE:4}
+    max-total-questions: ${AI_QUIZ_MAX_TOTAL_QUESTIONS:6}
   # AI Studio Gemini API. AI_PROVIDER=gemini 일 때만 쓴다. 서버를 vertex 로 옮긴 뒤 지운다.
   gemini:
     api-key: ${GEMINI_API_KEY:}

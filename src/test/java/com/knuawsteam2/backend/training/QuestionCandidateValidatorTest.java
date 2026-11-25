@@ -305,4 +305,32 @@ class QuestionCandidateValidatorTest {
         assertThat(QuestionCandidateValidator.normalizeForMatch("가\u1100 나\n다")).isEqualTo("가\u1100나다");
         assertThat(QuestionCandidateValidator.normalizeForMatch("\u1112\u1161\u11AB a b")).isEqualTo("한ab");
     }
+
+    @Test
+    void 순서_문제는_보기가_섞여_있어도_후보_보기를_정답_순서로_바꾼다() {
+        GeneratedQuestion shuffled = new GeneratedQuestion(
+                QuestionType.ORDERING,
+                "순서대로 놓아 보세요",
+                List.of("가스 차단", "몸 보호", "다리 잡기"),
+                List.of("몸 보호", "다리 잡기", "가스 차단"),
+                "차례대로 해요",
+                List.of(QUOTE));
+
+        QuestionCheckResult result = check(shuffled, CHUNK);
+
+        assertThat(result.isAccepted()).isTrue();
+        assertThat(result.candidate().options()).containsExactly("몸 보호", "다리 잡기", "가스 차단");
+    }
+
+    @Test
+    void 점수가_같으면_사전순으로_앞선_출처를_고른다() {
+        GeneratedQuestion q = withQuestion("탁자 아래로 들어갈까요");
+
+        QuestionCheckResult result = check(q,
+                new RetrievedChunk(TEXT, "s3://kb/b.md", 0.7),
+                new RetrievedChunk(TEXT, "s3://kb/a.md", 0.7));
+
+        assertThat(result.isAccepted()).isTrue();
+        assertThat(result.candidate().sourceUri()).isEqualTo("s3://kb/a.md");
+    }
 }

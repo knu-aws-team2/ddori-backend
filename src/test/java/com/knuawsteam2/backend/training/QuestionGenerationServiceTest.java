@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.knuawsteam2.backend.global.ai.VertexAiException;
 import com.knuawsteam2.backend.global.aws.KnowledgeBaseRetrievalException;
 import com.knuawsteam2.backend.global.aws.KnowledgeBaseRetriever;
 import com.knuawsteam2.backend.global.aws.RetrievedChunk;
@@ -159,5 +160,29 @@ class QuestionGenerationServiceTest {
         String line = output.getAll().lines().filter(l -> l.contains("lessonId=")).findFirst().orElseThrow();
         assertThat(line).contains("requested=1", "generated=1", "accepted=1", "rejected=0", "generator=stub", "elapsedMs=");
         assertThat(output.getAll()).doesNotContain("탁자 아래로 들어갈까요").doesNotContain("지진으로 흔들리는").doesNotContain(TOPIC);
+    }
+
+    @Test
+    void 생성기_실패는_lessonId와_원인_요약만_WARN으로_남긴다(CapturedOutput output) {
+        when(generator.generate(any(), any(), any()))
+                .thenThrow(new QuestionGenerationFailedException(new VertexAiException("status=400")));
+
+        assertThatThrownBy(() -> service.generate(1L, req(1, 0, 0)))
+                .isInstanceOf(QuestionGenerationFailedException.class);
+
+        String line = output.getAll().lines().filter(l -> l.contains("lessonId=")).findFirst().orElseThrow();
+        assertThat(line).contains("WARN", "status=400", "VertexAiException").doesNotContain(TOPIC);
+        assertThat(output.getAll()).doesNotContain(TOPIC);
+    }
+
+    @Test
+    void 검색_실패도_WARN으로_남기고_주제는_남기지_않는다(CapturedOutput output) {
+        when(retriever.retrieve(TOPIC)).thenThrow(new KnowledgeBaseRetrievalException("status=503"));
+
+        assertThatThrownBy(() -> service.generate(1L, req(1, 0, 0)))
+                .isInstanceOf(QuestionGenerationFailedException.class);
+
+        String line = output.getAll().lines().filter(l -> l.contains("lessonId=")).findFirst().orElseThrow();
+        assertThat(line).contains("WARN", "status=503").doesNotContain(TOPIC);
     }
 }

@@ -57,11 +57,13 @@ class VertexQuestionGeneratorTest {
     void 깨진_JSON이나_모르는_유형은_실패_예외다() {
         when(client.generateContent(any())).thenReturn("{");
         assertThatThrownBy(() -> generator.generate("주제", counts, chunks))
-                .isInstanceOf(QuestionGenerationFailedException.class);
+                .isInstanceOf(QuestionGenerationFailedException.class)
+                .hasNoCause();
 
         when(client.generateContent(any())).thenReturn("{\"questions\":[{\"type\":\"ESSAY\"}]}");
         assertThatThrownBy(() -> generator.generate("주제", counts, chunks))
-                .isInstanceOf(QuestionGenerationFailedException.class);
+                .isInstanceOf(QuestionGenerationFailedException.class)
+                .hasNoCause();
     }
 
     @Test

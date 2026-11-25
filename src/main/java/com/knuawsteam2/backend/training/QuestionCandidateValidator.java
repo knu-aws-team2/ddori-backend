@@ -3,7 +3,6 @@ package com.knuawsteam2.backend.training;
 import com.knuawsteam2.backend.global.aws.RetrievedChunk;
 import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -86,7 +85,8 @@ public class QuestionCandidateValidator {
                 continue;
             }
             double candidateScore = perQuote.stream().mapToDouble(m -> m.get(candidateUri)).max().orElse(0);
-            if (uri == null || candidateScore > score) {
+            if (uri == null || candidateScore > score
+                    || (candidateScore == score && candidateUri.compareTo(uri) < 0)) {
                 uri = candidateUri;
                 score = candidateScore;
             }
@@ -103,7 +103,10 @@ public class QuestionCandidateValidator {
         QuestionCandidate candidate = new QuestionCandidate(
                 question.type(),
                 question.question(),
-                List.copyOf(question.options()),
+                // 순서 문제는 보기를 정답 순서로 둔다. 순열 여부는 checkContent 가 이미 확인했다.
+                question.type() == QuestionType.ORDERING
+                        ? List.copyOf(question.answer())
+                        : List.copyOf(question.options()),
                 List.copyOf(question.answer()),
                 question.explanation(),
                 sourceId,

@@ -13,5 +13,7 @@ public record QuestionCandidateResponse(
         @Schema(description = "검증을 통과한 문제 후보") List<QuestionCandidate> candidates,
         @Schema(description = "빠진 문제의 유형과 이유") List<Rejection> rejections) {
 
-    public record Rejection(QuestionType type, RejectionReason reason) {}
+    public record Rejection(
+            @Schema(description = "문제 유형. 모델이 유형 없이 문제를 돌려주면 null", nullable = true) QuestionType type,
+            RejectionReason reason) {}
 }
