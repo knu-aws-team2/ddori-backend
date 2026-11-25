@@ -40,6 +40,15 @@ class TrainingRepositoryTest {
     TrainingLessonCompletionRepository completionRepository;
 
     @Autowired
+    TrainingWrongAnswerRepository wrongAnswerRepository;
+
+    @Autowired
+    BadgeRepository badgeRepository;
+
+    @Autowired
+    ChildBadgeRepository childBadgeRepository;
+
+    @Autowired
     GuardianRepository guardianRepository;
 
     @Autowired
@@ -161,28 +170,77 @@ class TrainingRepositoryTest {
         Child child = childRepository.save(new Child(guardian, "김아이", "대구광역시 북구"));
         TrainingLesson lesson = lessonRepository.findAllByOrderBySectionIdAscStepAsc().getFirst();
 
-        completionRepository.saveAndFlush(new TrainingLessonCompletion(child, lesson, Instant.now()));
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child, lesson, 15, Instant.now()));
 
         assertThatThrownBy(() -> completionRepository
-                .saveAndFlush(new TrainingLessonCompletion(child, lesson, Instant.now())))
+                .saveAndFlush(new TrainingLessonCompletion(child, lesson, 10, Instant.now())))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
-    void 아이별_완료한_레슨_id_집합만_조회한다() {
+    void 아이별_완료한_레슨_id_집합과_누적_포인트를_조회한다() {
         Guardian guardian = guardianRepository.save(new Guardian("trainparent2", "encoded-pw", "김보호"));
         Child child1 = childRepository.save(new Child(guardian, "김아이", "대구광역시 북구"));
         Child child2 = childRepository.save(new Child(guardian, "이아이", "대구광역시 북구"));
         List<TrainingLesson> lessons = lessonRepository.findAllByOrderBySectionIdAscStepAsc();
 
-        completionRepository.saveAndFlush(new TrainingLessonCompletion(child1, lessons.get(0), Instant.now()));
-        completionRepository.saveAndFlush(new TrainingLessonCompletion(child1, lessons.get(1), Instant.now()));
-        completionRepository.saveAndFlush(new TrainingLessonCompletion(child2, lessons.get(2), Instant.now()));
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child1, lessons.get(0), 15, Instant.now()));
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child1, lessons.get(1), 10, Instant.now()));
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child2, lessons.get(2), 8, Instant.now()));
 
         Set<Long> child1Completed = completionRepository.findCompletedLessonIdsByChildId(child1.getId());
         Set<Long> child2Completed = completionRepository.findCompletedLessonIdsByChildId(child2.getId());
 
         assertThat(child1Completed).containsExactlyInAnyOrder(lessons.get(0).getId(), lessons.get(1).getId());
         assertThat(child2Completed).containsExactly(lessons.get(2).getId());
+        assertThat(completionRepository.sumPointsEarnedByChildId(child1.getId())).isEqualTo(25);
+        assertThat(completionRepository.sumPointsEarnedByChildId(child2.getId())).isEqualTo(8);
+        assertThat(completionRepository.sumPointsEarnedByChildId(999_999L)).isZero();
+    }
+
+    @Test
+    void 훈련_배지_5종이_시드_데이터로_들어_있다() {
+        List<Badge> badges = badgeRepository.findAllByOrderByIdAsc();
+
+        assertThat(badges).extracting(Badge::getCode)
+                .containsExactly(
+                        "FIRST_TRAINING",
+                        "EARTHQUAKE_MASTER",
+                        "WATER_MASTER",
+                        "FIRE_MASTER",
+                        "HEAT_MASTER");
+        assertThat(badges).extracting(Badge::getName)
+                .containsExactly("준비 새싹", "튼튼 거북이", "우산 지킴이", "불조심 소방관", "더위 지킴이");
+        assertThat(badges).extracting(Badge::getRequiredLessonCount)
+                .containsExactly(1, 3, 3, 3, 3);
+        assertThat(badges.getFirst().getSection()).isNull();
+        assertThat(badges.subList(1, badges.size()))
+                .allSatisfy(badge -> assertThat(badge.getSection()).isNotNull());
+        assertThat(badges).allSatisfy(badge -> assertThat(badge.getName()).doesNotContain("·", "—"));
+    }
+
+    @Test
+    void 같은_아이는_같은_문제_오답을_중복_저장할_수_없다() {
+        Guardian guardian = guardianRepository.save(new Guardian("trainparent3", "encoded-pw", "김보호"));
+        Child child = childRepository.save(new Child(guardian, "박아이", "대구광역시 북구"));
+        TrainingLesson lesson = lessonRepository.findAllByOrderBySectionIdAscStepAsc().getFirst();
+        TrainingQuestion question = questionRepository.findAllByLessonIdOrderByQuestionOrderAsc(lesson.getId()).getFirst();
+
+        wrongAnswerRepository.saveAndFlush(new TrainingWrongAnswer(child, question, Instant.now()));
+        assertThatThrownBy(() -> wrongAnswerRepository
+                .saveAndFlush(new TrainingWrongAnswer(child, question, Instant.now())))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void 같은_아이는_같은_배지를_중복_저장할_수_없다() {
+        Guardian guardian = guardianRepository.save(new Guardian("trainparent4", "encoded-pw", "김보호"));
+        Child child = childRepository.save(new Child(guardian, "최아이", "대구광역시 북구"));
+        Badge firstBadge = badgeRepository.findByCode("FIRST_TRAINING").orElseThrow();
+
+        childBadgeRepository.saveAndFlush(new ChildBadge(child, firstBadge, Instant.now()));
+        assertThatThrownBy(() -> childBadgeRepository
+                .saveAndFlush(new ChildBadge(child, firstBadge, Instant.now())))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

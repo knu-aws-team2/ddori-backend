@@ -2,6 +2,7 @@ package com.knuawsteam2.backend.training;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -22,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,7 @@ class ChildTrainingControllerTest {
 
     static final String SECTIONS_URL = "/api/children/me/training/sections";
     static final String LESSON_URL_TEMPLATE = "/api/children/me/training/lessons/{lessonId}";
+    static final String COMPLETION_URL_TEMPLATE = "/api/children/me/training/lessons/{lessonId}/completion";
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -58,7 +61,16 @@ class ChildTrainingControllerTest {
     TrainingLessonRepository lessonRepository;
 
     @Autowired
+    TrainingQuestionRepository questionRepository;
+
+    @Autowired
     TrainingLessonCompletionRepository completionRepository;
+
+    @Autowired
+    TrainingWrongAnswerRepository wrongAnswerRepository;
+
+    @Autowired
+    ChildBadgeRepository childBadgeRepository;
 
     Guardian guardian;
     Child child;
@@ -97,7 +109,7 @@ class ChildTrainingControllerTest {
     void 완료한_레슨이_있으면_COMPLETED와_다음_AVAILABLE과_진행률이_반영된다() throws Exception {
         TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
         List<TrainingLesson> lessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
-        completionRepository.save(new TrainingLessonCompletion(child, lessons.getFirst(), Instant.now()));
+        completionRepository.save(new TrainingLessonCompletion(child, lessons.getFirst(), 10, Instant.now()));
 
         mockMvc.perform(get(SECTIONS_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
                 .andExpect(status().isOk())
@@ -113,7 +125,7 @@ class ChildTrainingControllerTest {
         Child other = childRepository.save(new Child(guardian, "이아이", "대구광역시 북구"));
         TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
         List<TrainingLesson> lessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
-        completionRepository.save(new TrainingLessonCompletion(other, lessons.getFirst(), Instant.now()));
+        completionRepository.save(new TrainingLessonCompletion(other, lessons.getFirst(), 10, Instant.now()));
 
         mockMvc.perform(get(SECTIONS_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
                 .andExpect(status().isOk())
@@ -194,7 +206,7 @@ class ChildTrainingControllerTest {
         List<TrainingLesson> lessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
         TrainingLesson lesson1 = lessons.get(0);
         TrainingLesson lesson2 = lessons.get(1);
-        completionRepository.save(new TrainingLessonCompletion(child, lesson1, Instant.now()));
+        completionRepository.save(new TrainingLessonCompletion(child, lesson1, 10, Instant.now()));
 
         // 완료한 1단계도 다시 풀기 위해 조회 가능
         mockMvc.perform(get(LESSON_URL_TEMPLATE, lesson1.getId())
@@ -228,7 +240,7 @@ class ChildTrainingControllerTest {
         Child other = childRepository.save(new Child(guardian, "이아이", "대구광역시 북구"));
         TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
         List<TrainingLesson> lessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
-        completionRepository.save(new TrainingLessonCompletion(other, lessons.get(0), Instant.now()));
+        completionRepository.save(new TrainingLessonCompletion(other, lessons.get(0), 10, Instant.now()));
 
         mockMvc.perform(get(LESSON_URL_TEMPLATE, lessons.get(1).getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
@@ -276,6 +288,312 @@ class ChildTrainingControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + missingChildToken))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 첫_레슨을_오답_없이_완료하면_15포인트와_준비_새싹_배지를_받고_다음_레슨이_해금된다() throws Exception {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        List<TrainingLesson> lessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
+        TrainingLesson lesson1 = lessons.get(0);
+        TrainingLesson lesson2 = lessons.get(1);
+
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lessonId").value(lesson1.getId()))
+                .andExpect(jsonPath("$.alreadyCompleted").value(false))
+                .andExpect(jsonPath("$.pointsEarned").value(15))
+                .andExpect(jsonPath("$.totalPoints").value(15))
+                .andExpect(jsonPath("$.level").value(1))
+                .andExpect(jsonPath("$.levelTitle").value("새싹 대원"))
+                .andExpect(jsonPath("$.leveledUp").value(false))
+                .andExpect(jsonPath("$.nextLessonId").value(lesson2.getId()))
+                .andExpect(jsonPath("$.newBadge.code").value("FIRST_TRAINING"))
+                .andExpect(jsonPath("$.newBadge.name").value("준비 새싹"))
+                .andExpect(jsonPath("$.newBadge.sectionId").doesNotExist());
+
+        // 학습 경로에 완료와 다음 단계 해금이 반영된다.
+        mockMvc.perform(get(SECTIONS_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].completedLessonCount").value(1))
+                .andExpect(jsonPath("$[0].lessons[0].status").value("COMPLETED"))
+                .andExpect(jsonPath("$[0].lessons[1].status").value("AVAILABLE"));
+
+        assertThat(wrongAnswerRepository.findAllByChildIdOrderByLastWrongAtDesc(child.getId())).isEmpty();
+    }
+
+    @Test
+    void 오답_수에_따른_차등_포인트와_30P_레벨업과_오답_누적이_동작한다() throws Exception {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        List<TrainingLesson> eqLessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
+        TrainingSection water = sectionRepository.findByCode("WATER").orElseThrow();
+        TrainingLesson waterLesson1 = lessonRepository.findAllBySectionIdOrderByStepAsc(water.getId()).getFirst();
+
+        List<TrainingQuestion> eq2Questions = questionRepository.findAllByLessonIdOrderByQuestionOrderAsc(eqLessons.get(1).getId());
+        List<TrainingQuestion> waterQuestions = questionRepository.findAllByLessonIdOrderByQuestionOrderAsc(waterLesson1.getId());
+
+        // 1회차: 지진 1단계, 오답 0개 -> 15P (총 15P, LV.1)
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, eqLessons.get(0).getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pointsEarned").value(15))
+                .andExpect(jsonPath("$.totalPoints").value(15))
+                .andExpect(jsonPath("$.leveledUp").value(false));
+
+        // 2회차: 지진 2단계, 중복 포함된 오답 1개 -> 중복 제거돼 1개 취급, 10P (총 25P, LV.1, 섹션 끝이라 nextLessonId null)
+        Long eq2Q1 = eq2Questions.get(0).getId();
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, eqLessons.get(1).getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": [%d, %d]}
+                                """.formatted(eq2Q1, eq2Q1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pointsEarned").value(10))
+                .andExpect(jsonPath("$.totalPoints").value(25))
+                .andExpect(jsonPath("$.level").value(1))
+                .andExpect(jsonPath("$.leveledUp").value(false))
+                .andExpect(jsonPath("$.nextLessonId").doesNotExist())
+                .andExpect(jsonPath("$.newBadge").doesNotExist());
+
+        // 3회차: 비와 물 1단계, 오답 2개 -> 8P (총 33P, LV.2 꼬마 대원 레벨업!)
+        Long waterQ1 = waterQuestions.get(0).getId();
+        Long waterQ2 = waterQuestions.get(1).getId();
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, waterLesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": [%d, %d]}
+                                """.formatted(waterQ1, waterQ2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pointsEarned").value(8))
+                .andExpect(jsonPath("$.totalPoints").value(33))
+                .andExpect(jsonPath("$.level").value(2))
+                .andExpect(jsonPath("$.levelTitle").value("꼬마 대원"))
+                .andExpect(jsonPath("$.leveledUp").value(true))
+                .andExpect(jsonPath("$.newBadge").doesNotExist());
+
+        List<TrainingWrongAnswer> wrongAnswers = wrongAnswerRepository.findAllByChildIdOrderByLastWrongAtDesc(child.getId());
+        assertThat(wrongAnswers).hasSize(3);
+        assertThat(wrongAnswers).allSatisfy(wa -> assertThat(wa.getWrongCount()).isEqualTo(1));
+    }
+
+    @Test
+    void 섹션_레슨을_3개_완료하면_재난_배지를_받고_4번째_레슨을_완료해도_중복_지급되지_않는다() throws Exception {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        TrainingLesson lesson3 = lessonRepository.saveAndFlush(new TrainingLesson(earthquake, 3, "학교에서 흔들릴 때", "학교 지진 대피"));
+        TrainingLesson lesson4 = lessonRepository.saveAndFlush(new TrainingLesson(earthquake, 4, "대피한 뒤", "지진 대피 후 행동"));
+        List<TrainingLesson> lessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
+
+        // 1단계 -> 준비 새싹
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lessons.get(0).getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.newBadge.code").value("FIRST_TRAINING"));
+
+        // 2단계 -> 배지 없음, nextLessonId = lesson3
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lessons.get(1).getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextLessonId").value(lesson3.getId()))
+                .andExpect(jsonPath("$.newBadge").doesNotExist());
+
+        // 3단계 -> 튼튼 거북이 획득, nextLessonId = lesson4
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson3.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextLessonId").value(lesson4.getId()))
+                .andExpect(jsonPath("$.newBadge.code").value("EARTHQUAKE_MASTER"))
+                .andExpect(jsonPath("$.newBadge.name").value("튼튼 거북이"))
+                .andExpect(jsonPath("$.newBadge.sectionId").value(earthquake.getId()));
+
+        // 4단계 -> 이미 배지 보유, 중복 미지급, 섹션 끝이라 nextLessonId null
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson4.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextLessonId").doesNotExist())
+                .andExpect(jsonPath("$.newBadge").doesNotExist());
+
+        assertThat(childBadgeRepository.findAllWithBadgeByChildId(child.getId()))
+                .extracting(cb -> cb.getBadge().getCode())
+                .containsExactly("FIRST_TRAINING", "EARTHQUAKE_MASTER");
+    }
+
+    @Test
+    void 이미_완료한_레슨을_다시_완료하면_포인트는_0이고_복습_오답은_누적된다() throws Exception {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        List<TrainingLesson> lessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
+        TrainingLesson lesson1 = lessons.get(0);
+        TrainingLesson lesson2 = lessons.get(1);
+        List<TrainingQuestion> questions = questionRepository.findAllByLessonIdOrderByQuestionOrderAsc(lesson1.getId());
+        Long q1 = questions.get(0).getId();
+        Long q2 = questions.get(1).getId();
+
+        // 최초 완료: q1 오답 -> 10P
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": [%d]}
+                                """.formatted(q1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alreadyCompleted").value(false))
+                .andExpect(jsonPath("$.pointsEarned").value(10))
+                .andExpect(jsonPath("$.totalPoints").value(10));
+
+        // 재완료(복습): q1 재오답 + q2 신규 오답 -> 0P, totalPoints 10 유지, newBadge null
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": [%d, %d]}
+                                """.formatted(q1, q2)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alreadyCompleted").value(true))
+                .andExpect(jsonPath("$.pointsEarned").value(0))
+                .andExpect(jsonPath("$.totalPoints").value(10))
+                .andExpect(jsonPath("$.leveledUp").value(false))
+                .andExpect(jsonPath("$.nextLessonId").value(lesson2.getId()))
+                .andExpect(jsonPath("$.newBadge").doesNotExist());
+
+        List<TrainingWrongAnswer> wrongAnswers = wrongAnswerRepository.findAllByChildIdOrderByLastWrongAtDesc(child.getId());
+        assertThat(wrongAnswers).hasSize(2);
+        assertThat(wrongAnswers).filteredOn(wa -> wa.getQuestion().getId().equals(q1))
+                .singleElement()
+                .satisfies(wa -> assertThat(wa.getWrongCount()).isEqualTo(2));
+        assertThat(wrongAnswers).filteredOn(wa -> wa.getQuestion().getId().equals(q2))
+                .singleElement()
+                .satisfies(wa -> assertThat(wa.getWrongCount()).isEqualTo(1));
+    }
+
+    @Test
+    void 잠긴_레슨이나_없는_레슨을_완료하려고_하면_에러가_난다() throws Exception {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        TrainingLesson lesson2 = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId()).get(1);
+
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson2.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("LESSON_LOCKED"));
+
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, 999_999L)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("LESSON_NOT_FOUND"));
+    }
+
+    @Test
+    void 다른_레슨의_문제_id나_잘못된_오답_목록을_보내면_400_INVALID_INPUT() throws Exception {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        List<TrainingLesson> lessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
+        TrainingLesson lesson1 = lessons.get(0);
+        Long lesson2QuestionId = questionRepository.findAllByLessonIdOrderByQuestionOrderAsc(lessons.get(1).getId())
+                .getFirst()
+                .getId();
+
+        // 다른 레슨의 문제 id
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": [%d]}
+                                """.formatted(lesson2QuestionId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+        // wrongQuestionIds 누락
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+        // null 요소 포함
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": [null]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    void 레슨_완료에서_권한과_인증을_검사한다() throws Exception {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        TrainingLesson lesson1 = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId()).getFirst();
+        String guardianToken = jwtIssuer.issueAccessToken(guardian.getId(), Role.GUARDIAN);
+        String adminToken = jwtIssuer.issueAccessToken(1L, Role.ADMIN);
+        String missingChildToken = jwtIssuer.issueAccessToken(999_999L, Role.CHILD);
+
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + missingChildToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
     private List<String> toStringList(JsonNode arrayNode) {

@@ -36,11 +36,14 @@ public class TrainingLessonCompletion {
     @JoinColumn(name = "lesson_id")
     private TrainingLesson lesson;
 
+    private int pointsEarned;
+
     private Instant completedAt;
 
-    public TrainingLessonCompletion(Child child, TrainingLesson lesson, Instant completedAt) {
+    public TrainingLessonCompletion(Child child, TrainingLesson lesson, int pointsEarned, Instant completedAt) {
         this.child = child;
         this.lesson = lesson;
+        this.pointsEarned = pointsEarned;
         this.completedAt = completedAt;
     }
 }
