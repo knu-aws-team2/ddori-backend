@@ -258,14 +258,14 @@ POST /api/children/me/training/lessons/2/completion   (아이 토큰)
   "lessonId": 2, "alreadyCompleted": false,
   "pointsEarned": 10, "totalPoints": 25,
   "level": 1, "levelTitle": "새싹 대원", "leveledUp": false,
-  "nextLessonId": 3,
+  "nextLessonId": null,
   "newBadge": null
 }
 ```
 
 - 최초 완료 시 처음에 틀린 문제 수에 따라 포인트를 준다(0개 `15P`, 1개 `10P`, 2개 이상 `8P`). 이미 완료한 레슨을 다시 완료하면 `alreadyCompleted: true`, `pointsEarned: 0`이다.
 - 총 포인트(`totalPoints`)는 완료 기록의 포인트를 합해 구하고, 레벨은 30P당 1씩 오른다(`LV.1 새싹 대원`, `LV.2 꼬마 대원`, `LV.3 용감한 대원`, `LV.4 든든한 대원`, `LV.5+ 안전 지킴이`). 같은 값은 `GET /api/children/me`에서도 돌려준다.
-- `wrongQuestionIds`는 해당 레슨에 속한 문제 id만 받으며(중복은 제거), 최초 완료와 재완료 모두 오답 횟수를 누적 기록한다. 다른 레슨의 문제 id나 잘못된 형식은 `400`(`code`: `INVALID_INPUT`)이다.
+- `wrongQuestionIds`는 해당 레슨에 속한 문제 id만 받으며(중복은 제거), 최초 완료와 재완료 모두 오답 횟수를 누적 기록한다. `wrongQuestionIds`가 없거나 `null` 요소가 있거나 다른 레슨의 문제 id가 섞이면 `400`(`code`: `INVALID_INPUT`), 본문이 없거나 JSON 형식이 틀리면(예: 숫자 자리에 문자열) `400`(`code`: `INVALID_REQUEST_BODY`)이다.
 - `nextLessonId`는 완료 뒤 해당 섹션에서 다음으로 풀 수 있는(`AVAILABLE`) 레슨 id다. 섹션의 모든 레슨을 마쳤으면 `null`이다.
 - `newBadge`는 이번 완료로 새로 받은 배지가 있을 때 `{id, code, name, sectionId}`로 오고, 없으면 `null`이다. 생애 첫 훈련 1개 완료 시 `준비 새싹`(`FIRST_TRAINING`), 각 섹션 레슨 3개 완료 시 재난별 배지(`튼튼 거북이`, `우산 지킴이`, `불조심 소방관`, `더위 지킴이`)를 1회 지급한다.
 - `LOCKED` 레슨은 `403`(`code`: `LESSON_LOCKED`), 없는 레슨은 `404`(`code`: `LESSON_NOT_FOUND`), 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.

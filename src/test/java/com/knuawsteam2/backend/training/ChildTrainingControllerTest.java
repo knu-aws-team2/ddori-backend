@@ -553,6 +553,21 @@ class ChildTrainingControllerTest {
     }
 
     @Test
+    void 레슨_완료_요청이_JSON_형식에_맞지_않으면_400_INVALID_REQUEST_BODY() throws Exception {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        TrainingLesson lesson1 = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId()).getFirst();
+
+        for (String body : List.of("", "{\"wrongQuestionIds\": \"abc\"}", "{\"wrongQuestionIds\": [\"x\"]}", "{")) {
+            mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"));
+        }
+    }
+
+    @Test
     void 레슨_완료에서_권한과_인증을_검사한다() throws Exception {
         TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
         TrainingLesson lesson1 = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId()).getFirst();
