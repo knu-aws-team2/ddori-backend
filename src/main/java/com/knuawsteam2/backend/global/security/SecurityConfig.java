@@ -28,6 +28,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/guardian/signup").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/guardian/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/child/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/admin/login").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         // 배포 스크립트의 서버 상태 확인. 세부 내용은 숨긴다(application.yml management).

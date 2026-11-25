@@ -19,6 +19,13 @@ class JwtPropertiesTest {
     }
 
     @Test
+    void 관리자_토큰_유효기간은_보호자와_같다() {
+        JwtProperties properties = new JwtProperties(SECRET, Duration.ofHours(24), Duration.ofDays(30));
+
+        assertThat(properties.expiryOf(Role.ADMIN)).isEqualTo(properties.expiryOf(Role.GUARDIAN));
+    }
+
+    @Test
     void 아이_토큰_유효기간_설정이_없으면_서버가_뜨지_않는다() {
         assertThatThrownBy(() -> new JwtProperties(SECRET, Duration.ofHours(24), null))
                 .isInstanceOf(IllegalStateException.class)

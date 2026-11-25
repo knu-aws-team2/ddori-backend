@@ -5,5 +5,6 @@ package com.knuawsteam2.backend.global.security;
  */
 public enum Role {
     GUARDIAN,
-    CHILD
+    CHILD,
+    ADMIN
 }
