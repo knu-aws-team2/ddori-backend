@@ -398,6 +398,8 @@ Bedrock Mantle을 쓸 때 키 환경변수 이름으로 `AWS_BEARER_TOKEN_BEDROC
 
 Knowledge Bases 검색 클라이언트와 OpenAI 호환 클라이언트는 기본값이 꺼져(`false`) 있어서 AWS 자격 증명, 리전, API 키 없이 `gradlew build`가 통과한다.
 
+테스트를 돌릴 때는 셸에 `AWS_BEDROCK_ENABLED`나 `AI_OPENAI_COMPATIBLE_ENABLED`를 `export`하지 않는다. OS 환경변수는 설정에 바로 묶여 테스트 설정보다 우선하므로, 클라이언트가 켜져서 `contextLoads`가 실패한다. `.env`에 넣은 값은 `application.yml`의 `${...}` 자리만 채우고 테스트 설정이 우선하므로 괜찮다.
+
 ## 재난문자 수집
 
 EventBridge Scheduler가 수집 Lambda를 실행한다. 주기는 Scheduler 설정을 따르고, 배포된 스택의 일정은 기본으로 꺼져 있다([infra/README.md](infra/README.md#수집-스택-dodam-collector)). Lambda는 재난문자 API에서 최근 문자를 가져와 문자마다 SQS 메시지 1개로 넣는다. Spring Boot는 SQS에서 메시지를 받아 모의 재난문자 API(`POST /api/mock/disaster-messages`)와 같은 `DisasterAlertService.receive`로 넘긴다.
