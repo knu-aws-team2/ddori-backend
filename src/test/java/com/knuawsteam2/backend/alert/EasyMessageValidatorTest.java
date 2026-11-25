@@ -55,6 +55,11 @@ class EasyMessageValidatorTest {
     }
 
     @Test
+    void 밖으로_나가지_말라는_말_뒤에_원문에_없는_행동이_붙으면_거절한다() {
+        assertRejected("야외활동 자제 바랍니다", "밖으로 나가지 말고 대피해요.");
+    }
+
+    @Test
     void 원문에_대피만_있고_밖으로는_없을_때_밖으로_대피하라는_문장은_거절한다() {
         assertRejected("안전한 곳으로 대피 바랍니다", "밖으로 빨리 대피해요.");
     }
