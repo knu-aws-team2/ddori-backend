@@ -8,7 +8,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
+import com.knuawsteam2.backend.global.aws.BedrockGuardrailClient;
+import com.knuawsteam2.backend.global.aws.GuardrailCheckException;
+import com.knuawsteam2.backend.global.aws.GuardrailResult;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +31,12 @@ class EasyMessageConversionListenerTest {
     @Mock
     DisasterAlertService service;
 
+    @Mock
+    ObjectProvider<BedrockGuardrailClient> guardrailProvider;
+
+    @Mock
+    BedrockGuardrailClient guardrail;
+
     EasyMessageConversionListener listener;
 
     DisasterMessage message = new DisasterMessage(
@@ -36,11 +46,12 @@ class EasyMessageConversionListenerTest {
 
     @BeforeEach
     void setUp() {
-        listener = new EasyMessageConversionListener(converter, validator, service);
+        listener = new EasyMessageConversionListener(converter, validator, service, guardrailProvider);
     }
 
     @Test
     void 변환과_검사에_성공하면_결과를_저장한다() {
+        given(guardrailProvider.getIfAvailable()).willReturn(null);
         given(converter.convert(message)).willReturn(easy);
         given(converter.name()).willReturn("fake");
 
@@ -53,6 +64,7 @@ class EasyMessageConversionListenerTest {
 
     @Test
     void 저장할_때는_공백을_정리한_값을_넘긴다() {
+        given(guardrailProvider.getIfAvailable()).willReturn(null);
         EasyMessage raw = new EasyMessage("  땅이\n흔들려요.  ", List.of(new Term(" 낙하물 ", " 떨어지는  물건 ")));
         given(converter.convert(message)).willReturn(raw);
         given(converter.name()).willReturn("fake");
@@ -61,6 +73,59 @@ class EasyMessageConversionListenerTest {
 
         verify(service).completeConversion(1L,
                 new EasyMessage("땅이 흔들려요.", List.of(new Term("낙하물", "떨어지는 물건"))), "fake");
+    }
+
+    static final String QUERY = "이 재난문자를 초등학교 저학년이 이해할 수 있는 쉬운 말로 바꿔 줘.";
+
+    @Test
+    void Guardrail을_통과하면_원문과_변환_문장으로_검사하고_저장한다() {
+        given(converter.convert(message)).willReturn(easy);
+        given(converter.name()).willReturn("fake");
+        given(guardrailProvider.getIfAvailable()).willReturn(guardrail);
+        given(guardrail.checkGrounded(message.message(), QUERY, easy.sentence()))
+                .willReturn(new GuardrailResult(false, List.of()));
+
+        listener.onAlertCreated(event);
+
+        verify(service).completeConversion(1L, easy, "fake");
+        verify(service, never()).failConversion(any());
+    }
+
+    @Test
+    void Guardrail이_막으면_실패로_기록한다() {
+        given(converter.convert(message)).willReturn(easy);
+        given(guardrailProvider.getIfAvailable()).willReturn(guardrail);
+        given(guardrail.checkGrounded(message.message(), QUERY, easy.sentence()))
+                .willReturn(new GuardrailResult(true, List.of("GROUNDING")));
+
+        listener.onAlertCreated(event);
+
+        verify(service).failConversion(1L);
+        verify(service, never()).completeConversion(any(), any(), any());
+    }
+
+    @Test
+    void Guardrail_검사를_못_하면_실패로_기록한다() {
+        given(converter.convert(message)).willReturn(easy);
+        given(guardrailProvider.getIfAvailable()).willReturn(guardrail);
+        given(guardrail.checkGrounded(any(), any(), any())).willThrow(new GuardrailCheckException("검사 실패", null));
+
+        listener.onAlertCreated(event);
+
+        verify(service).failConversion(1L);
+        verify(service, never()).completeConversion(any(), any(), any());
+    }
+
+    @Test
+    void 출력_검사에서_이미_실패하면_Guardrail을_부르지_않는다() {
+        given(converter.convert(message)).willReturn(easy);
+        willThrow(new EasyMessageConversionException("검사 실패")).given(validator).validate(message.message(), easy);
+
+        listener.onAlertCreated(event);
+
+        verify(guardrailProvider, never()).getIfAvailable();
+        verify(guardrail, never()).checkGrounded(any(), any(), any());
+        verify(service).failConversion(1L);
     }
 
     @Test
