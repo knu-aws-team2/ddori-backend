@@ -52,7 +52,7 @@ class ChildShelterControllerTest {
     void 북구_아이는_북구_옥외대피소_63곳을_이름_순서로_받는다() throws Exception {
         String token = childToken("대구광역시 북구");
 
-        // 초기 데이터에서 이름 순서상 첫 번째는 "강북고등학교"다. (가나다 순)
+        // 초기 데이터에서 이름 순서상 첫 번째는 "강북고등학교", 마지막은 "함지초등학교"다. (가나다 순)
         mockMvc.perform(get(SHELTERS_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(63))
@@ -62,7 +62,8 @@ class ChildShelterControllerTest {
                 .andExpect(jsonPath("$[0].latitude").isNumber())
                 .andExpect(jsonPath("$[0].longitude").isNumber())
                 .andExpect(jsonPath("$[0].type").value("운동장"))
-                .andExpect(jsonPath("$[0].regionName").doesNotExist());
+                .andExpect(jsonPath("$[0].regionName").doesNotExist())
+                .andExpect(jsonPath("$[62].name").value("함지초등학교"));
     }
 
     @Test

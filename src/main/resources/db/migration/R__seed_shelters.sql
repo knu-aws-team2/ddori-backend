@@ -2,8 +2,9 @@
 -- 대구광역시 북구의 운동장, 공원 63곳만 넣는다. 학교(강당, 다목적교실동)는 실내구호소라 뺐다.
 -- 이름이 R__로 시작하는 반복 마이그레이션이라, 내용이 바뀌면 Flyway가 다음 실행 때 다시 돌린다.
 -- 그래서 처음에 기존 데이터를 지우고 전부 다시 넣는다. 다른 테이블이 대피소 id를 참조하지 않아서 지워도 된다.
+-- RESTART IDENTITY로 id 번호도 처음부터 다시 매겨서, 다시 넣어도 id가 1~63으로 같다.
 
-DELETE FROM shelter;
+TRUNCATE shelter RESTART IDENTITY;
 
 INSERT INTO shelter (name, address, latitude, longitude, type, region_name) VALUES
     ('한강근린 공원', '대구광역시 북구 내곡로 38-19', 35.89843225, 128.5135026, '공원', '대구광역시 북구'),

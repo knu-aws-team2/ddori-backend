@@ -305,7 +305,7 @@ GET /api/children/me/badges   (아이 토큰)
 GET /api/children/me/shelters   (아이 토큰)
 → 200
 [
-  {"id": 12, "name": "강북고등학교", "address": "대구광역시 북구 ...",
+  {"id": 46, "name": "강북고등학교", "address": "대구광역시 북구 ...",
    "latitude": 35.94..., "longitude": 128.55..., "type": "운동장"},
   ...
 ]
@@ -313,7 +313,7 @@ GET /api/children/me/shelters   (아이 토큰)
 
 - 지금은 시연 지역인 `대구광역시 북구`(63곳)에만 데이터가 있다. 다른 지역이나 지역이 없는 아이는 빈 배열이다. 데이터 출처와 고른 기준은 [data/shelters/README.md](data/shelters/README.md)에 있다.
 - 아이 위치는 받지 않는다. 거리 계산과 가까운 순 정렬은 프론트엔드가 기기 안에서 한다.
-- `id`는 초기 데이터가 다시 들어갈 때마다 바뀐다. 저장해 두고 쓰지 않는다.
+- `id`는 초기 데이터(`R__seed_shelters.sql`)를 고치면 바뀔 수 있다. 저장해 두고 쓰지 않는다.
 - 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
 **프론트엔드에서 지킬 것**
