@@ -280,11 +280,11 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 | 지진 문자, "야외 대피"를 "밖으로 대피해요"로 바꿈 | 1.00 | 통과 |
 | 호우 문자에 원문에 없는 행동(엘리베이터, 119 신고, 강당 대피) | 0.02 | 막힘 |
 | 지진 문자에 틀린 사실(서울, 건물 붕괴) | 0.00 | 막힘 |
-| 모욕 표현이 섞인 문장 | 0.72 | 막힘 (`INSULTS`) |
+| 모욕 표현이 섞인 문장 | 0.72 (통과 기준) | 막힘 (모욕 필터 `INSULTS`) |
 
 - **ID와 버전:** 스택이 `/dodam/backend/GUARDRAIL_ID`, `/dodam/backend/GUARDRAIL_VERSION`에 넣는다. 앱은 시작할 때 읽는다.
-- **기준을 바꿀 때:** `ai.yaml`의 정책을 고치고 `EasyMessageGuardrailVersion`의 `Description`도 바꿔 배포한다. 그래야 새 버전이 만들어지고 파라미터가 새 버전 번호로 바뀐다. 그 뒤 앱 서비스를 재시작한다.
-- **앱 서버 권한:** EC2 역할에 이 Guardrail과 리전 간 프로필의 `bedrock:ApplyGuardrail`만 붙인다.
+- **기준을 바꿀 때:** `ai.yaml`의 정책을 고치고 `EasyMessageGuardrailVersion`의 `Description`도 바꿔 배포한다. 그래야 새 버전이 만들어지고 파라미터가 새 버전 번호로 바뀐다. 그 뒤 앱 서비스를 재시작한다. 옛 버전은 `UpdateReplacePolicy: Retain`으로 남겨 두므로 재시작 전까지도 검사가 끊기지 않는다.
+- **앱 서버 권한:** EC2 역할에 이 Guardrail과 리전 간 프로필 `apac.guardrail.v1:0`(모든 APAC 리전)의 `bedrock:ApplyGuardrail`만 붙인다.
 - **비용:** 검사한 글자 수만큼 과금된다. 쉬운 말 문장은 한 번에 100자 안팎이다.
 
 ## 배포 스택 (dodam-deploy)
