@@ -51,6 +51,22 @@ class BedrockClientConfigTest {
     }
 
     @Test
+    void 켰는데_리전을_찾을_수_없으면_안내_오류로_기동에_실패한다() {
+        AwsRegionResolver missingRegionResolver = new AwsRegionResolver(new AwsProperties(null), () -> null);
+
+        runner.withAllowBeanDefinitionOverriding(true)
+                .withBean("awsRegionResolver", AwsRegionResolver.class, () -> missingRegionResolver)
+                .withPropertyValues("aws.bedrock.enabled=true")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .rootCause()
+                            .isInstanceOf(IllegalStateException.class)
+                            .hasMessageContaining("AWS_REGION");
+                });
+    }
+
+    @Test
     void aws_login_자격증명_지원을_위한_signin_모듈이_클래스패스에_있다() throws ClassNotFoundException {
         Class<?> factoryClass =
                 Class.forName("software.amazon.awssdk.services.signin.auth.LoginProfileCredentialsProviderFactory");

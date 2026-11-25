@@ -29,7 +29,7 @@ public class BedrockClientConfig {
                         .apiCallAttemptTimeout(properties.readTimeout())
                         .apiCallTimeout(properties.connectTimeout().plus(properties.readTimeout()))
                         .build());
-        regionResolver.configuredRegion().ifPresent(builder::region);
+        builder.region(regionResolver.resolveRequiredRegion());
         return builder.build();
     }
 }
