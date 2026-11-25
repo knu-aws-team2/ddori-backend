@@ -129,5 +129,11 @@ class TrainingCompletionConcurrencyTest {
                 Integer.class, child.getId());
         assertThat(completionCount).isEqualTo(1);
         assertThat(badgeCount).isEqualTo(1);
+
+        // 5개 요청이 모두 같은 문제를 틀렸다고 보냈으므로, 누적이 덮어써지지 않았다면 정확히 5다.
+        Integer wrongCount = jdbcTemplate.queryForObject(
+                "SELECT wrong_count FROM training_wrong_answer WHERE child_id = ? AND question_id = ?",
+                Integer.class, child.getId(), wrongQuestionId);
+        assertThat(wrongCount).isEqualTo(THREADS);
     }
 }
