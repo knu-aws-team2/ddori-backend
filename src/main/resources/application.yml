@@ -21,6 +21,11 @@ jwt:
   access-token-expiry: 24h
   child-access-token-expiry: 30d
 
+# 관리자 계정. 둘 다 넣으면 서버를 띄울 때 관리자를 만들고, 둘 다 비우면 만들지 않는다. 하나만 넣으면 서버가 뜨지 않는다.
+admin:
+  login-id: ${ADMIN_LOGIN_ID:}
+  password: ${ADMIN_PASSWORD:}
+
 ai:
   provider: ${AI_PROVIDER:gemini}
   gemini:
