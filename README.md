@@ -270,6 +270,33 @@ POST /api/children/me/training/lessons/2/completion   (아이 토큰)
 - `newBadge`는 이번 완료로 새로 받은 배지가 있을 때 `{id, code, name, sectionId}`로 오고, 없으면 `null`이다. 생애 첫 훈련 1개 완료 시 `준비 새싹`(`FIRST_TRAINING`), 각 섹션 레슨 3개 완료 시 재난별 배지(`튼튼 거북이`, `우산 지킴이`, `불조심 소방관`, `더위 지킴이`)를 1회 지급한다.
 - `LOCKED` 레슨은 `403`(`code`: `LESSON_LOCKED`), 없는 레슨은 `404`(`code`: `LESSON_NOT_FOUND`), 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
+**아이 배지 목록 조회**
+
+아이가 모은 배지와 앞으로 모을 배지 전체(5종)를 진행도와 함께 조회한다.
+
+```
+GET /api/children/me/badges   (아이 토큰)
+→ 200
+[
+  {
+    "id": 1, "code": "FIRST_TRAINING", "name": "준비 새싹",
+    "sectionId": null, "sectionCode": null,
+    "requiredLessonCount": 1, "currentLessonCount": 1,
+    "earned": true, "earnedAt": "2026-11-25T07:50:00.123456Z"
+  },
+  {
+    "id": 2, "code": "EARTHQUAKE_MASTER", "name": "튼튼 거북이",
+    "sectionId": 1, "sectionCode": "EARTHQUAKE",
+    "requiredLessonCount": 3, "currentLessonCount": 1,
+    "earned": false, "earnedAt": null
+  }
+]
+```
+
+- 전체 배지 5종을 `id` 순서대로 돌려주며, 미획득 배지는 `earned: false`, `earnedAt: null`이다.
+- `currentLessonCount`는 해당 배지 조건에 대해 완료한 레슨 수이며, 진행 바 표시를 위해 `requiredLessonCount`를 넘지 않는다.
+- 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
+
 **프론트엔드에서 지킬 것**
 
 - `/api/auth/**`(가입, 로그인)에는 토큰을 붙이지 않는다. 잘못되거나 만료된 토큰이 붙어 있으면 열린 주소라도 `401`(`UNAUTHORIZED`)이 난다.
