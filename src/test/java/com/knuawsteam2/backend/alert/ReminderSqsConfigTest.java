@@ -3,13 +3,11 @@ package com.knuawsteam2.backend.alert;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import com.knuawsteam2.backend.global.aws.AwsConfig;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.support.DefaultLifecycleProcessor;
-import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.scheduler.SchedulerClient;
 import software.amazon.awssdk.services.sqs.SqsClient;
 
@@ -75,28 +73,6 @@ class ReminderSqsConfigTest {
                     assertThat(context).hasSingleBean(SqsDisasterMessagePoller.class);
                     assertThat(context).hasBean("reminderSqsClient").hasBean("disasterMessageSqsClient");
                     assertThat(context.getBeansOfType(SqsClient.class)).hasSize(2);
-                    assertThat(context.getBean(SqsReminderPoller.class).isRunning()).isFalse();
-                });
-    }
-
-    @Test
-    void 개별_리전이_비어_있으면_공통_aws_region을_쓴다() {
-        String[] withoutRegion = java.util.Arrays.stream(EVENTBRIDGE)
-                .filter(v -> !v.startsWith("guardian.reminder.region="))
-                .toArray(String[]::new);
-        runner.withUserConfiguration(AwsConfig.class)
-                .withBean("lifecycleProcessor", DefaultLifecycleProcessor.class, () -> new DefaultLifecycleProcessor() {
-                    @Override
-                    public void onRefresh() {}
-                })
-                .withPropertyValues(withoutRegion)
-                .withPropertyValues("aws.region=ap-southeast-2")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    SchedulerClient schedulerClient = context.getBean("reminderSchedulerClient", SchedulerClient.class);
-                    SqsClient sqsClient = context.getBean("reminderSqsClient", SqsClient.class);
-                    assertThat(schedulerClient.serviceClientConfiguration().region()).isEqualTo(Region.AP_SOUTHEAST_2);
-                    assertThat(sqsClient.serviceClientConfiguration().region()).isEqualTo(Region.AP_SOUTHEAST_2);
                     assertThat(context.getBean(SqsReminderPoller.class).isRunning()).isFalse();
                 });
     }

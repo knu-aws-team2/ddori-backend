@@ -493,7 +493,7 @@ python -m tools.make_replay_samples            # --since YYYYMMDD, --out 경로,
 |---|---|---|---|
 | `DISASTER_SQS_ENABLED` | `disaster-message.sqs.enabled` | `false` | `true`면 서버가 뜰 때 수신을 시작한다. |
 | `DISASTER_SQS_QUEUE_URL` | `disaster-message.sqs.queue-url` | 없음 | 켤 때 없으면 서버가 뜨지 않는다. |
-| `AWS_REGION` | `disaster-message.sqs.region` | 없음 | 비우면 공통 `aws.region`을 따르고, 그 값도 없으면 AWS SDK가 리전을 알아서 찾는다. (EC2 메타데이터 등) |
+| `AWS_REGION` | `disaster-message.sqs.region` | 없음 | 비우면 AWS SDK가 리전을 알아서 찾는다. (EC2 메타데이터 등) |
 
 자격 증명은 AWS SDK 기본 방식으로 찾는다. EC2에서는 인스턴스 역할에 큐의 `sqs:ReceiveMessage`, `sqs:DeleteMessage` 권한을 준다.
 

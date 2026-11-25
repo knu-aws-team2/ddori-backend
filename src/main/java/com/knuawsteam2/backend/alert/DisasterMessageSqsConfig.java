@@ -1,8 +1,6 @@
 package com.knuawsteam2.backend.alert;
 
-import com.knuawsteam2.backend.global.aws.AwsProperties;
 import jakarta.validation.Validator;
-import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,24 +22,16 @@ import tools.jackson.databind.json.JsonMapper;
 public class DisasterMessageSqsConfig {
 
     @Bean
-    SqsClient disasterMessageSqsClient(
-            DisasterMessageSqsProperties properties, ObjectProvider<AwsProperties> awsPropertiesProvider) {
+    SqsClient disasterMessageSqsClient(DisasterMessageSqsProperties properties) {
         if (properties.queueUrl() == null || properties.queueUrl().isBlank()) {
             throw new IllegalStateException(
                     "disaster-message.sqs.enabled=true이면 disaster-message.sqs.queue-url(DISASTER_SQS_QUEUE_URL)이 필요하다.");
         }
         SqsClientBuilder builder = SqsClient.builder();
-        resolveRegion(properties.region(), awsPropertiesProvider).ifPresent(builder::region);
-        return builder.build();
-    }
-
-    private static Optional<Region> resolveRegion(
-            String configuredRegion, ObjectProvider<AwsProperties> awsPropertiesProvider) {
-        if (configuredRegion != null && !configuredRegion.isBlank()) {
-            return Optional.of(Region.of(configuredRegion.trim()));
+        if (properties.region() != null && !properties.region().isBlank()) {
+            builder.region(Region.of(properties.region()));
         }
-        AwsProperties awsProperties = awsPropertiesProvider.getIfAvailable();
-        return awsProperties != null ? awsProperties.configuredRegion() : Optional.empty();
+        return builder.build();
     }
 
     @Bean
