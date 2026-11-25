@@ -30,10 +30,8 @@ dependencies {
     implementation platform('software.amazon.awssdk:bom:2.59.7')
     implementation 'software.amazon.awssdk:sqs'
     implementation 'software.amazon.awssdk:scheduler'
-    implementation 'software.amazon.awssdk:bedrockruntime'
     implementation 'software.amazon.awssdk:bedrockagentruntime'
     runtimeOnly 'software.amazon.awssdk:signin'
-    implementation 'software.amazon.bedrock:aws-bedrock-token-generator:1.1.0'
     compileOnly 'org.projectlombok:lombok'
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
