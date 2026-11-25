@@ -132,10 +132,11 @@ Resources:
               HTTPPort: 8080
               # CloudFront → EC2 구간은 HTTP다. 보안 그룹으로 CloudFront에서 오는 요청만 받는다.
               OriginProtocolPolicy: http-only
-              # 서버 응답을 기다리는 시간(초). 기본값 30, 할당량 상향 없이 올릴 수 있는 최대 60.
-              # 관리자 훈련 문제 생성(#44)은 보통 15~20초지만 Vertex AI 재시도가 겹치면 30초를 넘는다.
+              # 서버 응답을 기다리는 시간(초). 기본값 30.
+              # 60으로 올리는 스택 업데이트(#76)는 CloudFront가 거부해 롤백됐다. 그래서 배포된 값과 맞춰 30으로 둔다.
+              # 관리자 훈련 문제 생성(#44)은 실측 12~14초라 30초 안에 들어온다. Vertex AI 재시도가 겹치면 넘을 수 있다.
               # SSE는 이보다 짧은 간격으로 heartbeat를 보내야 한다.
-              OriginReadTimeout: 60
+              OriginReadTimeout: 30
         # 지금은 모든 경로를 EC2로 보낸다. frontend를 배포할 때 기본 경로를 S3로 바꾸고 /api/* 등만 EC2로 보낸다.
         DefaultCacheBehavior:
           TargetOriginId: app-server
