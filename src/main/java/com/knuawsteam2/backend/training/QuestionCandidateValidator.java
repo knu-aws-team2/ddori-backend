@@ -4,9 +4,11 @@ import com.knuawsteam2.backend.global.aws.RetrievedChunk;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -19,6 +21,7 @@ public class QuestionCandidateValidator {
     static final int MAX_OPTION_LENGTH = 30;
     static final int MAX_EXPLANATION_LENGTH = 50;
     static final int MIN_QUOTE_LENGTH = 10;
+    static final int MAX_SOURCE_ID_LENGTH = 100;
 
     /** 가운데점류, 불릿, 줄표. 소스에는 이스케이프로만 적는다. */
     private static final String FORBIDDEN_CHARACTERS =
@@ -42,7 +45,6 @@ public class QuestionCandidateValidator {
         }
 
         List<RetrievedChunk> safeChunks = chunks == null ? List.of() : chunks;
-        List<RetrievedChunk> found = new ArrayList<>();
         List<String> normalizedQuotes = new ArrayList<>();
         for (String quote : quotes) {
             String normalized = normalizeForMatch(quote);
@@ -54,36 +56,60 @@ public class QuestionCandidateValidator {
             }
             normalizedQuotes.add(normalized);
         }
+        List<RetrievedChunk> usable = safeChunks.stream().filter(c -> c != null && c.text() != null).toList();
+        List<String> chunkTexts = usable.stream().map(c -> normalizeForMatch(c.text())).toList();
+        // 인용문마다 (sourceUri -> 그 출처에서 찾은 가장 높은 점수). 출처가 null인 조각은 넣지 않는다.
+        List<Map<String, Double>> perQuote = new ArrayList<>();
         for (String normalized : normalizedQuotes) {
-            Optional<RetrievedChunk> best = safeChunks.stream()
-                    .filter(c -> c != null && c.text() != null && normalizeForMatch(c.text()).contains(normalized))
-                    .max(Comparator.comparingDouble(RetrievedChunk::score));
-            if (best.isEmpty()) {
+            Map<String, Double> best = new HashMap<>();
+            boolean foundAny = false;
+            for (int i = 0; i < usable.size(); i++) {
+                if (!chunkTexts.get(i).contains(normalized)) {
+                    continue;
+                }
+                foundAny = true;
+                RetrievedChunk chunk = usable.get(i);
+                if (chunk.sourceUri() != null) {
+                    best.merge(chunk.sourceUri(), chunk.score(), Math::max);
+                }
+            }
+            if (!foundAny) {
                 return QuestionCheckResult.rejected(RejectionReason.SOURCE_QUOTE_NOT_FOUND);
             }
-            found.add(best.get());
+            perQuote.add(best);
         }
 
-        if (found.stream().anyMatch(c -> c.sourceUri() == null)) {
+        String uri = null;
+        double score = 0;
+        for (String candidateUri : perQuote.get(0).keySet()) {
+            if (!perQuote.stream().allMatch(m -> m.containsKey(candidateUri))) {
+                continue;
+            }
+            double candidateScore = perQuote.stream().mapToDouble(m -> m.get(candidateUri)).max().orElse(0);
+            if (uri == null || candidateScore > score) {
+                uri = candidateUri;
+                score = candidateScore;
+            }
+        }
+        if (uri == null) {
+            boolean anyKnown = perQuote.stream().anyMatch(m -> !m.isEmpty());
+            return QuestionCheckResult.rejected(
+                    anyKnown ? RejectionReason.MIXED_SOURCES : RejectionReason.SOURCE_UNKNOWN);
+        }
+        String sourceId = uri.substring(uri.lastIndexOf('/') + 1);
+        if (sourceId.isBlank() || sourceId.codePointCount(0, sourceId.length()) > MAX_SOURCE_ID_LENGTH) {
             return QuestionCheckResult.rejected(RejectionReason.SOURCE_UNKNOWN);
         }
-        Set<String> uris = new HashSet<>();
-        found.forEach(c -> uris.add(c.sourceUri()));
-        if (uris.size() > 1) {
-            return QuestionCheckResult.rejected(RejectionReason.MIXED_SOURCES);
-        }
-        RetrievedChunk top = found.stream().max(Comparator.comparingDouble(RetrievedChunk::score)).get();
-        String uri = top.sourceUri();
         QuestionCandidate candidate = new QuestionCandidate(
                 question.type(),
                 question.question(),
                 List.copyOf(question.options()),
                 List.copyOf(question.answer()),
                 question.explanation(),
-                uri.substring(uri.lastIndexOf('/') + 1),
+                sourceId,
                 uri,
                 String.join("\n", quotes),
-                top.score());
+                score);
         return QuestionCheckResult.accepted(candidate);
     }
 

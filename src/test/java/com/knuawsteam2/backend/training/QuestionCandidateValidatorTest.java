@@ -1,6 +1,7 @@
 package com.knuawsteam2.backend.training;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.knuawsteam2.backend.global.aws.RetrievedChunk;
 import java.util.List;
@@ -157,7 +158,7 @@ class QuestionCandidateValidatorTest {
     }
 
     @Test
-    void 금지_문자가_인용문에만_있고_조각에도_있으면_통과한다() {
+    void 금지_문자는_인용문에는_검사하지_않는다() {
         String text = "탁자 아래로 들어가\u00B7몸을 보호합니다";
         GeneratedQuestion q = withQuotes(mc(), List.of("탁자 아래로 들어가\u00B7몸을 보호합니다"));
         assertThat(check(q, new RetrievedChunk(text, "s3://b/a.md", 0.5)).isAccepted()).isTrue();
@@ -242,6 +243,53 @@ class QuestionCandidateValidatorTest {
         QuestionCandidate c = check(ordering(List.of(QUOTE, QUOTE2, QUOTE3)), a, b).candidate();
         assertThat(c.sourceQuote()).isEqualTo(QUOTE + "\n" + QUOTE2 + "\n" + QUOTE3);
         assertThat(c.relevanceScore()).isEqualTo(0.8);
+    }
+
+    @Test
+    void 출처_ID가_비었거나_100자를_넘으면_거절한다() {
+        assertThat(check(mc(), new RetrievedChunk(TEXT, "s3://b/dir/", 0.9)).reason())
+                .isEqualTo(RejectionReason.SOURCE_UNKNOWN);
+        assertThat(check(mc(), new RetrievedChunk(TEXT, "s3://b/" + "a".repeat(101), 0.9)).reason())
+                .isEqualTo(RejectionReason.SOURCE_UNKNOWN);
+        assertThat(check(mc(), new RetrievedChunk(TEXT, "s3://b/" + "a".repeat(100), 0.9)).isAccepted()).isTrue();
+    }
+
+    @Test
+    void 순서_문제는_모든_인용문을_담은_단일_출처를_고른다() {
+        String t1 = "몸을 보호하고 탁자 다리를 꼭 잡습니다";
+        String t2 = "전기와 가스를 차단하고 문을 엽니다";
+        RetrievedChunk x = new RetrievedChunk(t1, "s3://b/x.md", 0.9);
+        RetrievedChunk y1 = new RetrievedChunk(t1, "s3://b/y.md", 0.5);
+        RetrievedChunk y2 = new RetrievedChunk(t2, "s3://b/y.md", 0.4);
+        QuestionCandidate c = check(ordering(List.of(t1, t2)), x, y1, y2).candidate();
+        assertThat(c.sourceUri()).isEqualTo("s3://b/y.md");
+        assertThat(c.relevanceScore()).isEqualTo(0.5);
+    }
+
+    @Test
+    void 조각이_null이거나_비어_있으면_인용문을_못_찾는다() {
+        assertThat(validator.check(mc(), null).reason()).isEqualTo(RejectionReason.SOURCE_QUOTE_NOT_FOUND);
+        assertThat(validator.check(mc(), List.of()).reason()).isEqualTo(RejectionReason.SOURCE_QUOTE_NOT_FOUND);
+    }
+
+    @Test
+    void 순서_문제의_인용문_하나가_짧으면_거절한다() {
+        assertThat(check(ordering(List.of(QUOTE, "탁자 아래로")), CHUNK).reason())
+                .isEqualTo(RejectionReason.SOURCE_QUOTE_TOO_SHORT);
+    }
+
+    @Test
+    void 순서_정답이_같은_크기여도_중복이_있으면_형식_오류다() {
+        GeneratedQuestion base = ordering(List.of(QUOTE));
+        assertThat(check(withOptions(base, List.of("가", "나", "다"), List.of("가", "가", "나")), CHUNK).reason())
+                .isEqualTo(RejectionReason.INVALID_FORMAT);
+    }
+
+    @Test
+    void 돌려주는_후보의_리스트는_수정할_수_없다() {
+        QuestionCandidate c = check(mc(), CHUNK).candidate();
+        assertThatThrownBy(() -> c.options().add("x")).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> c.answer().add("x")).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
