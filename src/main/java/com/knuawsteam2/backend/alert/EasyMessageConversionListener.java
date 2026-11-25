@@ -30,27 +30,33 @@ public class EasyMessageConversionListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAlertCreated(DisasterAlertCreatedEvent event) {
         Long alertId = event.alertId();
+        long startNanos = System.nanoTime();
         try {
             EasyMessage easyMessage = converter.convert(event.message());
             validator.validate(event.message().message(), easyMessage);
-            checkGuardrail(event.message().message(), easyMessage);
+            boolean guardrailChecked = checkGuardrail(event.message().message(), easyMessage);
             // 검사한 형태 그대로 저장하도록 공백을 정리한 복사본을 넘긴다.
             disasterAlertService.completeConversion(alertId, easyMessage.normalized(), converter.name());
+            // 운영에서 변환이 실제로 됐는지 로그로 알 수 있게 남긴다. 문장 내용은 남기지 않는다.
+            log.info("쉬운 말 변환 완료 alertId={} converter={} guardrail={} elapsedMs={}",
+                    alertId, converter.name(), guardrailChecked, (System.nanoTime() - startNanos) / 1_000_000);
         } catch (Exception e) {
             log.warn("쉬운 말 변환 실패 alertId={} cause={}: {}", alertId, e.getClass().getSimpleName(), e.getMessage());
             markFailed(alertId);
         }
     }
 
-    private void checkGuardrail(String original, EasyMessage easyMessage) {
+    /** Guardrail로 검사했으면 true, Guardrail이 꺼져 있어 건너뛰었으면 false. 막히면 예외. */
+    private boolean checkGuardrail(String original, EasyMessage easyMessage) {
         BedrockGuardrailClient guardrail = guardrailProvider.getIfAvailable();
         if (guardrail == null) {
-            return;
+            return false;
         }
         GuardrailResult result = guardrail.checkGrounded(original, GUARDRAIL_QUERY, easyMessage.sentence());
         if (result.blocked()) {
             throw new EasyMessageConversionException("Guardrail이 막았다. reasons=" + result.reasons());
         }
+        return true;
     }
 
     private void markFailed(Long alertId) {
