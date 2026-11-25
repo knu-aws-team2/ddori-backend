@@ -29,6 +29,6 @@ class EasyMessagePromptTest {
 
         assertThat(instruction).contains("90자 이내", "하나도 빼지 마", "원문에 없는 행동", "\"~해요\" 체");
         assertThat(instruction).doesNotContain("80자");
-        assertThat(instruction).contains("중간점(·)과 긴 줄표(—)는 쓰지 마");
+        assertThat(instruction).contains("중간점(\u00B7)과 긴 줄표(\u2014)는 쓰지 마");
     }
 }
