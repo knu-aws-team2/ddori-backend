@@ -64,7 +64,7 @@ class EasyMessageConversionIntegrationTest {
 
     private void send(String serialNumber, int expectedStatus) throws Exception {
         mockMvc.perform(post(URL)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtIssuer.issueAccessToken(1L, Role.GUARDIAN))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtIssuer.issueAccessToken(1L, Role.ADMIN))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(serialNumber)))
                 .andExpect(status().is(expectedStatus));

@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.knuawsteam2.backend.TestcontainersConfiguration;
+import com.knuawsteam2.backend.account.Admin;
+import com.knuawsteam2.backend.account.AdminRepository;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +32,12 @@ class SecurityConfigTest {
 
     @Autowired
     JwtEncoder jwtEncoder;
+
+    @Autowired
+    JwtIssuer jwtIssuer;
+
+    @Autowired
+    AdminRepository adminRepository;
 
     @Test
     void 허용_목록에_없는_주소를_로그인_없이_부르면_401과_UNAUTHORIZED를_돌려준다() throws Exception {
@@ -172,6 +180,76 @@ class SecurityConfigTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void 관리자_API는_토큰이_없으면_401() throws Exception {
+        mockMvc.perform(get("/api/admin/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 보호자_토큰으로_관리자_API를_부르면_403() throws Exception {
+        mockMvc.perform(get("/api/admin/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWith("1", Role.GUARDIAN.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void 아이_토큰으로_관리자_API를_부르면_403() throws Exception {
+        mockMvc.perform(get("/api/admin/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWith("1", Role.CHILD.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void 관리자_토큰으로_관리자_API를_부를_수_있다() throws Exception {
+        Admin admin = adminRepository.findByLoginId("testadmin").orElseThrow();
+
+        mockMvc.perform(get("/api/admin/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtIssuer.issueAccessToken(admin.getId(), Role.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(admin.getId()))
+                .andExpect(jsonPath("$.loginId").value("testadmin"));
+    }
+
+    @Test
+    void 관리자_토큰인데_계정이_없으면_401() throws Exception {
+        mockMvc.perform(get("/api/admin/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWith("999999999", Role.ADMIN.name())))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 관리자_토큰으로_보호자_API를_부르면_403() throws Exception {
+        String adminToken = tokenWith("1", Role.ADMIN.name());
+
+        mockMvc.perform(get("/api/guardians/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        mockMvc.perform(get("/api/guardians/me/events").header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void 관리자_토큰으로_아이_API를_부르면_403() throws Exception {
+        mockMvc.perform(get("/api/children/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenWith("1", Role.ADMIN.name())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void 관리자_로그인은_토큰_없이_부를_수_있다() throws Exception {
+        mockMvc.perform(post("/api/auth/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"loginId\": \"testadmin\", \"password\": \"test-admin-pass1\"}"))
+                .andExpect(status().isOk());
     }
 
     private String tokenWith(String subject, String role) {

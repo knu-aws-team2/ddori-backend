@@ -102,9 +102,17 @@ Authorization: Bearer eyJ...
 
 - 토큰은 HS256으로 서명한다. 유효기간은 보호자 `jwt.access-token-expiry`(기본 24시간), 아이 `jwt.child-access-token-expiry`(기본 30일)다. 아이 토큰은 재난이 났을 때 로그아웃돼 있지 않게 길게 둔다. refresh token은 아직 없다.
 - 서명 키는 환경변수 `JWT_SECRET`(32바이트 이상, Base64)으로 넣는다. 기본값이 없어서, 로컬에서는 `.env`에 넣어야 서버가 뜬다. 키가 없거나 32바이트보다 짧으면 서버가 뜨지 않는다. 만드는 법: `openssl rand -base64 32`
-- 토큰의 `sub`는 사용자 id, `role`은 역할(`GUARDIAN` 또는 `CHILD`)이다. 보호자 1번과 아이 1번은 `role`로 구분한다. 컨트롤러에서는 `@AuthenticationPrincipal Jwt jwt`로 받아 `JwtSubjects.userId(jwt)`로 id를 꺼낸다. `sub`가 숫자가 아니면 `401`(`UNAUTHORIZED`)이다. 요청 값으로 id를 받지 않는다.
+- 토큰의 `sub`는 사용자 id, `role`은 역할(`GUARDIAN`, `CHILD`, `ADMIN`)이다. 보호자 1번과 아이 1번과 관리자 1번은 `role`로 구분한다. 컨트롤러에서는 `@AuthenticationPrincipal Jwt jwt`로 받아 `JwtSubjects.userId(jwt)`로 id를 꺼낸다. `sub`가 숫자가 아니면 `401`(`UNAUTHORIZED`)이다. 요청 값으로 id를 받지 않는다. 사용자 id(`sub`)를 쓰는 API는 역할 경로(`/api/guardians/**`, `/api/children/**`, `/api/admin/**`) 아래에 둔다.
 - 로그인 실패는 아이디가 없을 때와 비밀번호가 틀릴 때 모두 `401`(`code`: `INVALID_CREDENTIALS`)이다.
-- 역할마다 부를 수 있는 경로는 `SecurityConfig`에서 `hasRole`로 막는다. 지금은 `/api/guardians/**`를 `GUARDIAN`만, `/api/children/**`를 `CHILD`만 부를 수 있다. 시연용 모의 재난문자 API(`/api/mock/**`)도 `GUARDIAN`만 부른다. 배포 서버에서 아무나 알림을 만들고 쉬운 말 변환 호출을 일으키지 못하게 막는다. 역할이 맞지 않으면 `403`(`code`: `FORBIDDEN`)이다.
+- 역할마다 부를 수 있는 경로는 `SecurityConfig`에서 `hasRole`로 막는다. 지금은 `/api/guardians/**`를 `GUARDIAN`만, `/api/children/**`를 `CHILD`만, `/api/admin/**`를 `ADMIN`만 부를 수 있다. 시연용 모의 재난문자 API(`/api/mock/**`)도 `ADMIN`만 부른다. 배포 서버에서 아무나 알림을 만들고 쉬운 말 변환 호출을 일으키지 못하게 막는다. 역할이 맞지 않으면 `403`(`code`: `FORBIDDEN`)이다.
+
+**관리자 로그인**
+
+관리자는 가입 API가 없다. 서버를 띄울 때 설정한 아이디와 비밀번호로 계정을 만든다. 로그인은 `POST /api/auth/admin/login`(`{"loginId", "password"}`)이고 응답은 보호자와 같다. 토큰으로 `GET /api/admin/me`를 부르면 `{"id", "loginId"}`를 돌려준다.
+
+- 로컬은 `.env`에 `ADMIN_LOGIN_ID`(영문 소문자와 숫자 4~20자)와 `ADMIN_PASSWORD`(공백 없는 8~64자)를 넣고 서버를 시작한다. 둘 다 넣거나 둘 다 비워야 하고, 비워 두면 관리자를 만들지 않는다.
+- 배포 서버는 Parameter Store `/dodam/backend/`에 `ADMIN_LOGIN_ID`(String)와 `ADMIN_PASSWORD`(SecureString)를 넣고 서비스를 재시작한다.
+- 비밀번호를 바꾸려면 `ADMIN_PASSWORD` 값을 바꾸고 재시작한다. 설정을 지워도 이미 만든 계정은 남는다.
 
 **아이 로그인**
 
@@ -402,7 +410,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
   ```
 
 - Spring Boot 수신: `gradlew build`에 메시지 변환과 서비스 호출 테스트(`SqsDisasterMessageHandlerTest`, `SqsDisasterMessagePollerTest`)가 들어 있다. AWS 없이 돈다.
-- 알림이 만들어지는 흐름은 SQS 없이 모의 재난문자 API로 확인한다. 보호자로 로그인한 토큰을 붙여 부른다. SQS 수신도 같은 서비스 메서드를 부른다.
+- 알림이 만들어지는 흐름은 SQS 없이 모의 재난문자 API로 확인한다. 관리자로 로그인한 토큰을 붙여 부른다. SQS 수신도 같은 서비스 메서드를 부른다.
 
 ## 무응답 재알림
 
@@ -462,6 +470,8 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `DB_USERNAME`, `DB_PASSWORD` | RDS가 관리하는 Secrets Manager 비밀 |
 | `JWT_SECRET` | Parameter Store `/dodam/backend/JWT_SECRET` (SecureString) |
 | `GEMINI_API_KEY` | Parameter Store `/dodam/backend/GEMINI_API_KEY` (SecureString) |
+| `ADMIN_LOGIN_ID` | Parameter Store `/dodam/backend/ADMIN_LOGIN_ID` (String) |
+| `ADMIN_PASSWORD` | Parameter Store `/dodam/backend/ADMIN_PASSWORD` (SecureString) |
 | `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String) |
 | `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
 | `REMINDER_*` | Parameter Store `/dodam/backend/REMINDER_*` (String). 값과 순서는 위 [무응답 재알림](#무응답-재알림)과 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. |
