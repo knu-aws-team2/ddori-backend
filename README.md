@@ -213,6 +213,39 @@ GET /api/children/me/training/sections    (아이 토큰)
 - 레슨 상태(`status`)는 DB에 저장하지 않고 아이의 완료 기록으로 계산한다: 완료한 레슨은 `COMPLETED`, 아직 완료하지 않은 레슨 중 가장 앞선 단계는 `AVAILABLE`, 그 뒤는 `LOCKED`다.
 - 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
+**아이 훈련 레슨 문제 조회**
+
+아이는 잠금이 풀린 레슨의 문제 4개를 정답·해설과 함께 조회한다. 채점과 틀린 문제 다시 풀기는 프론트엔드가 처리한다.
+
+```
+GET /api/children/me/training/lessons/2   (아이 토큰)
+→ 200
+{
+  "id": 2, "sectionId": 1, "sectionCode": "EARTHQUAKE",
+  "step": 2, "title": "밖으로 나갈 때", "status": "AVAILABLE",
+  "questions": [
+    {
+      "id": 5, "questionOrder": 1, "type": "OX",
+      "question": "지진이 나면 엘리베이터를 타고 나가요.",
+      "options": ["O", "X"], "answer": ["X"],
+      "explanation": "엘리베이터가 멈출 수 있어 계단으로 가요."
+    },
+    {
+      "id": 8, "questionOrder": 4, "type": "ORDERING",
+      "question": "지진이 났을 때 행동 순서를 맞춰 보세요.",
+      "options": ["넓은 곳으로 가요", "책상 밑으로 들어가요", "계단으로 밖으로 나가요"],
+      "answer": ["책상 밑으로 들어가요", "계단으로 밖으로 나가요", "넓은 곳으로 가요"],
+      "explanation": "몸을 지키고 계단으로 나와 넓은 곳으로 가요."
+    }
+  ]
+}
+```
+
+- 문제 유형은 `OX`, `MULTIPLE_CHOICE`, `ORDERING`이다. `answer`는 `options`에 있는 문자열 그대로이며, `ORDERING`은 올바른 순서대로 담긴다.
+- 정답 위치가 드러나지 않게 `MULTIPLE_CHOICE`와 `ORDERING`의 `options`는 내려줄 때 서버에서 섞는다. `ORDERING`은 `options`가 `answer`와 다른 순서로 내려가도록 보장한다. `OX`는 `["O", "X"]` 순서를 유지한다.
+- `AVAILABLE`과 `COMPLETED`(다시 풀기) 레슨만 조회할 수 있다. `LOCKED` 레슨은 `403`(`code`: `LESSON_LOCKED`), 없는 레슨은 `404`(`code`: `LESSON_NOT_FOUND`)이다.
+- 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
+
 **프론트엔드에서 지킬 것**
 
 - `/api/auth/**`(가입, 로그인)에는 토큰을 붙이지 않는다. 잘못되거나 만료된 토큰이 붙어 있으면 열린 주소라도 `401`(`UNAUTHORIZED`)이 난다.
