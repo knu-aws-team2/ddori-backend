@@ -356,6 +356,35 @@ data:{"alertId":3,"childId":11,"remindCount":1,"maxRemindCount":2,"remindedAt":"
 
 요청 객체나 예외 메시지(`e.getMessage()`)를 로그로 남길 때는 비밀번호 같은 입력값이 들어가지 않는지 확인한다.
 
+## AWS SDK 설정과 로컬 자격 증명
+
+AWS 호출에는 코드에 액세스 키를 넣지 않고 AWS SDK 기본 자격 증명 체인(`DefaultCredentialsProvider`)을 쓴다. 로컬은 `aws login`, 배포 서버(EC2)는 인스턴스 역할을 사용한다. `software.amazon.awssdk:signin` 런타임 모듈을 포함해 AWS SDK v2(2.59.7)가 `aws login` 세션을 읽는다.
+
+### 로컬 설정 방법
+
+1. AWS CLI 2.32.0 이상을 설치한다.
+2. `aws login`을 실행하고 브라우저에서 팀 AWS Builder ID로 로그인한 뒤 프로젝트를 선택한다.
+3. `aws sts get-caller-identity`로 로그인 상태를 확인한다.
+4. 임시 자격 증명은 최대 12시간 유지된다. 만료되면 `aws login`을 다시 실행한다.
+5. 필요하면 `.env`에 `AWS_REGION=ap-southeast-2`, `AWS_BEDROCK_ENABLED=true`(또는 `AWS_BEDROCK_MANTLE_ENABLED=true`)를 넣는다.
+
+### 환경변수
+
+| 환경변수 | 설정 | 기본값 | 설명 |
+|---|---|---|---|
+| `AWS_REGION` | `aws.region` | 없음 | 공통 AWS 리전(시드니는 `ap-southeast-2`). 비우면 `~/.aws/config` 기본 리전이나 EC2 메타데이터 등 AWS SDK 기본 리전 체인을 따른다. |
+| `AWS_BEDROCK_ENABLED` | `aws.bedrock.enabled` | `false` | `true`면 `BedrockRuntimeClient`와 `BedrockAgentRuntimeClient` 빈을 등록한다. |
+| `AWS_BEDROCK_CONNECT_TIMEOUT` | `aws.bedrock.connect-timeout` | `5s` | Bedrock·Mantle 클라이언트 연결 제한 시간. 0보다 커야 한다. |
+| `AWS_BEDROCK_READ_TIMEOUT` | `aws.bedrock.read-timeout` | `25s` | Bedrock·Mantle 클라이언트 응답 대기 제한 시간. 0보다 커야 한다. |
+| `AWS_BEDROCK_MANTLE_ENABLED` | `aws.bedrock.mantle.enabled` | `false` | `true`면 Bedrock Mantle(OpenAI 호환) `RestClient`(`mantleRestClient`) 빈을 등록한다. |
+| `AWS_BEDROCK_MANTLE_BASE_URL` | `aws.bedrock.mantle.base-url` | 없음 | Mantle 엔드포인트 URL. 비우면 `https://bedrock-mantle.{region}.api.aws/v1`을 쓴다. |
+| `AWS_BEARER_TOKEN_BEDROCK` | `aws.bedrock.mantle.api-key` | 없음 | Mantle 정적 Bearer 토큰. 비우면 AWS SDK 기본 자격 증명 체인으로 단기 토큰을 자동 발급한다. |
+| `AWS_BEDROCK_MANTLE_TOKEN_EXPIRY` | `aws.bedrock.mantle.token-expiry` | `15m` | 자동 발급되는 Mantle 단기 토큰 유효 시간. 0보다 크고 12시간 이하여야 한다. |
+
+### 테스트와 CI
+
+Bedrock과 Mantle 클라이언트는 기본값이 꺼져(`false`) 있어서 AWS 자격 증명이나 리전 없이 `gradlew build`가 통과한다.
+
 ## 재난문자 수집
 
 EventBridge Scheduler가 수집 Lambda를 실행한다. 주기는 Scheduler 설정을 따르고, 배포된 스택의 일정은 기본으로 꺼져 있다([infra/README.md](infra/README.md#수집-스택-dodam-collector)). Lambda는 재난문자 API에서 최근 문자를 가져와 문자마다 SQS 메시지 1개로 넣는다. Spring Boot는 SQS에서 메시지를 받아 모의 재난문자 API(`POST /api/mock/disaster-messages`)와 같은 `DisasterAlertService.receive`로 넘긴다.
@@ -452,7 +481,7 @@ python -m tools.make_replay_samples            # --since YYYYMMDD, --out 경로,
 |---|---|---|---|
 | `DISASTER_SQS_ENABLED` | `disaster-message.sqs.enabled` | `false` | `true`면 서버가 뜰 때 수신을 시작한다. |
 | `DISASTER_SQS_QUEUE_URL` | `disaster-message.sqs.queue-url` | 없음 | 켤 때 없으면 서버가 뜨지 않는다. |
-| `AWS_REGION` | `disaster-message.sqs.region` | 없음 | 비우면 AWS SDK가 리전을 알아서 찾는다. (EC2 메타데이터 등) |
+| `AWS_REGION` | `disaster-message.sqs.region` | 없음 | 비우면 공통 `aws.region`을 따르고, 그 값도 없으면 AWS SDK가 리전을 알아서 찾는다. (EC2 메타데이터 등) |
 
 자격 증명은 AWS SDK 기본 방식으로 찾는다. EC2에서는 인스턴스 역할에 큐의 `sqs:ReceiveMessage`, `sqs:DeleteMessage` 권한을 준다.
 
@@ -535,6 +564,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String) |
 | `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
 | `REMINDER_*` | Parameter Store `/dodam/backend/REMINDER_*` (String). 값과 순서는 위 [무응답 재알림](#무응답-재알림)과 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. |
+| `AWS_BEDROCK_*` | Parameter Store `/dodam/backend/AWS_BEDROCK_*` (String). 값 설명은 위 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다. `AWS_REGION`은 systemd 유닛이 `ap-southeast-2`로 주입하고, Mantle 정적 키(`AWS_BEARER_TOKEN_BEDROCK`)를 따로 둘 때만 `SecureString`으로 넣는다. |
 
 `/dodam/backend/` 아래 파라미터 이름이 그대로 환경 변수 이름이 된다. 이름은 대문자, 숫자, `_`만 쓴다. 비밀 값은 `SecureString`, 아닌 값은 `String`으로 만든다.
 
