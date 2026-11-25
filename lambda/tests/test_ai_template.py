@@ -33,6 +33,19 @@ def test_데이터_소스는_문서_버킷을_관리형_커넥터로_읽는다(a
     assert params["connectionConfiguration"]["bucketArn"] == {"Fn::GetAtt": ["DocsBucket", "Arn"]}
 
 
+def test_데이터_소스는_미디어_추출을_끄고_파일_크기_제한이_허용_범위다(ai_template):
+    # 미디어 추출을 끄면 maxFileSizeInMegaBytes는 1~500이어야 한다. 콘솔 기본값 10240이면 데이터 소스 생성이 400으로 실패한다.
+    config = resources(ai_template)["DocsDataSource"]["Properties"]["DataSourceConfiguration"]
+    connector = config["ManagedKnowledgeBaseConnectorConfiguration"]
+    media = connector["MediaExtractionConfiguration"]
+
+    assert 1 <= int(connector["ConnectorParameters"]["filterConfiguration"]["maxFileSizeInMegaBytes"]) <= 500
+    assert media["ImageExtractionConfiguration"]["ImageExtractionStatus"] == "DISABLED"
+    assert media["AudioExtractionConfiguration"]["AudioExtractionStatus"] == "DISABLED"
+    assert media["VideoExtractionConfiguration"]["VideoExtractionStatus"] == "DISABLED"
+    assert connector["DeletionProtectionConfiguration"]["DeletionProtectionStatus"] == "DISABLED"
+
+
 def test_KB_역할은_이_계정_KB만_맡고_문서_버킷만_읽는다(ai_template):
     props = resources(ai_template)["KnowledgeBaseRole"]["Properties"]
     (trust,) = props["AssumeRolePolicyDocument"]["Statement"]
