@@ -48,6 +48,8 @@ aws:
   region: ${AWS_REGION:}
   bedrock:
     enabled: ${AWS_BEDROCK_ENABLED:false}
+    # infra/ai.yaml 이 만든 Parameter Store /dodam/backend/KNOWLEDGE_BASE_ID 를 서버가 같은 이름의 환경변수로 넘긴다.
+    knowledge-base-id: ${KNOWLEDGE_BASE_ID:}
     connect-timeout: ${AWS_BEDROCK_CONNECT_TIMEOUT:5s}
     read-timeout: ${AWS_BEDROCK_READ_TIMEOUT:25s}
 

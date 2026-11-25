@@ -36,6 +36,7 @@ class BedrockClientConfigTest {
     void 활성화하면_리전과_타임아웃이_적용된_클라이언트_빈이_만들어진다() {
         runner.withPropertyValues(
                         "aws.bedrock.enabled=true",
+                        "aws.bedrock.knowledge-base-id=KB12345678",
                         "aws.region=ap-southeast-2",
                         "aws.bedrock.connect-timeout=4s",
                         "aws.bedrock.read-timeout=20s")
@@ -56,7 +57,7 @@ class BedrockClientConfigTest {
 
         runner.withAllowBeanDefinitionOverriding(true)
                 .withBean("awsRegionResolver", AwsRegionResolver.class, () -> missingRegionResolver)
-                .withPropertyValues("aws.bedrock.enabled=true")
+                .withPropertyValues("aws.bedrock.enabled=true", "aws.bedrock.knowledge-base-id=KB12345678")
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure())
@@ -64,6 +65,28 @@ class BedrockClientConfigTest {
                             .isInstanceOf(IllegalStateException.class)
                             .hasMessageContaining("AWS_REGION");
                 });
+    }
+
+    @Test
+    void 켰는데_Knowledge_Base_ID가_비어_있으면_기동에_실패한다() {
+        runner.withPropertyValues("aws.bedrock.enabled=true", "aws.region=ap-southeast-2", "aws.bedrock.knowledge-base-id= ")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .rootCause()
+                            .isInstanceOf(IllegalStateException.class)
+                            .hasMessageContaining("KNOWLEDGE_BASE_ID");
+                });
+    }
+
+    @Test
+    void Knowledge_Base_ID는_앞뒤_공백을_제거해_설정_객체로_노출한다() {
+        runner.withPropertyValues(
+                        "aws.bedrock.enabled=true",
+                        "aws.region=ap-southeast-2",
+                        "aws.bedrock.knowledge-base-id= KB12345678 ")
+                .run(context -> assertThat(context.getBean(AwsBedrockProperties.class).knowledgeBaseId())
+                        .isEqualTo("KB12345678"));
     }
 
     @Test

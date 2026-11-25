@@ -368,14 +368,15 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 2. `aws login`을 실행하고 브라우저에서 팀 AWS 계정의 콘솔 로그인 정보로 로그인한다.
 3. `aws sts get-caller-identity`로 로그인 상태를 확인한다.
 4. CLI 가 임시 자격 증명을 알아서 갱신한다. 로그인 세션이 끝나 만료되면 `aws login`을 다시 실행한다.
-5. 필요하면 `.env`에 `AWS_REGION=ap-southeast-2`, `AWS_BEDROCK_ENABLED=true`를 넣는다.
+5. 필요하면 `.env`에 `AWS_REGION=ap-southeast-2`, `AWS_BEDROCK_ENABLED=true`, `KNOWLEDGE_BASE_ID=<지식 베이스 ID>`를 넣는다.
 
 ### 환경변수
 
 | 환경변수 | 설정 | 기본값 | 설명 |
 |---|---|---|---|
 | `AWS_REGION` | `aws.region` | 없음 | 공통 AWS 리전(시드니는 `ap-southeast-2`). 비우면 `~/.aws/config` 기본 리전이나 EC2 메타데이터 등 AWS SDK 기본 리전 체인을 따른다. |
-| `AWS_BEDROCK_ENABLED` | `aws.bedrock.enabled` | `false` | `true`면 Knowledge Bases 검색용 `BedrockAgentRuntimeClient` 빈을 등록한다. |
+| `AWS_BEDROCK_ENABLED` | `aws.bedrock.enabled` | `false` | `true`면 Knowledge Bases 검색용 `BedrockAgentRuntimeClient` 빈을 등록한다. 켰는데 `KNOWLEDGE_BASE_ID`나 리전을 찾을 수 없으면 서버가 뜨지 않는다. |
+| `KNOWLEDGE_BASE_ID` | `aws.bedrock.knowledge-base-id` | 없음 | 검색(`Retrieve`)에 쓰는 지식 베이스 ID. 서버는 `infra/ai.yaml`이 만든 Parameter Store `/dodam/backend/KNOWLEDGE_BASE_ID`를 같은 이름의 환경변수로 받는다. 기능마다 따로 받지 않고 `AwsBedrockProperties.knowledgeBaseId()`를 쓴다. |
 | `AWS_BEDROCK_CONNECT_TIMEOUT` | `aws.bedrock.connect-timeout` | `5s` | `apiCallTimeout = connectTimeout + readTimeout`으로 합산 적용된다. 0보다 커야 한다. |
 | `AWS_BEDROCK_READ_TIMEOUT` | `aws.bedrock.read-timeout` | `25s` | `apiCallAttemptTimeout = readTimeout`으로 적용된다. 0보다 커야 한다. |
 

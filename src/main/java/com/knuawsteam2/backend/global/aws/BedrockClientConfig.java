@@ -23,6 +23,10 @@ public class BedrockClientConfig {
             AwsBedrockProperties properties,
             AwsRegionResolver regionResolver,
             AwsCredentialsProvider credentialsProvider) {
+        if (properties.knowledgeBaseId() == null || properties.knowledgeBaseId().isBlank()) {
+            throw new IllegalStateException(
+                    "aws.bedrock.enabled=true이면 aws.bedrock.knowledge-base-id(KNOWLEDGE_BASE_ID)가 필요하다.");
+        }
         BedrockAgentRuntimeClientBuilder builder = BedrockAgentRuntimeClient.builder()
                 .credentialsProvider(credentialsProvider)
                 .overrideConfiguration(ClientOverrideConfiguration.builder()
