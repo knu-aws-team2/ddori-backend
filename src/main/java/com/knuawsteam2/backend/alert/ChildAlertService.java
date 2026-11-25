@@ -56,9 +56,7 @@ public class ChildAlertService {
         AlertReplyResponse myReply = alertReplyRepository.findByChildIdAndAlertId(childId, alertId)
                 .map(AlertReplyResponse::from)
                 .orElse(null);
-        AlertReminder reminder = alertReminderRepository
-                .findAllByAlertIdInAndChildIdIn(List.of(alertId), List.of(childId)).stream()
-                .findFirst()
+        AlertReminder reminder = alertReminderRepository.findByAlertIdAndChildId(alertId, childId)
                 .orElse(null);
         List<ActionCardResponse> actionCards = actionCardService.getCards(alert.getDisasterType());
         return new ChildAlertDetailResponse(ChildAlertResponse.from(alert, reminder), myReply, actionCards);
