@@ -30,6 +30,35 @@ class EasyMessageValidatorTest {
         return new EasyMessage("땅이 흔들려요.", terms);
     }
 
+    private void assertAccepted(String original, String sentence) {
+        assertThatCode(() -> validator.validate(original, withSentence(sentence))).doesNotThrowAnyException();
+    }
+
+    private void assertRejected(String original, String sentence) {
+        assertThatThrownBy(() -> validator.validate(original, withSentence(sentence)))
+                .isInstanceOf(EasyMessageConversionException.class);
+    }
+
+    @Test
+    void 밖으로_나가지_말라는_문장은_원문에_없어도_통과한다() {
+        assertAccepted("야외활동 자제 바랍니다", "비가 많이 와요. 밖으로 나가지 말고 집에 있어요.");
+    }
+
+    @Test
+    void 밖으로_나가면_안_된다는_문장은_통과한다() {
+        assertAccepted("야외활동 자제 바랍니다", "밖으로 나가면 안 돼요.");
+    }
+
+    @Test
+    void 밖으로_대피하라는_문장은_원문에_없으면_거절한다() {
+        assertRejected("야외활동 자제 바랍니다", "밖으로 대피해요.");
+    }
+
+    @Test
+    void 원문에_대피만_있고_밖으로는_없을_때_밖으로_대피하라는_문장은_거절한다() {
+        assertRejected("안전한 곳으로 대피 바랍니다", "밖으로 빨리 대피해요.");
+    }
+
     @Test
     void 정상_출력은_통과한다() {
         assertAccepted(new EasyMessage("땅이 흔들려요. 떨어지는 물건을 조심해요.",

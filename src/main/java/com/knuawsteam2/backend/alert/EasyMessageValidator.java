@@ -23,6 +23,8 @@ public class EasyMessageValidator {
     private static final Pattern NUMBER = Pattern.compile("\\d+(\\.\\d+)?");
     private static final Pattern PHONE = Pattern.compile("\\d{2,4}-\\d{3,4}-\\d{4}");
     private static final Pattern HANGUL = Pattern.compile("[가-힣]");
+    private static final Pattern OUTSIDE_NEGATION = Pattern.compile(
+            "밖으로\\s*(?=나가지|나가면\\s*안|가지\\s*말|가지\\s*않|나가는\\s*것도\\s*하지\\s*않)");
     private static final List<String> ACTION_KEYWORDS = List.of(
             "대피", "대피소", "신고", "119", "112", "엘리베이터", "계단", "책상", "탁자",
             "가스", "전기", "창문", "높은 곳", "지하", "밖으로", "실내");
@@ -60,8 +62,10 @@ public class EasyMessageValidator {
                 throw reject("원문에 없는 전화번호가 있다");
             }
         }
+        // "밖으로 나가지 말고" 같은 부정 표현은 새 행동을 시키는 말이 아니므로 검사에서 뺀다.
+        String actionText = OUTSIDE_NEGATION.matcher(sentence).replaceAll("");
         for (String keyword : ACTION_KEYWORDS) {
-            if (containsNew(original, sentence, keyword)) {
+            if (containsNew(original, actionText, keyword)) {
                 throw reject("원문에 없는 행동 안내가 있다: " + keyword);
             }
         }
