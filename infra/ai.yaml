@@ -3,7 +3,7 @@
 # 구성 (docs ADR 0011)
 #   S3(국민행동요령 Markdown) ─동기화─▶ 관리형 Knowledge Base ◀─Retrieve─ EC2(dodam-app)
 #   임베딩, 벡터 저장, 검색은 AWS가 관리한다. 벡터 저장소(S3 Vectors 등)를 따로 두지 않는다.
-#   Guardrail(#35)은 나중에 이 템플릿에 더한다.
+#   쉬운 말 변환 Guardrail(#6)도 이 템플릿에 있다. 기준은 infra/README.md "Guardrail 기준".
 #
 # 배포: dodam-app을 먼저 만든다. 역할을 만들므로 CAPABILITY_IAM이 필요하다.
 #   aws cloudformation deploy --template-file infra/ai.yaml --stack-name dodam-ai \

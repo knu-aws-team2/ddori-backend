@@ -12,7 +12,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 |---|---|---|---|---|
 | `dodam-artifacts` | `artifacts.yaml` | Lambda 코드 zip 버킷 | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
 | `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
-| `dodam-ai` | `ai.yaml` | 관리형 Knowledge Base, 행동요령 문서용 S3, KB 서비스 역할, `/dodam/backend/KNOWLEDGE_BASE_ID` 파라미터, EC2 역할의 `bedrock:Retrieve` 권한. Guardrails는 #35에서 더한다. | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36) | 배포됨 (2026-11-25) |
+| `dodam-ai` | `ai.yaml` | 관리형 Knowledge Base, 행동요령 문서용 S3, KB 서비스 역할, `/dodam/backend/KNOWLEDGE_BASE_ID` 파라미터, EC2 역할의 `bedrock:Retrieve` 권한, 쉬운 말 변환 Guardrail과 `/dodam/backend/GUARDRAIL_ID`, `GUARDRAIL_VERSION` 파라미터, EC2 역할의 `bedrock:ApplyGuardrail` 권한 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36), [#6](https://github.com/knu-aws-team2/backend/issues/6) | 배포됨 (2026-11-25) |
 | `dodam-network` | `network.yaml` | VPC, 퍼블릭·프라이빗 서브넷, 인터넷 게이트웨이, 보안 그룹(앱, DB) | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
@@ -257,6 +257,35 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **KB 서비스 역할:** 콘솔 빠른 생성이 만드는 역할과 같은 권한만 준다. 문서 버킷 목록 조회와 읽기, `AWS/Bedrock/KnowledgeBases` 지표 쓰기다. 이 계정의 Knowledge Base만 맡을 수 있다.
 - **앱 서버 권한:** EC2 역할에 이 KB의 `bedrock:Retrieve`만 붙인다. 파라미터 읽기 권한은 `dodam-db`가 `/dodam/backend/*`에 이미 준다.
 - **문서 버킷:** 다시 올리면 되는 파일이라 `DeletionPolicy: Delete`로 스택과 같이 지운다.
+
+### Guardrail 기준
+
+쉬운 말 변환(SYSTEM-02, #6) 결과를 아이에게 보내기 전에 `ApplyGuardrail`로 한 번 더 검사한다. 앱의 출력 검사(`EasyMessageValidator`)를 통과한 문장만 검사하고, Guardrail이 막거나 호출이 실패하면 변환 실패로 두고 기본 문장을 보낸다. 기준을 바꾸면 이 표와 `ai.yaml`을 같이 고친다.
+
+| 정책 | 값 | 이유 |
+|---|---|---|
+| 근거 검사 `GROUNDING` | 기준 0.7. 원문(재난문자)을 `grounding_source`, 쉬운 말 문장을 `guard_content`로 넣는다 | 완료 기준 "원문에 없는 행동 요령을 넣지 않는다"를 직접 검사한다. 행동을 줄이거나 묶은 문장은 통과하고, 원문에 없는 행동이나 사실은 막힌다 |
+| 관련성 검사 `RELEVANCE` | 쓰지 않음 | 질문에 답하는 기능이 아니라 문장을 바꾸는 기능이라 판단 기준이 없다 |
+| 유해 내용 `SEXUAL`, `HATE`, `INSULTS` | 출력 `HIGH`, 입력 `NONE` | 아이에게 나가는 문장이라 가장 엄격하게 막는다. 입력은 정부 재난문자라 검사하지 않는다 |
+| 유해 내용 `VIOLENCE`, `MISCONDUCT` | 쓰지 않음 | "사망", "붕괴", "화재" 같은 재난 단어가 걸릴 수 있다 |
+| 등급 | Standard, 리전 간 프로필 `apac.guardrail.v1:0` | Classic 등급의 유해 내용 필터는 한국어를 지원하지 않는다. Standard 등급은 리전 간 프로필이 있어야 한다 |
+| 검사 대상 | 쉬운 말 `sentence`만 | 단어 뜻(`terms`)은 원문에 없는 풀이라 근거 검사에 맞지 않는다. 길이와 숫자는 앱 검사기가 본다 |
+
+배포 뒤 한국어 판정을 확인한 결과(2026-11-25, 버전 1):
+
+| 문장 | 근거 점수 | 결과 |
+|---|---|---|
+| 호우 문자, 행동 4개를 쉬운 말로 담음 | 1.00 | 통과 |
+| 호우 문자, 행동 2개로 줄임 | 0.98 | 통과 |
+| 지진 문자, "야외 대피"를 "밖으로 대피해요"로 바꿈 | 1.00 | 통과 |
+| 호우 문자에 원문에 없는 행동(엘리베이터, 119 신고, 강당 대피) | 0.02 | 막힘 |
+| 지진 문자에 틀린 사실(서울, 건물 붕괴) | 0.00 | 막힘 |
+| 모욕 표현이 섞인 문장 | 0.72 | 막힘 (`INSULTS`) |
+
+- **ID와 버전:** 스택이 `/dodam/backend/GUARDRAIL_ID`, `/dodam/backend/GUARDRAIL_VERSION`에 넣는다. 앱은 시작할 때 읽는다.
+- **기준을 바꿀 때:** `ai.yaml`의 정책을 고치고 `EasyMessageGuardrailVersion`의 `Description`도 바꿔 배포한다. 그래야 새 버전이 만들어지고 파라미터가 새 버전 번호로 바뀐다. 그 뒤 앱 서비스를 재시작한다.
+- **앱 서버 권한:** EC2 역할에 이 Guardrail과 리전 간 프로필의 `bedrock:ApplyGuardrail`만 붙인다.
+- **비용:** 검사한 글자 수만큼 과금된다. 쉬운 말 문장은 한 번에 100자 안팎이다.
 
 ## 배포 스택 (dodam-deploy)
 
