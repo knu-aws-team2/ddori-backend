@@ -35,6 +35,13 @@ ai:
     connect-timeout: 3s
     read-timeout: 10s
     retry-delay: 1s
+  # OpenAI 호환 API 공통 연결. 기본은 꺼져 있다. 모델 ID와 추론 수준은 쓰는 기능이 정한다.
+  openai-compatible:
+    enabled: ${AI_OPENAI_COMPATIBLE_ENABLED:false}
+    base-url: ${AI_OPENAI_COMPATIBLE_BASE_URL:}
+    api-key: ${AI_OPENAI_COMPATIBLE_API_KEY:}
+    connect-timeout: ${AI_OPENAI_COMPATIBLE_CONNECT_TIMEOUT:5s}
+    read-timeout: ${AI_OPENAI_COMPATIBLE_READ_TIMEOUT:30s}
 
 # AWS 공통 설정과 Knowledge Bases 검색 클라이언트. 기본은 꺼져 있어서 로컬과 테스트는 AWS 없이 뜬다.
 aws:

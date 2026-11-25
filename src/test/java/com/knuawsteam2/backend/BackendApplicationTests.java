@@ -2,6 +2,7 @@ package com.knuawsteam2.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.knuawsteam2.backend.global.ai.OpenAiCompatibleClientConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,6 +20,7 @@ class BackendApplicationTests {
     @Test
     void contextLoads() {
         assertThat(applicationContext.getBeansOfType(BedrockAgentRuntimeClient.class)).isEmpty();
+        assertThat(applicationContext.containsBean(OpenAiCompatibleClientConfig.REST_CLIENT_BEAN)).isFalse();
     }
 
 }
