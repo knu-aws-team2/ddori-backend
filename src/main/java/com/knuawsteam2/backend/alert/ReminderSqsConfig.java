@@ -1,5 +1,7 @@
 package com.knuawsteam2.backend.alert;
 
+import com.knuawsteam2.backend.global.aws.AwsProperties;
+import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -21,22 +23,20 @@ import tools.jackson.databind.json.JsonMapper;
 public class ReminderSqsConfig {
 
     @Bean
-    SchedulerClient reminderSchedulerClient(ReminderProperties properties) {
+    SchedulerClient reminderSchedulerClient(
+            ReminderProperties properties, ObjectProvider<AwsProperties> awsPropertiesProvider) {
         requireSettings(properties);
         SchedulerClientBuilder builder = SchedulerClient.builder();
-        if (properties.region() != null && !properties.region().isBlank()) {
-            builder.region(Region.of(properties.region()));
-        }
+        resolveRegion(properties.region(), awsPropertiesProvider).ifPresent(builder::region);
         return builder.build();
     }
 
     @Bean
-    SqsClient reminderSqsClient(ReminderProperties properties) {
+    SqsClient reminderSqsClient(
+            ReminderProperties properties, ObjectProvider<AwsProperties> awsPropertiesProvider) {
         requireSettings(properties);
         SqsClientBuilder builder = SqsClient.builder();
-        if (properties.region() != null && !properties.region().isBlank()) {
-            builder.region(Region.of(properties.region()));
-        }
+        resolveRegion(properties.region(), awsPropertiesProvider).ifPresent(builder::region);
         return builder.build();
     }
 
@@ -76,5 +76,14 @@ public class ReminderSqsConfig {
             throw new IllegalStateException(
                     "guardian.reminder.timer=eventbridge이면 guardian.reminder." + key + "(" + envVar + ")가 필요하다.");
         }
+    }
+
+    private static Optional<Region> resolveRegion(
+            String configuredRegion, ObjectProvider<AwsProperties> awsPropertiesProvider) {
+        if (configuredRegion != null && !configuredRegion.isBlank()) {
+            return Optional.of(Region.of(configuredRegion.trim()));
+        }
+        AwsProperties awsProperties = awsPropertiesProvider.getIfAvailable();
+        return awsProperties != null ? awsProperties.configuredRegion() : Optional.empty();
     }
 }
