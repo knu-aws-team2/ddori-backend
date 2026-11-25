@@ -431,6 +431,41 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 | `AWS_BEDROCK_ATTEMPT_TIMEOUT` | `aws.bedrock.attempt-timeout` | `10s` | HTTP 요청 한 번의 제한 시간(`apiCallAttemptTimeout`). 0보다 커야 한다. |
 | `AWS_BEDROCK_TOTAL_TIMEOUT` | `aws.bedrock.total-timeout` | `25s` | 재시도까지 포함한 전체 제한 시간(`apiCallTimeout`). `attempt-timeout` 이상이어야 하고, 크게 잡을수록 재시도가 들어갈 시간이 남는다. |
 
+## Vertex AI 설정
+
+생성 모델은 Google Cloud Vertex AI로 부른다. 연결(프로젝트, 위치, 키, 시간 제한)은 공통 `ai.vertex.*`이고, 모델과 추론 수준은 기능별 설정이다. 기능별 모델은 [#35](https://github.com/knu-aws-team2/backend/issues/35) 결정을 따른다.
+
+| 기능 | 모델 | 추론 수준 | 설정 |
+|---|---|---|---|
+| 쉬운 말 변환 | `gemini-3.5-flash-lite` | minimal | `ai.easy-message.*` |
+| Q&A (#38) | `gemini-3.5-flash-lite` | minimal | 각 이슈에서 추가 |
+| 문제 생성 (#44) | `gemini-4-hydrogen` | low | 각 이슈에서 추가 |
+
+| 환경변수 | 설정 | 기본값 | 설명 |
+|---|---|---|---|
+| `AI_PROVIDER` | `ai.provider` | `vertex` | `vertex`, `gemini`, `fake` 중 하나. |
+| `AI_VERTEX_PROJECT_ID` | `ai.vertex.project-id` | `dodam-515810` | Vertex AI를 쓰는 Google Cloud 프로젝트 ID. |
+| `AI_VERTEX_LOCATION` | `ai.vertex.location` | `global` | 모델을 부르는 위치. Gemini 4는 `global`에서만 된다. |
+| `AI_VERTEX_CREDENTIALS_BASE64` | `ai.vertex.credentials-base64` | 없음 | 서비스 계정 키 JSON의 Base64. 비어 있으면 서버는 뜨고 변환은 실패해 기본 문장이 나간다. 깨진 값이면 서버가 뜨지 않는다. |
+| `AI_EASY_MESSAGE_MODEL` | `ai.easy-message.model` | `gemini-3.5-flash-lite` | 쉬운 말 변환 모델. |
+| `AI_EASY_MESSAGE_THINKING_LEVEL` | `ai.easy-message.thinking-level` | `minimal` | 모델마다 받는 값이 다르다. 예: `gemini-3.8-flash`는 `minimal`을 받지 않는다. |
+
+### 로컬에서 키 넣기
+
+서비스 계정 키 JSON 파일을 받아 레포 밖에 두고, Base64 한 줄로 바꿔 `.env`의 `AI_VERTEX_CREDENTIALS_BASE64`에 넣는다.
+
+```
+# Git Bash
+base64 -w0 <키 파일 경로>
+```
+
+```
+# PowerShell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("<키 파일 경로>"))
+```
+
+JSON을 그대로 넣지 않는다. 키 안의 줄바꿈 때문에 `.env`와 배포 스크립트(`deploy/run.sh`, 한 줄씩 읽는다)에서 깨진다. 키 파일은 커밋하지 않는다.
+
 ## OpenAI 호환 API 설정
 
 생성 모델은 OpenAI 호환 API(OpenRouter, Vercel AI Gateway, Bedrock Mantle 등)로 부른다. 공통 설정은 주소, 키, 타임아웃만 정하고, 모델 ID와 추론 수준은 쓰는 기능이 요청 본문에 넣는다. 켜면 `openAiCompatibleRestClient` 빈이 생기고, 쓰는 쪽은 `@Qualifier(OpenAiCompatibleClientConfig.REST_CLIENT_BEAN)`으로 주입받는다. 요청마다 `Authorization: Bearer <키>`가 붙는다.
@@ -624,11 +659,12 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `DB_URL` | Parameter Store `/dodam/backend/DB_URL` (String). `dodam-db` 스택이 만든다. |
 | `DB_USERNAME`, `DB_PASSWORD` | RDS가 관리하는 Secrets Manager 비밀 |
 | `JWT_SECRET` | Parameter Store `/dodam/backend/JWT_SECRET` (SecureString) |
-| `GEMINI_API_KEY` | Parameter Store `/dodam/backend/GEMINI_API_KEY` (SecureString) |
+| `GEMINI_API_KEY` | Parameter Store `/dodam/backend/GEMINI_API_KEY` (SecureString). `AI_PROVIDER=gemini`일 때만 쓴다. |
+| `AI_VERTEX_CREDENTIALS_BASE64` | Parameter Store `/dodam/backend/AI_VERTEX_CREDENTIALS_BASE64` (SecureString) |
 | `ADMIN_LOGIN_ID` | Parameter Store `/dodam/backend/ADMIN_LOGIN_ID` (String) |
 | `ADMIN_PASSWORD` | Parameter Store `/dodam/backend/ADMIN_PASSWORD` (SecureString) |
-| `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String) |
-| `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
+| `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String). `vertex`로 바꾸면 Vertex AI를 쓴다. 키를 먼저 넣고 바꾼다. |
+| `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). `AI_PROVIDER=gemini`일 때만 쓴다. 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
 | `REMINDER_*` | Parameter Store `/dodam/backend/REMINDER_*` (String). 값과 순서는 위 [무응답 재알림](#무응답-재알림)과 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. |
 | `AWS_BEDROCK_*` | Parameter Store `/dodam/backend/AWS_BEDROCK_*` (String). 값 설명은 위 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다. `AWS_REGION`은 systemd 유닛이 `ap-southeast-2`로 주입한다. |
 | `AI_OPENAI_COMPATIBLE_*` | Parameter Store `/dodam/backend/AI_OPENAI_COMPATIBLE_*`. `AI_OPENAI_COMPATIBLE_API_KEY`는 `SecureString`, 나머지는 `String`. 값 설명은 위 [OpenAI 호환 API 설정](#openai-호환-api-설정)에 있다. |
@@ -649,6 +685,20 @@ unset VALUE
 $s = Read-Host -AsSecureString; $v = [Net.NetworkCredential]::new('', $s).Password
 aws ssm put-parameter --name /dodam/backend/GEMINI_API_KEY --type SecureString --value $v --overwrite
 Remove-Variable s, v
+```
+
+Vertex AI 서비스 계정 키는 키 파일에서 바로 Base64로 바꿔 넣는다. 값이 화면에 찍히지 않는다.
+
+```
+# macOS, Linux, WSL, Git Bash
+aws ssm put-parameter --name /dodam/backend/AI_VERTEX_CREDENTIALS_BASE64 --type SecureString --value "$(base64 -w0 <키 파일 경로>)" --overwrite
+```
+
+```
+# PowerShell
+$v = [Convert]::ToBase64String([IO.File]::ReadAllBytes("<키 파일 경로>"))
+aws ssm put-parameter --name /dodam/backend/AI_VERTEX_CREDENTIALS_BASE64 --type SecureString --value $v --overwrite
+Remove-Variable v
 ```
 
 값을 바꾼 뒤에는 서비스를 재시작해야 반영된다. 서버에 접속해 `sudo systemctl restart dodam-backend`를 실행하거나, Actions에서 Deploy를 다시 실행한다.

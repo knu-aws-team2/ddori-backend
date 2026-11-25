@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.knuawsteam2.backend.global.ai.VertexAiClient;
 import com.knuawsteam2.backend.global.ai.VertexAiConfig;
+import com.knuawsteam2.backend.global.ai.VertexAiProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -57,5 +58,22 @@ class EasyMessageConverterConfigTest {
     void 모르는_공급자면_변환기_빈이_없다() {
         runner.withPropertyValues("ai.provider=oops").run(context ->
                 assertThat(context).doesNotHaveBean(EasyMessageConverter.class));
+    }
+
+    @Test
+    void 쉬운_말_설정_키가_모델과_추론_수준에_바인딩된다() {
+        runner.withPropertyValues(
+                        "ai.easy-message.model=m-x",
+                        "ai.easy-message.thinking-level=low",
+                        "ai.easy-message.max-output-tokens=1000",
+                        "ai.vertex.project-id=p")
+                .run(context -> {
+                    EasyMessageAiProperties properties = context.getBean(EasyMessageAiProperties.class);
+                    assertThat(properties.model()).isEqualTo("m-x");
+                    assertThat(properties.thinkingLevel()).isEqualTo("low");
+                    assertThat(properties.maxOutputTokens()).isEqualTo(1000);
+                    assertThat(context.getBean(VertexAiProperties.class).projectId()).isEqualTo("p");
+                    assertThat(context.getBean(VertexEasyMessageConverter.class).name()).isEqualTo("vertex/m-x");
+                });
     }
 }
