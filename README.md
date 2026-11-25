@@ -427,7 +427,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 
 **로컬:** 기본값 `local`이라 AWS 없이 동작한다. 타이머는 서버 메모리에 있어서 재시작하면 사라진다. 간격을 줄여 보려면 `.env`에 `REMINDER_FIRST_DELAY=1m`, `REMINDER_INTERVAL=1m`을 넣는다.
 
-**배포 서버:** Parameter Store `/dodam/backend/`에 `REMINDER_TIMER=eventbridge`와 큐 URL, 큐 ARN, 역할 ARN을 넣고 서비스를 재시작한다. 큐와 역할은 `dodam-reminder` 스택이 만들고, 값은 그 스택의 출력에서 가져온다. 순서는 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. 시연할 때는 `REMINDER_FIRST_DELAY`와 `REMINDER_INTERVAL`을 `1m`으로 넣어 간격을 줄인다. 이 값을 넣지 않으면 기본 10분이다. 1분보다 짧게 넣어도 빨라지지 않는다. 일정은 지금보다 1분 뒤보다 이르게 잡지 않아서, 짧게 잡으면 회차들이 한꺼번에 몰리기 때문이다.
+**배포 서버:** `dodam-reminder` 스택을 켜기 전까지는 배포 서버도 기본값 `local` 타이머로 돈다. 배포할 때마다 서버가 재시작되므로 그때 기다리던 재알림은 사라진다. 스택을 켜려면 Parameter Store `/dodam/backend/`에 `REMINDER_TIMER=eventbridge`와 큐 URL, 큐 ARN, 역할 ARN을 넣고 서비스를 재시작한다. 큐와 역할은 `dodam-reminder` 스택이 만들고, 값은 그 스택의 출력에서 가져온다. 순서는 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. 시연할 때는 `REMINDER_FIRST_DELAY`와 `REMINDER_INTERVAL`을 `1m`으로 넣어 간격을 줄인다. 이 값을 넣지 않으면 기본 10분이다. 1분보다 짧게 넣어도 빨라지지 않는다. 일정은 지금보다 1분 뒤보다 이르게 잡지 않아서, 짧게 잡으면 회차들이 한꺼번에 몰리기 때문이다.
 
 ## 배포 서버
 
