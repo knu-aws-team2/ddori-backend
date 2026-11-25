@@ -79,6 +79,7 @@ class ChildTrainingControllerTest {
                 .andExpect(jsonPath("$[0].lessons[1].step").value(2))
                 .andExpect(jsonPath("$[0].lessons[1].status").value("LOCKED"))
                 .andExpect(jsonPath("$[1].code").value("WATER"))
+                .andExpect(jsonPath("$[1].disasterGroup").value("비와 물"))
                 .andExpect(jsonPath("$[1].lessons[0].status").value("AVAILABLE"))
                 .andExpect(jsonPath("$[2].code").value("FIRE"))
                 .andExpect(jsonPath("$[3].code").value("HEAT"));

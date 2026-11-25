@@ -191,8 +191,8 @@ GET /api/children/me/training/sections    (아이 토큰)
     "disasterGroup": "지진", "displayOrder": 1,
     "completedLessonCount": 1, "totalLessonCount": 2,
     "lessons": [
-      {"id": 1, "step": 1, "title": "집 안에서 흔들릴 때", "status": "COMPLETED"},
-      {"id": 2, "step": 2, "title": "흔들림이 멈춘 뒤 대피해요", "status": "AVAILABLE"}
+      {"id": 1, "step": 1, "title": "집에서 흔들릴 때", "status": "COMPLETED"},
+      {"id": 2, "step": 2, "title": "밖으로 나갈 때", "status": "AVAILABLE"}
     ]
   }
 ]

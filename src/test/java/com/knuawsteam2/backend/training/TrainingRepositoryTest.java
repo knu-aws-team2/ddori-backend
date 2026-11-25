@@ -54,7 +54,11 @@ class TrainingRepositoryTest {
         assertThat(sections).extracting(TrainingSection::getCode)
                 .containsExactly("EARTHQUAKE", "WATER", "FIRE", "HEAT");
         assertThat(sections).extracting(TrainingSection::getDisasterGroup)
-                .containsExactly("지진", "비·물", "불", "더위");
+                .containsExactly("지진", "비와 물", "불", "더위");
+        assertThat(sections).allSatisfy(section -> {
+            assertThat(section.getTitle()).doesNotContain("·", "—");
+            assertThat(section.getDisasterGroup()).doesNotContain("·", "—");
+        });
     }
 
     @Test
@@ -63,7 +67,7 @@ class TrainingRepositoryTest {
 
         assertThat(lessons).hasSize(5);
         assertThat(lessons).allSatisfy(lesson -> {
-            assertThat(lesson.getTitle()).isNotBlank();
+            assertThat(lesson.getTitle()).isNotBlank().doesNotContain("·", "—");
             assertThat(lesson.getTopic()).isNotBlank();
 
             List<TrainingQuestion> questions = questionRepository
@@ -73,10 +77,12 @@ class TrainingRepositoryTest {
                     .containsExactly(1, 2, 3, 4);
             assertThat(questions).allSatisfy(q -> {
                 assertThat(q.getType()).isNotNull();
-                assertThat(q.getQuestion()).isNotBlank();
-                assertThat(q.getOptions()).hasSizeGreaterThanOrEqualTo(2);
-                assertThat(q.getAnswer()).isNotEmpty();
-                assertThat(q.getExplanation()).isNotBlank();
+                assertThat(q.getQuestion()).isNotBlank().doesNotContain("·", "—");
+                assertThat(q.getOptions()).hasSizeGreaterThanOrEqualTo(2)
+                        .allSatisfy(option -> assertThat(option).doesNotContain("·", "—"));
+                assertThat(q.getAnswer()).isNotEmpty()
+                        .allSatisfy(ans -> assertThat(ans).doesNotContain("·", "—"));
+                assertThat(q.getExplanation()).isNotBlank().doesNotContain("·", "—");
                 assertThat(q.getSourceId()).endsWith(".md");
                 assertThat(q.getSourceQuote()).isNotBlank();
             });
