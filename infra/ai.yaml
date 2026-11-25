@@ -142,6 +142,75 @@ Resources:
       Value: !Ref KnowledgeBase
       Description: ID of the action guide knowledge base
 
+  # ── 쉬운 말 변환 Guardrail (#6) ────────────────────────
+  # 쉬운 말 문장을 원문(재난문자)과 비교해 원문에서 벗어난 내용을 막고, 아이에게 맞지 않는 표현을 거른다.
+  # 기준과 정한 이유는 infra/README.md의 "Guardrail 기준" 절에 있다. 값을 바꾸면 그 절도 같이 고친다.
+  # 한국어 유해 내용 필터는 Standard 등급에서만 지원되고, Standard 등급은 리전 간 프로필이 필요하다.
+  EasyMessageGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: dodam-easy-message
+      Description: Checks child-friendly disaster message rewrites against the original message
+      BlockedInputMessaging: Blocked by the easy message guardrail.
+      BlockedOutputsMessaging: Blocked by the easy message guardrail.
+      CrossRegionConfig:
+        GuardrailProfileArn: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0
+      ContentPolicyConfig:
+        ContentFiltersTierConfig:
+          TierName: STANDARD
+        FiltersConfig:
+          - Type: SEXUAL
+            InputStrength: NONE
+            OutputStrength: HIGH
+          - Type: HATE
+            InputStrength: NONE
+            OutputStrength: HIGH
+          - Type: INSULTS
+            InputStrength: NONE
+            OutputStrength: HIGH
+      ContextualGroundingPolicyConfig:
+        FiltersConfig:
+          - Type: GROUNDING
+            Threshold: 0.7
+
+  EasyMessageGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt EasyMessageGuardrail.GuardrailId
+      Description: Initial easy message guardrail
+
+  GuardrailIdParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /dodam/backend/GUARDRAIL_ID
+      Type: String
+      Value: !GetAtt EasyMessageGuardrail.GuardrailId
+      Description: ID of the easy message guardrail
+
+  GuardrailVersionParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /dodam/backend/GUARDRAIL_VERSION
+      Type: String
+      Value: !GetAtt EasyMessageGuardrailVersion.Version
+      Description: Published version of the easy message guardrail
+
+  AppGuardrailAccessPolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName:
+        Fn::ImportValue: !Sub ${AppStackName}-AppRoleName
+      PolicyName: dodam-guardrail-access
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ApplyEasyMessageGuardrail
+            Effect: Allow
+            Action: bedrock:ApplyGuardrail
+            Resource:
+              - !GetAtt EasyMessageGuardrail.GuardrailArn
+              - !Sub arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:guardrail-profile/*
+
   # ── 앱 서버 권한 ────────────────────────────────────
   # dodam-app의 EC2 역할에 이 KB 검색 권한만 붙인다. 이 스택을 지우면 권한도 같이 사라진다.
   # 파라미터 읽기 권한은 dodam-db가 /dodam/backend/* 전체에 이미 준다.
