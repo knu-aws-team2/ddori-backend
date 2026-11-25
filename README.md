@@ -110,6 +110,10 @@ Authorization: Bearer eyJ...
 
 관리자는 가입 API가 없다. 서버를 띄울 때 설정한 아이디와 비밀번호로 계정을 만든다. 로그인은 `POST /api/auth/admin/login`(`{"loginId", "password"}`)이고 응답은 보호자와 같다. 토큰으로 `GET /api/admin/me`를 부르면 `{"id", "loginId"}`를 돌려준다.
 
+**훈련 문제 후보 만들기**
+
+`POST /api/admin/training/lessons/{lessonId}/question-candidates`(`{"oxCount", "multipleChoiceCount", "orderingCount"}`)는 레슨 주제로 행동요령 근거를 찾아 문제 후보를 만들고, 검증을 통과한 `candidates`와 빠진 `rejections`를 돌려준다. 후보는 저장하지 않고 15초에서 20초쯤 걸린다. 유형마다 0개에서 4개, 합쳐 1개에서 6개다. 오류는 수가 범위를 벗어나면 `400`(`INVALID_INPUT`), 없는 레슨은 `404`(`LESSON_NOT_FOUND`), 근거를 찾지 못하면 `422`(`GROUNDING_NOT_FOUND`), 검색이나 생성이 실패하면 `502`(`QUESTION_GENERATION_FAILED`), 생성기가 없으면 `503`(`QUESTION_GENERATION_UNAVAILABLE`)이다. 로컬에서 `AWS_BEDROCK_ENABLED`가 꺼져 있으면 `fake://`로 시작하는 고정 근거를 쓴다.
+
 - 로컬은 `.env`에 `ADMIN_LOGIN_ID`(영문 소문자와 숫자 4~20자)와 `ADMIN_PASSWORD`(공백 없는 8~64자)를 넣고 서버를 시작한다. 둘 다 넣거나 둘 다 비워야 하고, 비워 두면 관리자를 만들지 않는다.
 - 배포 서버는 Parameter Store `/dodam/backend/`에 `ADMIN_LOGIN_ID`(String)와 `ADMIN_PASSWORD`(SecureString)를 넣고 서비스를 재시작한다.
 - 비밀번호를 바꾸려면 `ADMIN_PASSWORD` 값을 바꾸고 재시작한다. 설정을 지워도 이미 만든 계정은 남는다.
@@ -460,7 +464,7 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 |---|---|---|---|
 | 쉬운 말 변환 | `gemini-3.5-flash-lite` | minimal | `ai.easy-message.*` |
 | Q&A (#38) | `gemini-3.5-flash-lite` | minimal | 각 이슈에서 추가 |
-| 문제 생성 (#44) | `gemini-4-hydrogen` | low | 각 이슈에서 추가 |
+| 문제 생성 (#44) | `gemini-4-hydrogen` | low | `ai.quiz.*` |
 
 | 환경변수 | 설정 | 기본값 | 설명 |
 |---|---|---|---|
@@ -470,6 +474,10 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 | `AI_VERTEX_CREDENTIALS_BASE64` | `ai.vertex.credentials-base64` | 없음 | 서비스 계정 키 JSON의 Base64. 비어 있으면 서버는 뜨고 변환은 실패해 기본 문장이 나간다. 깨진 값이면 서버가 뜨지 않는다. |
 | `AI_EASY_MESSAGE_MODEL` | `ai.easy-message.model` | `gemini-3.5-flash-lite` | 쉬운 말 변환 모델. |
 | `AI_EASY_MESSAGE_THINKING_LEVEL` | `ai.easy-message.thinking-level` | `minimal` | 모델마다 받는 값이 다르다. 예: `gemini-3.8-flash`는 `minimal`을 받지 않는다. |
+| `AI_QUIZ_MODEL` | `ai.quiz.model` | `gemini-4-hydrogen` | 훈련 문제 후보 생성 모델. |
+| `AI_QUIZ_THINKING_LEVEL` | `ai.quiz.thinking-level` | `low` | 훈련 문제 후보 생성의 추론 수준. |
+| `AI_QUIZ_MAX_PER_TYPE` | `ai.quiz.max-per-type` | `4` | 한 번에 요청할 수 있는 유형별 최대 문제 수. |
+| `AI_QUIZ_MAX_TOTAL_QUESTIONS` | `ai.quiz.max-total-questions` | `6` | 한 번에 요청할 수 있는 전체 최대 문제 수. |
 
 ### 로컬에서 키 넣기
 
