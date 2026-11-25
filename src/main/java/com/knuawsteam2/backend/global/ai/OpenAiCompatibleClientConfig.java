@@ -1,6 +1,7 @@
 package com.knuawsteam2.backend.global.ai;
 
 import java.net.http.HttpClient;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -21,13 +22,16 @@ public class OpenAiCompatibleClientConfig {
     public static final String REST_CLIENT_BEAN = "openAiCompatibleRestClient";
 
     @Bean(REST_CLIENT_BEAN)
-    RestClient openAiCompatibleRestClient(OpenAiCompatibleProperties properties) {
+    RestClient openAiCompatibleRestClient(
+            OpenAiCompatibleProperties properties, ObjectProvider<RestClient.Builder> builderProvider) {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(properties.connectTimeout())
                 .build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(properties.readTimeout());
-        return configure(RestClient.builder().requestFactory(requestFactory), properties).build();
+        // Spring Boot 가 준비한 빌더(앱 JSON 설정, HTTP 호출 지표)를 이어받는다. 주입할 때마다 새 복사본이다.
+        RestClient.Builder builder = builderProvider.getIfAvailable(RestClient::builder);
+        return configure(builder.requestFactory(requestFactory), properties).build();
     }
 
     static RestClient.Builder configure(RestClient.Builder builder, OpenAiCompatibleProperties properties) {

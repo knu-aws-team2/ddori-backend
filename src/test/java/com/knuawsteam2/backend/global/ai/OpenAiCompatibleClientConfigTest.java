@@ -8,11 +8,13 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -65,6 +67,32 @@ class OpenAiCompatibleClientConfigTest {
 
         assertThat(body).contains("\"id\"");
         server.verify();
+    }
+
+    @Test
+    void Spring이_준비한_RestClient_Builder가_있으면_그_설정을_이어받는다() {
+        AtomicReference<String> seenAuthorization = new AtomicReference<>();
+        AtomicReference<String> seenCustom = new AtomicReference<>();
+        RestClient.Builder bootBuilder = RestClient.builder()
+                .defaultHeader("X-From-Boot-Builder", "yes")
+                .requestInterceptor((request, body, execution) -> {
+                    seenAuthorization.set(request.getHeaders().getFirst("Authorization"));
+                    seenCustom.set(request.getHeaders().getFirst("X-From-Boot-Builder"));
+                    return new MockClientHttpResponse("{}".getBytes(), 200);
+                });
+
+        runner.withBean(RestClient.Builder.class, () -> bootBuilder)
+                .withPropertyValues(
+                        "ai.openai-compatible.enabled=true",
+                        "ai.openai-compatible.base-url=https://gateway.example/api/v1",
+                        "ai.openai-compatible.api-key=test-key")
+                .run(context -> {
+                    RestClient client = context.getBean(OpenAiCompatibleClientConfig.REST_CLIENT_BEAN, RestClient.class);
+                    client.get().uri("/models").retrieve().toBodilessEntity();
+
+                    assertThat(seenCustom.get()).isEqualTo("yes");
+                    assertThat(seenAuthorization.get()).isEqualTo("Bearer test-key");
+                });
     }
 
     @Test
