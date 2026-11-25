@@ -374,8 +374,8 @@ AWS 호출에는 코드에 액세스 키를 넣지 않고 AWS SDK 기본 자격 
 |---|---|---|---|
 | `AWS_REGION` | `aws.region` | 없음 | 공통 AWS 리전(시드니는 `ap-southeast-2`). 비우면 `~/.aws/config` 기본 리전이나 EC2 메타데이터 등 AWS SDK 기본 리전 체인을 따른다. |
 | `AWS_BEDROCK_ENABLED` | `aws.bedrock.enabled` | `false` | `true`면 `BedrockRuntimeClient`와 `BedrockAgentRuntimeClient` 빈을 등록한다. |
-| `AWS_BEDROCK_CONNECT_TIMEOUT` | `aws.bedrock.connect-timeout` | `5s` | Bedrock·Mantle 클라이언트 연결 제한 시간. 0보다 커야 한다. |
-| `AWS_BEDROCK_READ_TIMEOUT` | `aws.bedrock.read-timeout` | `25s` | Bedrock·Mantle 클라이언트 응답 대기 제한 시간. 0보다 커야 한다. |
+| `AWS_BEDROCK_CONNECT_TIMEOUT` | `aws.bedrock.connect-timeout` | `5s` | Mantle 연결 제한 시간이며, Bedrock SDK에는 `apiCallTimeout = connectTimeout + readTimeout`으로 합산 적용된다. 0보다 커야 한다. |
+| `AWS_BEDROCK_READ_TIMEOUT` | `aws.bedrock.read-timeout` | `25s` | Mantle 응답 대기 제한 시간이며, Bedrock SDK에는 `apiCallAttemptTimeout = readTimeout`, `apiCallTimeout = connectTimeout + readTimeout`으로 적용된다. 0보다 커야 한다. |
 | `AWS_BEDROCK_MANTLE_ENABLED` | `aws.bedrock.mantle.enabled` | `false` | `true`면 Bedrock Mantle(OpenAI 호환) `RestClient`(`mantleRestClient`) 빈을 등록한다. |
 | `AWS_BEDROCK_MANTLE_BASE_URL` | `aws.bedrock.mantle.base-url` | 없음 | Mantle 엔드포인트 URL. 비우면 `https://bedrock-mantle.{region}.api.aws/v1`을 쓴다. |
 | `AWS_BEARER_TOKEN_BEDROCK` | `aws.bedrock.mantle.api-key` | 없음 | Mantle 정적 Bearer 토큰. 비우면 AWS SDK 기본 자격 증명 체인으로 단기 토큰을 자동 발급한다. |

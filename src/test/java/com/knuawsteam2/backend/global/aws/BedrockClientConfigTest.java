@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.web.client.RestClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.bedrockagentruntime.BedrockAgentRuntimeClient;
 import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeClient;
@@ -71,5 +73,27 @@ class BedrockClientConfigTest {
                 Class.forName("software.amazon.awssdk.services.signin.auth.LoginProfileCredentialsProviderFactory");
 
         assertThat(factoryClass).isNotNull();
+    }
+
+    @Test
+    void 테스트_기본_프로퍼티에서는_환경변수가_켜져_있어도_Bedrock과_Mantle_클라이언트가_비활성화된다() {
+        new ApplicationContextRunner()
+                .withInitializer(new ConfigDataApplicationContextInitializer())
+                .withUserConfiguration(AwsConfig.class, BedrockClientConfig.class, MantleClientConfig.class)
+                .withPropertyValues(
+                        "AWS_BEDROCK_ENABLED=true",
+                        "AWS_BEDROCK_MANTLE_ENABLED=true",
+                        "AWS_REGION=ap-southeast-2")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getEnvironment().getProperty("aws.bedrock.enabled", Boolean.class))
+                            .isFalse();
+                    assertThat(context.getEnvironment().getProperty("aws.bedrock.mantle.enabled", Boolean.class))
+                            .isFalse();
+                    assertThat(context).doesNotHaveBean(BedrockRuntimeClient.class);
+                    assertThat(context).doesNotHaveBean(BedrockAgentRuntimeClient.class);
+                    assertThat(context).doesNotHaveBean("mantleRestClient");
+                    assertThat(context).doesNotHaveBean(RestClient.class);
+                });
     }
 }
