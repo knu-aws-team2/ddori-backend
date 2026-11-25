@@ -1,6 +1,6 @@
 # backend
 
-dodam-safe(가칭) 백엔드 레포다.
+DDORI(또리) 백엔드 레포다.
 
 서비스 소개, 기능 목록, 기술 결정은 [docs 레포](https://github.com/knu-aws-team2/docs)에 있다.
 
