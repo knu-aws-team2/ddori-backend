@@ -29,10 +29,11 @@ Parameters:
 
   # 이 역할을 쓸 수 있는 레포와 브랜치. GitHub 토큰의 sub 값과 정확히 같아야 한다.
   # 2026-07-15 뒤에 만든 레포는 sub에 owner, repo ID가 들어간다(immutable subject).
-  # 확인: gh api repos/knu-aws-team2/backend/actions/oidc/customization/sub 의 sub_claim_prefix 뒤에 :ref:refs/heads/main
+  # 레포 이름을 바꾸면 sub의 이름 부분도 바뀐다(ID는 그대로). 그때 이 값도 바꿔 스택을 다시 배포한다.
+  # 확인: gh api repos/knu-aws-team2/ddori-backend/actions/oidc/customization/sub 의 sub_claim_prefix 뒤에 :ref:refs/heads/main
   GitHubSubject:
     Type: String
-    Default: repo:knu-aws-team2@356509190/backend@1461308328:ref:refs/heads/main
+    Default: repo:knu-aws-team2@356509190/ddori-backend@1461308328:ref:refs/heads/main
     Description: OIDC token subject allowed to assume the deploy role
 
   # GitHub OIDC 공급자는 계정에 URL당 하나만 만들 수 있다. 이미 있으면 그 ARN을 넣고, 비워 두면 새로 만든다.
@@ -94,7 +95,7 @@ Resources:
   GitHubDeployRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: Assumed by GitHub Actions in knu-aws-team2/backend main to deploy the app
+      Description: Assumed by GitHub Actions in knu-aws-team2/ddori-backend main to deploy the app
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
         Version: '2012-10-17'

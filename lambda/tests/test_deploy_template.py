@@ -35,7 +35,7 @@ def document_content(template):
     return resources(template)["DeployDocument"]["Properties"]["Content"]
 
 
-def test_배포_역할은_backend_main_브랜치_토큰만_받는다(deploy_template):
+def test_배포_역할은_ddori_backend_main_브랜치_토큰만_받는다(deploy_template):
     trust = resources(deploy_template)["GitHubDeployRole"]["Properties"]["AssumeRolePolicyDocument"]
     (statement,) = trust["Statement"]
     condition = statement["Condition"]["StringEquals"]
@@ -45,7 +45,7 @@ def test_배포_역할은_backend_main_브랜치_토큰만_받는다(deploy_temp
     assert condition["token.actions.githubusercontent.com:sub"] == {"Ref": "GitHubSubject"}
     assert (
         deploy_template["Parameters"]["GitHubSubject"]["Default"]
-        == "repo:knu-aws-team2@356509190/backend@1461308328:ref:refs/heads/main"
+        == "repo:knu-aws-team2@356509190/ddori-backend@1461308328:ref:refs/heads/main"
     )
 
 
