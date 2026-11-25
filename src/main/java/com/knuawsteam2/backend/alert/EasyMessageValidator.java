@@ -25,18 +25,19 @@ public class EasyMessageValidator {
     private static final Pattern PHONE = Pattern.compile("\\d{2,4}-\\d{3,4}-\\d{4}");
     private static final Pattern HANGUL = Pattern.compile("[가-힣]");
     private static final Pattern OUTSIDE_NEGATION = Pattern.compile(
-            "밖으로\\s*(?=나가지|나가면\\s*안|가지\\s*말|가지\\s*않|나가는\\s*것도\\s*하지\\s*않)");
+            "밖으로\\s*(?=(?:나가지|가지)\\s*(?:마|말|않아|않고|않기|않도록)|나가면\\s*안\\s*돼|나가는\\s*것도\\s*하지\\s*않)");
     private static final List<String> ACTION_KEYWORDS = List.of(
             "대피", "대피소", "신고", "119", "112", "엘리베이터", "계단", "책상", "탁자",
             "가스", "전기", "창문", "높은 곳", "지하", "밖으로", "실내");
 
     // 쉬운 말로 바꾸면 글자가 달라지는 행동 키워드. 원문에 같은 뜻의 말이 있으면 새 행동으로 보지 않는다.
     // 예: 원문 "야외 대피"를 "밖으로 대피해요"로 바꾼 경우
-    private static final Map<String, List<String>> SAME_MEANING = Map.of(
-            "밖으로", List.of("야외", "실외", "밖"));
+    private static final Map<String, Pattern> SAME_MEANING = Map.of(
+            "밖으로", Pattern.compile("(야외|실외|밖)으?로?\\s*대피"));
 
     private static boolean hasSameMeaningInOriginal(String original, String keyword) {
-        return SAME_MEANING.getOrDefault(keyword, List.of()).stream().anyMatch(original::contains);
+        Pattern pattern = SAME_MEANING.get(keyword);
+        return pattern != null && pattern.matcher(original).find();
     }
 
     public void validate(String originalMessage, EasyMessage output) {
