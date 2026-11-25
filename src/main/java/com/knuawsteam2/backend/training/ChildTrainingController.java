@@ -3,12 +3,15 @@ package com.knuawsteam2.backend.training;
 import com.knuawsteam2.backend.global.security.JwtSubjects;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -20,6 +23,7 @@ public class ChildTrainingController {
 
     private final TrainingPathService trainingPathService;
     private final TrainingLessonService trainingLessonService;
+    private final TrainingCompletionService trainingCompletionService;
 
     @Operation(
             summary = "내 훈련 학습 경로 조회",
@@ -46,5 +50,23 @@ public class ChildTrainingController {
     public TrainingLessonDetailResponse getLesson(
             @AuthenticationPrincipal Jwt jwt, @PathVariable Long lessonId) {
         return trainingLessonService.getLesson(JwtSubjects.userId(jwt), lessonId);
+    }
+
+    @Operation(
+            summary = "레슨 완료 처리",
+            description = """
+                    레슨의 모든 문제를 맞힌 뒤 호출한다. 아이 토큰이 필요하다.
+                    요청의 wrongQuestionIds에는 처음에 틀린 문제 id 목록을 보낸다(한 번에 다 맞혔으면 빈 배열).
+                    최초 완료 시 처음 틀린 문제 수에 따라 포인트를 지급한다(0개 15P, 1개 10P, 2개 이상 8P). 이미 완료한 레슨을 다시 완료하면 0P다.
+                    오답 목록은 최초 완료와 재완료 모두 누적 기록한다.
+                    총 포인트로 레벨(30P당 1레벨)과 칭호를 계산하고, 생애 첫 완료(준비 새싹) 또는 섹션 3개 완료 배지를 새로 받으면 newBadge에 담는다.
+                    wrongQuestionIds가 없거나 null 요소, 다른 레슨의 문제 id가 있으면 400(INVALID_INPUT), 본문이 없거나 JSON 형식 오류는 400(INVALID_REQUEST_BODY)이다. 잠긴 레슨은 403(LESSON_LOCKED), 없는 레슨은 404(LESSON_NOT_FOUND)이다.
+                    토큰의 아이가 없으면 401(UNAUTHORIZED), 보호자나 관리자 토큰이면 403(FORBIDDEN)이다.""")
+    @PostMapping("/lessons/{lessonId}/completion")
+    public CompleteLessonResponse completeLesson(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable Long lessonId,
+            @Valid @RequestBody CompleteLessonRequest request) {
+        return trainingCompletionService.complete(JwtSubjects.userId(jwt), lessonId, request);
     }
 }

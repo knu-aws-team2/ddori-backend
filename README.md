@@ -141,7 +141,7 @@ GET /api/regions                          (로그인한 사용자 누구나)
 → 200 [{"sido": "대구광역시", "regions": ["대구광역시 중구", "대구광역시 북구", ...]}, ...]
 
 GET /api/children/me                      (아이 토큰)
-→ 200 {"id": 10, "name": "김아이", "regionName": "대구광역시 북구"}
+→ 200 {"id": 10, "name": "김아이", "regionName": "대구광역시 북구", "totalPoints": 30, "level": 2, "levelTitle": "꼬마 대원"}
 
 GET /api/children/me/alerts               (아이 토큰)
 → 200 [{"id": 3, "disasterType": "...", "emergencyStep": "...", "issuedAt": "...", "conversionStatus": "DONE",
@@ -245,6 +245,30 @@ GET /api/children/me/training/lessons/2   (아이 토큰)
 - 정답 위치가 드러나지 않게 `MULTIPLE_CHOICE`와 `ORDERING`의 `options`는 내려줄 때 서버에서 섞는다. `ORDERING`은 `options`가 `answer`와 다른 순서로 내려가도록 보장한다. `OX`는 섞지 않고 저장된 순서 그대로 내려준다(시드는 `["O", "X"]`).
 - `AVAILABLE`과 `COMPLETED`(다시 풀기) 레슨만 조회할 수 있다. `LOCKED` 레슨은 `403`(`code`: `LESSON_LOCKED`), 없는 레슨은 `404`(`code`: `LESSON_NOT_FOUND`)이다.
 - 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
+
+**아이 훈련 레슨 완료**
+
+아이가 레슨의 모든 문제를 맞히면 프론트엔드가 한 번 호출한다. 처음에 틀린 문제 id 목록을 함께 받아 오답으로 기록하고, 포인트·레벨·다음 단계 해금·배지를 처리한다.
+
+```
+POST /api/children/me/training/lessons/2/completion   (아이 토큰)
+{"wrongQuestionIds": [5]}
+→ 200
+{
+  "lessonId": 2, "alreadyCompleted": false,
+  "pointsEarned": 10, "totalPoints": 25,
+  "level": 1, "levelTitle": "새싹 대원", "leveledUp": false,
+  "nextLessonId": null,
+  "newBadge": null
+}
+```
+
+- 최초 완료 시 처음에 틀린 문제 수에 따라 포인트를 준다(0개 `15P`, 1개 `10P`, 2개 이상 `8P`). 이미 완료한 레슨을 다시 완료하면 `alreadyCompleted: true`, `pointsEarned: 0`이다.
+- 총 포인트(`totalPoints`)는 완료 기록의 포인트를 합해 구하고, 레벨은 30P당 1씩 오른다(`LV.1 새싹 대원`, `LV.2 꼬마 대원`, `LV.3 용감한 대원`, `LV.4 든든한 대원`, `LV.5+ 안전 지킴이`). 같은 값은 `GET /api/children/me`에서도 돌려준다.
+- `wrongQuestionIds`는 해당 레슨에 속한 문제 id만 받으며(중복은 제거), 최초 완료와 재완료 모두 오답 횟수를 누적 기록한다. `wrongQuestionIds`가 없거나 `null` 요소가 있거나 다른 레슨의 문제 id가 섞이면 `400`(`code`: `INVALID_INPUT`), 본문이 없거나 JSON 형식이 틀리면(예: 숫자 자리에 문자열) `400`(`code`: `INVALID_REQUEST_BODY`)이다.
+- `nextLessonId`는 완료 뒤 해당 섹션에서 다음으로 풀 수 있는(`AVAILABLE`) 레슨 id다. 섹션의 모든 레슨을 마쳤으면 `null`이다.
+- `newBadge`는 이번 완료로 새로 받은 배지가 있을 때 `{id, code, name, sectionId}`로 오고, 없으면 `null`이다. 생애 첫 훈련 1개 완료 시 `준비 새싹`(`FIRST_TRAINING`), 각 섹션 레슨 3개 완료 시 재난별 배지(`튼튼 거북이`, `우산 지킴이`, `불조심 소방관`, `더위 지킴이`)를 1회 지급한다.
+- `LOCKED` 레슨은 `403`(`code`: `LESSON_LOCKED`), 없는 레슨은 `404`(`code`: `LESSON_NOT_FOUND`), 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
 **프론트엔드에서 지킬 것**
 
