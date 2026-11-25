@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DisasterAlertService {
 
     private final DisasterAlertRepository disasterAlertRepository;
+    private final AlertReminderService alertReminderService;
     private final ApplicationEventPublisher eventPublisher;
 
     /**
@@ -30,6 +31,7 @@ public class DisasterAlertService {
                 .map(existing -> new ReceiveResult(existing, false))
                 .orElseGet(() -> {
                     DisasterAlert saved = disasterAlertRepository.save(new DisasterAlert(message));
+                    alertReminderService.createTargets(saved);
                     eventPublisher.publishEvent(new DisasterAlertCreatedEvent(saved.getId(), message));
                     return new ReceiveResult(saved, true);
                 });

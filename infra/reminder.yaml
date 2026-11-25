@@ -1,0 +1,106 @@
+# dodam-reminder: timer queue for no-response reminders (GUARDIAN-02)
+#
+# Flow
+#   Spring Boot -(scheduler:CreateSchedule)-> EventBridge Scheduler one-time schedule
+#   Scheduler -(SchedulerRole, sqs:SendMessage)-> ReminderQueue -> Spring Boot polls and handles it
+#   A message that fails 5 times moves to the dead letter queue.
+#
+# Deploy: dodam-app must exist first. The stack has IAM resources, so CAPABILITY_IAM is required.
+#   aws cloudformation deploy --template-file infra/reminder.yaml --stack-name dodam-reminder \
+#     --capabilities CAPABILITY_IAM --tags project=dodam
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: dodam reminder - timer queue with dead letter queue, Scheduler role and app role policy
+
+Parameters:
+  AppStackName:
+    Type: String
+    Default: dodam-app
+    Description: Stack that exports the app role name
+
+Resources:
+  # Messages are re-creatable timers, so both queues are deleted with the stack.
+  ReminderDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      QueueName: dodam-reminder-timers-dlq
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+
+  ReminderQueue:
+    Type: AWS::SQS::Queue
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      QueueName: dodam-reminder-timers
+      VisibilityTimeout: 30
+      MessageRetentionPeriod: 86400
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ReminderDeadLetterQueue.Arn
+        maxReceiveCount: 5
+
+  # Role that EventBridge Scheduler assumes to put the timer message on the queue.
+  ReminderSchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: send-reminder-timer
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt ReminderQueue.Arn
+
+  # Attached to the app instance role exported by dodam-app (same way as dodam-deploy).
+  AppReminderPolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName:
+        Fn::ImportValue: !Sub ${AppStackName}-AppRoleName
+      PolicyName: dodam-reminder-access
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CreateReminderSchedules
+            Effect: Allow
+            Action: scheduler:CreateSchedule
+            Resource: !Sub arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/dodam-reminder-*
+          - Sid: PassSchedulerRole
+            Effect: Allow
+            Action: iam:PassRole
+            Resource: !GetAtt ReminderSchedulerRole.Arn
+            Condition:
+              StringEquals:
+                iam:PassedToService: scheduler.amazonaws.com
+          - Sid: ReceiveReminderTimers
+            Effect: Allow
+            Action:
+              - sqs:ReceiveMessage
+              - sqs:DeleteMessage
+              - sqs:ChangeMessageVisibility
+            Resource: !GetAtt ReminderQueue.Arn
+
+Outputs:
+  ReminderQueueUrl:
+    Description: Value for REMINDER_QUEUE_URL
+    Value: !Ref ReminderQueue
+  ReminderQueueArn:
+    Description: Value for REMINDER_QUEUE_ARN
+    Value: !GetAtt ReminderQueue.Arn
+  ReminderSchedulerRoleArn:
+    Description: Value for REMINDER_SCHEDULER_ROLE_ARN
+    Value: !GetAtt ReminderSchedulerRole.Arn

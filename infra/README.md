@@ -17,6 +17,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 | `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
 | `dodam-deploy` | `deploy.yaml` | 배포 파일 버킷, GitHub OIDC 공급자, GitHub Actions 배포 역할, SSM 배포 문서 `dodam-deploy-backend`, EC2 역할의 배포 파일 읽기 권한 | [#53](https://github.com/knu-aws-team2/backend/issues/53) | 배포됨 (2026-11-24) |
+| `dodam-reminder` | `reminder.yaml` | 재알림 타이머 SQS 큐와 DLQ, Scheduler 역할, EC2 역할의 일정 만들기와 큐 수신 권한 | GUARDIAN-02 | 배포 전 |
 
 ### 앱 서버 스택 배포 순서
 
@@ -318,3 +319,34 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **관리형 KB (#36):** 2026-11-25 배포에서 스택 생성은 약 1분 반, 실패한 스택의 롤백은 약 6분 걸렸다. 롤백에서 KB 하나를 지우는 데만 약 4분 걸렸다. 문서 7개 동기화는 약 2분 걸렸고 실패는 0건이다.
 - **관리형 KB 검색 설정:** `Retrieve`에 `vectorSearchConfiguration`(결과 개수 등)을 넣으면 `ValidationException`이 난다. 관리형 KB는 `managedSearchConfiguration`을 쓴다. 설정 없이 부르면 질문마다 결과가 2~3개 온다.
 - **청크:** 청크는 AWS가 나눈다. 제목 단위가 아니라 길이 기준으로 보인다. 한 청크는 약 270~2,500자이고, 여러 `####` 절이 들어가거나 문장 중간에서 시작하기도 한다. 파일 머리의 출처 정보도 첫 청크 본문에 섞인다. "엘리베이터 타도 돼?"는 `earthquake.md`의 "건물 밖으로 나갈 때는?(엘리베이터 사용 금지)" 절이 든 청크를 1위(점수 0.88)로 찾았다.
+
+## 재알림 스택 (dodam-reminder)
+
+무응답 재알림의 타이머 큐(`dodam-reminder-timers`, 실패용 `dodam-reminder-timers-dlq`)와 EventBridge Scheduler 역할을 만든다. `dodam-app`을 먼저 배포한다. 앱 서버 역할에 정책을 붙이므로 `CAPABILITY_IAM`이 필요하다.
+
+```
+aws cloudformation deploy --stack-name dodam-reminder --template-file infra/reminder.yaml --capabilities CAPABILITY_IAM --tags project=dodam --no-fail-on-empty-changeset
+aws cloudformation describe-stacks --stack-name dodam-reminder --query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output text
+```
+
+출력 값을 Parameter Store `/dodam/backend/` 아래에 넣고 서비스를 재시작한다. 값 입력 방법은 [README.md의 서버 설정 값](../README.md#서버-설정-값)과 같다. 아래 값은 비밀이 아니어서 `String`으로 만든다.
+
+| 파라미터 이름 | 값 |
+|---|---|
+| `REMINDER_TIMER` | `eventbridge` |
+| `REMINDER_QUEUE_URL` | 출력 `ReminderQueueUrl` |
+| `REMINDER_QUEUE_ARN` | 출력 `ReminderQueueArn` |
+| `REMINDER_SCHEDULER_ROLE_ARN` | 출력 `ReminderSchedulerRoleArn` |
+
+```
+aws ssm put-parameter --name /dodam/backend/REMINDER_TIMER --type String --value eventbridge --overwrite
+```
+
+시연할 때는 `REMINDER_FIRST_DELAY=1m`, `REMINDER_INTERVAL=1m`도 같은 방식으로 넣는다. 기본은 10분이다. 시연이 끝나면 `aws ssm delete-parameter --name /dodam/backend/REMINDER_FIRST_DELAY`처럼 지우고 서비스를 재시작한다.
+
+### 템플릿 설명
+
+- **큐 보관 1일, DLQ 보관 4일:** 타이머는 오래되면 쓸모가 없다. 처리에 5번 실패한 메시지는 DLQ로 옮겨 원인을 볼 수 있게 4일 둔다. 둘 다 다시 만들 수 있어서 스택을 지울 때 같이 지운다(`DeletionPolicy: Delete`).
+- **Scheduler 역할:** `scheduler.amazonaws.com`만 맡을 수 있고 이 계정의 일정만 쓴다(`aws:SourceAccount`). 권한은 이 큐에 `sqs:SendMessage` 하나다.
+- **앱 정책:** `dodam-app`의 EC2 역할에 `AWS::IAM::RolePolicy`로 붙인다. 이름이 `dodam-reminder-`로 시작하는 `default` 그룹 일정만 만들 수 있고, `iam:PassRole`은 Scheduler 역할을 Scheduler에게 넘기는 것만 허용한다. 큐는 받기, 지우기, 가시성 변경만 한다.
+- 스택을 지워도 Spring이 만든 일정(`dodam-reminder-<알림 id>-<회차>`)은 남는다. 일정은 실행 뒤 스스로 지워지도록 만들어져 있다.

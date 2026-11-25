@@ -1,5 +1,6 @@
 package com.knuawsteam2.backend.alert;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +14,7 @@ import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +53,12 @@ class ChildAlertControllerTest {
 
     @Autowired
     AlertReplyRepository alertReplyRepository;
+
+    @Autowired
+    AlertReminderRepository alertReminderRepository;
+
+    @Autowired
+    AlertReminderService alertReminderService;
 
     final AtomicInteger serial = new AtomicInteger();
     Guardian guardian;
@@ -380,5 +388,41 @@ class ChildAlertControllerTest {
         mockMvc.perform(get(LIST + "/1").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 목록과_단건에_재알림_횟수와_마지막_재알림_시각이_있다() throws Exception {
+        DisasterAlert alert = pending(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofMinutes(5)));
+        alertReminderRepository.save(new AlertReminder(alert, child));
+        Instant t = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        alertReminderService.fire(alert.getId(), 1, t);
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].remindCount").value(1))
+                .andExpect(jsonPath("$[0].lastRemindedAt").value(t.toString()));
+        mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.remindCount").value(1))
+                .andExpect(jsonPath("$.lastRemindedAt").value(t.toString()));
+    }
+
+    @Test
+    void 다른_아이의_재알림_값이_섞이지_않는다() throws Exception {
+        Child other = childRepository.save(new Child(guardian, "이아이", DAEGU_BUKGU));
+        DisasterAlert alert = pending(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofMinutes(5)));
+        alertReminderRepository.save(new AlertReminder(alert, child));
+        alertReminderRepository.save(new AlertReminder(alert, other));
+        alertReplyRepository.save(new AlertReply(child, alert, ReplyStatus.SAFE, null, Instant.now()));
+        alertReminderService.fire(alert.getId(), 1, Instant.now());
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].remindCount").value(0))
+                .andExpect(jsonPath("$[0].lastRemindedAt").value(nullValue()));
+        mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.remindCount").value(0))
+                .andExpect(jsonPath("$.lastRemindedAt").value(nullValue()));
     }
 }

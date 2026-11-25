@@ -59,3 +59,16 @@ guardian:
   events:
     timeout: 30m
     heartbeat-interval: 15s
+
+# 무응답 재알림. timer=eventbridge 이면 queue-url, queue-arn, scheduler-role-arn 이 필요하다.
+  reminder:
+    timer: ${REMINDER_TIMER:local}
+    first-delay: ${REMINDER_FIRST_DELAY:10m}
+    interval: ${REMINDER_INTERVAL:10m}
+    max-count: ${REMINDER_MAX_COUNT:2}
+    queue-url: ${REMINDER_QUEUE_URL:}
+    queue-arn: ${REMINDER_QUEUE_ARN:}
+    scheduler-role-arn: ${REMINDER_SCHEDULER_ROLE_ARN:}
+    region: ${AWS_REGION:}
+    wait-time: 20s
+    max-messages: 10

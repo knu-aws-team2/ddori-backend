@@ -61,4 +61,33 @@ class AsyncConfigTest {
             executor.shutdown();
         }
     }
+
+    @Test
+    void 재알림_실행기는_스레드_1에서_2개와_대기열_100을_쓴다() {
+        ThreadPoolTaskExecutor executor = new AsyncConfig().reminderExecutor();
+
+        assertThat(executor.getCorePoolSize()).isEqualTo(1);
+        assertThat(executor.getMaxPoolSize()).isEqualTo(2);
+        assertThat(executor.getQueueCapacity()).isEqualTo(100);
+        assertThat(executor.getThreadNamePrefix()).isEqualTo("reminder-");
+    }
+
+    @Test
+    void 재알림_실행기가_버린_작업의_로그에_실행기_이름이_들어간다() {
+        Logger logger = (Logger) LoggerFactory.getLogger(AsyncConfig.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        ThreadPoolTaskExecutor executor = new AsyncConfig().reminderExecutor();
+        executor.initialize();
+        try {
+            executor.getThreadPoolExecutor().getRejectedExecutionHandler()
+                    .rejectedExecution(() -> { }, executor.getThreadPoolExecutor());
+
+            assertThat(appender.list).anyMatch(e -> e.getFormattedMessage().contains("executor=reminderExecutor"));
+        } finally {
+            logger.detachAppender(appender);
+            executor.shutdown();
+        }
+    }
 }

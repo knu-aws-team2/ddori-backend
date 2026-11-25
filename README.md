@@ -134,11 +134,13 @@ GET /api/children/me                      (아이 토큰)
 
 GET /api/children/me/alerts               (아이 토큰)
 → 200 [{"id": 3, "disasterType": "...", "emergencyStep": "...", "issuedAt": "...", "conversionStatus": "DONE",
-        "easyMessage": "...", "terms": [{"word": "...", "meaning": "..."}], "originalMessage": "..."}]
+        "easyMessage": "...", "terms": [{"word": "...", "meaning": "..."}], "originalMessage": "...",
+        "remindCount": 1, "lastRemindedAt": "2026-11-25T03:20:00.123456Z"}]
 ```
 
 - `/api/children/me/alerts`는 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. 지역이 없는 옛 아이는 빈 목록이다.
 - `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 목록과 같이 최근 7일 안에 온 알림만 볼 수 있다. 목록과 같은 필드에 `myReply`(내가 남긴 응답, 없으면 `null`)와 `actionCards`(따라 하기 행동 카드)가 더해진다. 목록에는 둘 다 없다. 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
+- `remindCount`는 이 아이가 받은 재알림 횟수, `lastRemindedAt`은 마지막 재알림 시각이다. 재알림 대상 줄이 없으면 `0`과 `null`이다. 목록과 단건 모두 있다. 아이 앱은 `lastRemindedAt`이 전에 본 값보다 늦으면 알림을 다시 띄운다.
 - 수신 규칙: 알림의 수신 지역을 쉼표로 나눠 띄어쓰기 단위로 앞부분이 같으면 받는다. `전체`와 옛 시도 이름 별칭도 받는다.
 - 쉬운 말 변환이 끝나기 전(`PENDING`)이나 실패(`FAILED`)면 `easyMessage`에 재난 종류별 기본 문장을 넣고 `terms`는 빈 배열이다.
 
@@ -196,8 +198,10 @@ GET /api/guardians/me/alerts       (보호자 토큰)
     "children": [
       {"childId": 10, "childName": "김아이",
        "reply": {"alertId": 3, "status": "HELP", "location": {"latitude": 35.8858, "longitude": 128.5828, "accuracyMeters": 25.0},
-                 "respondedAt": "2026-11-25T03:12:45.123456Z"}},
-      {"childId": 11, "childName": "이아이", "reply": null}
+                 "respondedAt": "2026-11-25T03:12:45.123456Z"},
+       "remindCount": 0, "noResponseSince": null},
+      {"childId": 11, "childName": "이아이", "reply": null,
+       "remindCount": 1, "noResponseSince": "2026-11-25T03:20:00.123456Z"}
     ]
   }
 ]
@@ -206,6 +210,8 @@ GET /api/guardians/me/alerts       (보호자 토큰)
 - 최근 7일 안에 온 알림 중, 내 아이 가운데 한 명이라도 지역이 맞는 알림을 최신순으로 최대 20건 돌려준다.
 - `children`에는 그 알림 지역에 맞는 내 아이만 아이 id 오름차순으로 담긴다. 지역이 없는 아이는 빠진다.
 - `reply`는 아이가 알림에 남긴 응답이다(아이의 `PUT` 응답과 같은 모양). 아직 응답하지 않았으면 `null`이다.
+- `remindCount`는 재알림 횟수, `noResponseSince`는 처음 응답 없음으로 올라간 시각이다. 재알림 대상 줄이 없는 아이(알림 뒤에 등록한 아이 등)는 `0`과 `null`이다.
+- 아이 상태 판정: `reply`가 있으면 응답, `reply`가 `null`이고 `noResponseSince`가 있으면 응답 없음, 둘 다 `null`이면 응답 전이다.
 - 아이가 없거나 해당하는 알림이 없으면 빈 배열이다.
 - 토큰이 없거나 토큰의 보호자가 없으면 `401`(`code`: `UNAUTHORIZED`), 아이 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
@@ -226,12 +232,16 @@ data:{}
 
 event:reply-changed
 data:{"alertId":3,"childId":10,"status":"HELP","location":{"latitude":35.8858,"longitude":128.5828,"accuracyMeters":25.0},"respondedAt":"2026-11-25T03:12:45.123456Z","statusChanged":true}
+
+event:no-response
+data:{"alertId":3,"childId":11,"remindCount":1,"maxRemindCount":2,"remindedAt":"2026-11-25T03:20:00.123456Z","last":false}
 ```
 
 - 연결 순서: 스트림을 먼저 연다. `connected`를 받으면 그다음에 `GET /api/guardians/me/alerts`로 초기 상태를 조회한다. 스트림이 먼저 열려 있어야 조회와 연결 사이에 온 응답을 놓치지 않는다.
 - `reply-changed`는 아이가 처음 응답했거나 값이 바뀔 때만 온다. 같은 값을 다시 보내면 오지 않는다. `location`은 `SAFE`면 `null`이다.
 - `statusChanged`는 처음 응답했거나 `SAFE`와 `HELP` 사이가 바뀌었을 때 `true`다. `HELP`의 위치만 바뀌면 `false`이니 화면의 위치만 갱신한다.
 - 조회 응답과 이벤트가 엇갈릴 수 있으니, 같은 (알림, 아이)에 대해 `respondedAt`이 더 늦은 쪽을 남긴다. 문자열이 아니라 날짜와 시각으로 파싱해서 비교한다(소수 자릿수가 달라질 수 있다).
+- `no-response`는 재알림 회차가 될 때까지 아이가 응답하지 않았을 때 온다. 위치와 이름은 담기지 않는다. `last`가 `true`면 마지막 회차다. 같은 아이에 `reply`가 있으면 응답을 우선한다. 응답 없음은 `GET /api/guardians/me/alerts`의 `noResponseSince`로도 알 수 있다.
 - `connected`가 항상 첫 이벤트다. 연결 직후 놓친 응답은 `connected` 뒤에 부르는 `GET /api/guardians/me/alerts`가 채운다.
 - 15초마다 `:ping` 줄이 온다. `:`로 시작하는 줄은 연결 유지용 주석이니 무시한다.
 - 서버는 연결을 30분 뒤에 끝낸다. 끊기면 다시 연결하고, `connected`를 받으면 초기 조회를 다시 부른다. 놓친 이벤트를 다시 보내 주지는 않는다(`id:`, `Last-Event-ID` 없음).
@@ -394,6 +404,31 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 - Spring Boot 수신: `gradlew build`에 메시지 변환과 서비스 호출 테스트(`SqsDisasterMessageHandlerTest`, `SqsDisasterMessagePollerTest`)가 들어 있다. AWS 없이 돈다.
 - 알림이 만들어지는 흐름은 SQS 없이 모의 재난문자 API로 확인한다. 보호자로 로그인한 토큰을 붙여 부른다. SQS 수신도 같은 서비스 메서드를 부른다.
 
+## 무응답 재알림
+
+알림을 받은 아이가 응답하지 않으면 일정한 간격으로 알림을 다시 띄우고, 보호자에게 "응답 없음"을 알린다.
+
+- 새 알림이 저장되면 그 지역의 아이마다 재알림 대상 줄을 만들고, 커밋된 뒤 회차마다 타이머를 건다. 회차는 1부터 `REMINDER_MAX_COUNT`까지다.
+- 타이머가 울리면 아직 응답하지 않은 아이만 `remindCount`와 `lastRemindedAt`이 올라가고, 처음 울릴 때 `noResponseSince`가 채워진다. 응답한 아이는 건드리지 않는다.
+- 보호자 SSE 스트림에는 `no-response` 이벤트가, 아이 알림 조회에는 `remindCount`와 `lastRemindedAt`이 나온다. 보호자 아이 상태 조회에는 `remindCount`와 `noResponseSince`가 나온다.
+- 같은 회차를 두 번 받아도 한 번만 처리한다.
+
+| 환경변수 | 기본값 | 설명 |
+|---|---|---|
+| `REMINDER_TIMER` | `local` | `local`은 서버 안에서 타이머를 돌리고, `eventbridge`는 EventBridge Scheduler와 SQS를 쓴다. |
+| `REMINDER_FIRST_DELAY` | `10m` | 알림이 만들어진 뒤 첫 재알림까지의 시간 |
+| `REMINDER_INTERVAL` | `10m` | 재알림 사이의 간격 |
+| `REMINDER_MAX_COUNT` | `2` | 재알림 최대 횟수. 1 이상이어야 한다. |
+| `REMINDER_QUEUE_URL` | 없음 | 타이머 큐 URL. `eventbridge`일 때 필요하다. |
+| `REMINDER_QUEUE_ARN` | 없음 | 타이머 큐 ARN. `eventbridge`일 때 필요하다. |
+| `REMINDER_SCHEDULER_ROLE_ARN` | 없음 | Scheduler가 큐에 보낼 때 맡는 역할 ARN. `eventbridge`일 때 필요하다. |
+
+`eventbridge`인데 큐 URL, 큐 ARN, 역할 ARN 중 하나라도 비어 있으면 서버가 뜨지 않는다.
+
+**로컬:** 기본값 `local`이라 AWS 없이 동작한다. 타이머는 서버 메모리에 있어서 재시작하면 사라진다. 간격을 줄여 보려면 `.env`에 `REMINDER_FIRST_DELAY=1m`, `REMINDER_INTERVAL=1m`을 넣는다.
+
+**배포 서버:** `dodam-reminder` 스택을 켜기 전까지는 배포 서버도 기본값 `local` 타이머로 돈다. 배포할 때마다 서버가 재시작되므로 그때 기다리던 재알림은 사라진다. 스택을 켜려면 Parameter Store `/dodam/backend/`에 `REMINDER_TIMER=eventbridge`와 큐 URL, 큐 ARN, 역할 ARN을 넣고 서비스를 재시작한다. 큐와 역할은 `dodam-reminder` 스택이 만들고, 값은 그 스택의 출력에서 가져온다. 순서는 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. 시연할 때는 `REMINDER_FIRST_DELAY`와 `REMINDER_INTERVAL`을 `1m`으로 넣어 간격을 줄인다. 이 값을 넣지 않으면 기본 10분이다. 1분보다 짧게 넣어도 빨라지지 않는다. 일정은 지금보다 1분 뒤보다 이르게 잡지 않아서, 짧게 잡으면 회차들이 한꺼번에 몰리기 때문이다.
+
 ## 배포 서버
 
 `main`에 머지되고 CI가 통과하면 GitHub Actions(`.github/workflows/deploy.yml`)가 EC2에 자동으로 배포한다. 구성 이유는 [docs ADR 0010](https://github.com/knu-aws-team2/docs/blob/main/decisions/0010-backend-deployment.md), AWS 리소스는 [infra/README.md](infra/README.md)에 있다.
@@ -429,6 +464,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `GEMINI_API_KEY` | Parameter Store `/dodam/backend/GEMINI_API_KEY` (SecureString) |
 | `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String) |
 | `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
+| `REMINDER_*` | Parameter Store `/dodam/backend/REMINDER_*` (String). 값과 순서는 위 [무응답 재알림](#무응답-재알림)과 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. |
 
 `/dodam/backend/` 아래 파라미터 이름이 그대로 환경 변수 이름이 된다. 이름은 대문자, 숫자, `_`만 쓴다. 비밀 값은 `SecureString`, 아닌 값은 `String`으로 만든다.
 

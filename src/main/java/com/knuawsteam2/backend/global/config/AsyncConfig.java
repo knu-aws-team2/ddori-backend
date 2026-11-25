@@ -39,6 +39,18 @@ public class AsyncConfig {
         return executor;
     }
 
+    /** 재알림 일정 만들기 전용 실행기. 일정 서비스 호출이 느려져도 알림 저장과 다른 작업에 영향이 없게 따로 둔다. */
+    @Bean(name = "reminderExecutor")
+    public ThreadPoolTaskExecutor reminderExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("reminder-");
+        executor.setRejectedExecutionHandler(logAndDiscard("reminderExecutor"));
+        return executor;
+    }
+
     /** 대기열이 가득 차면 예외를 던지지 않고 버린다. 저장은 이미 끝났으니 변환은 PENDING 으로, 스트림 전달은 건너뛴 채 남는다. */
     static RejectedExecutionHandler logAndDiscard(String executorName) {
         return (task, executor) -> log.warn("비동기 작업 대기열이 가득 차 작업을 버렸습니다. executor={}", executorName);

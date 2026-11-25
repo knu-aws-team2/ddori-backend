@@ -22,6 +22,7 @@ public class GuardianAlertService {
     private final ChildRepository childRepository;
     private final DisasterAlertRepository disasterAlertRepository;
     private final AlertReplyRepository alertReplyRepository;
+    private final AlertReminderRepository alertReminderRepository;
 
     /**
      * 최근 7일 안에 온 알림 중 내 아이 지역에 해당하는 것을 최신순으로 최대 20건, 알림마다 지역이 맞는 내 아이들의 응답과 함께 돌려준다.
@@ -56,6 +57,14 @@ public class GuardianAlertService {
                 .forEach(reply -> replies.put(key(reply.getAlert().getId(), reply.getChild().getId()),
                         AlertReplyResponse.from(reply)));
 
+        Map<String, AlertReminder> reminders = new HashMap<>();
+        alertReminderRepository
+                .findAllByAlertIdInAndChildIdIn(
+                        alerts.stream().map(DisasterAlert::getId).toList(),
+                        children.stream().map(Child::getId).toList())
+                .forEach(reminder -> reminders.put(key(reminder.getAlert().getId(), reminder.getChild().getId()),
+                        reminder));
+
         return alerts.stream()
                 .map(alert -> new GuardianAlertResponse(
                         alert.getId(),
@@ -65,11 +74,19 @@ public class GuardianAlertService {
                         alert.getMessage(),
                         children.stream()
                                 .filter(child -> RegionMatcher.matches(alert.getRegionName(), child.getRegionName()))
-                                .map(child -> new GuardianAlertResponse.ChildReply(
-                                        child.getId(), child.getName(),
-                                        replies.get(key(alert.getId(), child.getId()))))
+                                .map(child -> childReply(
+                                        child, replies.get(key(alert.getId(), child.getId())),
+                                        reminders.get(key(alert.getId(), child.getId()))))
                                 .toList()))
                 .toList();
+    }
+
+    private static GuardianAlertResponse.ChildReply childReply(
+            Child child, AlertReplyResponse reply, AlertReminder reminder) {
+        return new GuardianAlertResponse.ChildReply(
+                child.getId(), child.getName(), reply,
+                reminder == null ? 0 : reminder.getRemindCount(),
+                reminder == null ? null : reminder.getNoResponseAt());
     }
 
     private static String key(Long alertId, Long childId) {
