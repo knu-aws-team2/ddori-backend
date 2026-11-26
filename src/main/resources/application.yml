@@ -48,7 +48,12 @@ ai:
     thinking-level: ${AI_QUIZ_THINKING_LEVEL:low}
     max-per-type: ${AI_QUIZ_MAX_PER_TYPE:4}
     max-total-questions: ${AI_QUIZ_MAX_TOTAL_QUESTIONS:6}
-  # 훈련 문제 근거 검색기. 비워 두면 AWS_BEDROCK_ENABLED=true 일 때 bedrock, 아니면 fake 다.
+  # 아이 질문 답변(Q&A) 모델. 쉬운 말 변환처럼 작은 모델을 쓴다. 나머지 값은 QaAiProperties 의 기본값을 쓴다. (#38)
+  qa:
+    model: ${AI_QA_MODEL:gemini-3.5-flash-lite}
+    thinking-level: ${AI_QA_THINKING_LEVEL:minimal}
+    min-score: ${AI_QA_MIN_SCORE:0.5}
+  # 근거 검색기(훈련 문제, Q&A). 비워 두면 AWS_BEDROCK_ENABLED=true 일 때 bedrock, 아니면 fake 다.
   # bedrock 은 AWS_BEDROCK_ENABLED=true 와 KNOWLEDGE_BASE_ID 가 필요하고, fake 는 고정 근거를 쓴다. (#82)
   retrieval:
     provider: ${AI_RETRIEVAL_PROVIDER:}
