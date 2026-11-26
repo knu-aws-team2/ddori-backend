@@ -4,9 +4,10 @@ public record TrainingLessonSummaryResponse(
         Long id,
         int step,
         String title,
-        LessonStatus status) {
+        LessonStatus status,
+        boolean isNew) {
 
-    public static TrainingLessonSummaryResponse of(TrainingLesson lesson, LessonStatus status) {
-        return new TrainingLessonSummaryResponse(lesson.getId(), lesson.getStep(), lesson.getTitle(), status);
+    public static TrainingLessonSummaryResponse of(TrainingLesson lesson, LessonStatus status, boolean isNew) {
+        return new TrainingLessonSummaryResponse(lesson.getId(), lesson.getStep(), lesson.getTitle(), status, isNew);
     }
 }

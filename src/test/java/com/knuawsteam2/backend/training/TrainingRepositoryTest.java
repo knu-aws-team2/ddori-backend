@@ -211,6 +211,33 @@ class TrainingRepositoryTest {
     }
 
     @Test
+    void 섹션마다_아이가_마지막으로_끝낸_시각을_조회한다() {
+        Guardian guardian = guardianRepository.save(new Guardian("trainparent6", "encoded-pw", "김보호"));
+        Child child = childRepository.save(new Child(guardian, "김아이", "대구광역시 북구"));
+        Child other = childRepository.save(new Child(guardian, "이아이", "대구광역시 북구"));
+        // 시드 레슨 순서: 지진 1, 지진 2, 비와 물 1, 불 1, 더위 1
+        List<TrainingLesson> lessons = lessonRepository.findAllByOrderBySectionIdAscStepAsc();
+        TrainingLesson earthquake1 = lessons.get(0);
+        TrainingLesson earthquake2 = lessons.get(1);
+        TrainingLesson water1 = lessons.get(2);
+        TrainingLesson fire1 = lessons.get(3);
+        Instant t1 = Instant.parse("2026-11-20T09:00:00Z");
+        Instant t2 = Instant.parse("2026-11-21T09:00:00Z");
+        Instant t3 = Instant.parse("2026-11-22T09:00:00Z");
+
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child, earthquake1, 10, t1));
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child, earthquake2, 10, t3));
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(child, water1, 10, t2));
+        completionRepository.saveAndFlush(new TrainingLessonCompletion(other, fire1, 10, t3));
+
+        assertThat(completionRepository.findLastCompletionsByChildId(child.getId()))
+                .containsExactlyInAnyOrder(
+                        new SectionLastCompletion(earthquake1.getSection().getId(), t3),
+                        new SectionLastCompletion(water1.getSection().getId(), t2));
+        assertThat(completionRepository.findLastCompletionsByChildId(999_999L)).isEmpty();
+    }
+
+    @Test
     void 훈련_배지_5종이_시드_데이터로_들어_있다() {
         List<Badge> badges = badgeRepository.findAllByOrderByIdAsc();
 

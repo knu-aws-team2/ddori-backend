@@ -216,8 +216,8 @@ GET /api/children/me/training/sections    (아이 토큰)
     "disasterGroup": "지진", "displayOrder": 1,
     "completedLessonCount": 1, "totalLessonCount": 2,
     "lessons": [
-      {"id": 1, "step": 1, "title": "집에서 흔들릴 때", "status": "COMPLETED"},
-      {"id": 2, "step": 2, "title": "밖으로 나갈 때", "status": "AVAILABLE"}
+      {"id": 1, "step": 1, "title": "집에서 흔들릴 때", "status": "COMPLETED", "isNew": false},
+      {"id": 2, "step": 2, "title": "밖으로 나갈 때", "status": "AVAILABLE", "isNew": false}
     ]
   }
 ]
@@ -225,6 +225,12 @@ GET /api/children/me/training/sections    (아이 토큰)
 
 - 섹션은 행동 카드 묶음과 같은 4개(`EARTHQUAKE`, `WATER`, `FIRE`, `HEAT`)를 `displayOrder` 순서로 돌려준다.
 - 레슨 상태(`status`)는 DB에 저장하지 않고 아이의 완료 기록으로 계산한다: 완료한 레슨은 `COMPLETED`, 아직 완료하지 않은 레슨 중 가장 앞선 단계는 `AVAILABLE`, 그 뒤는 `LOCKED`다.
+- `isNew`는 아이가 섹션의 레슨을 다 끝낸 뒤 더해진 레슨인지 알려 준다. 프론트는 `AVAILABLE` 레슨의 값으로 "새 레슨 도착!"을 보여 준다. ([docs TRAIN-01](https://github.com/knu-aws-team2/docs/blob/main/FEATURES.md#train-01-학습-경로))
+  - 아이가 그 섹션에서 마지막으로 레슨을 끝낸 시각보다 레슨이 나중에 만들어졌으면 `true`다. 레슨은 단계 순서대로만 끝낼 수 있고 새 레슨은 늘 마지막 단계 다음에 붙어서, 이 조건이 "섹션을 다 끝낸 뒤 생긴 레슨"과 같다.
+  - 그 섹션에서 끝낸 레슨이 없으면 모두 `false`다. 끝낸 레슨도 늘 `false`다.
+  - 새 레슨이 여럿이면 `LOCKED` 레슨도 `true`다. 새 레슨 하나를 끝내면 남은 레슨은 `false`가 된다.
+  - 열어 보기만 한 것은 기록하지 않는다. 끝내야 `false`가 된다.
+  - 하던 중에 더해진 레슨은 그 앞 레슨을 끝내도 `false`다. 섹션을 다 끝낸 뒤 생긴 레슨만 새 레슨이다.
 - 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
 **아이 훈련 레슨 문제 조회**
