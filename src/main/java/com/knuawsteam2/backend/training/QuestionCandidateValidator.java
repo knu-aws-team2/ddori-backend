@@ -147,7 +147,7 @@ public class QuestionCandidateValidator {
         return Normalizer.normalize(text, Normalizer.Form.NFC).replaceAll("\\s+", "");
     }
 
-    private static boolean validQuoteCount(QuestionType type, List<String> quotes) {
+    static boolean validQuoteCount(QuestionType type, List<String> quotes) {
         if (type == null || quotes == null || quotes.isEmpty() || quotes.stream().anyMatch(q -> q == null)) {
             return false;
         }
@@ -176,7 +176,7 @@ public class QuestionCandidateValidator {
         };
     }
 
-    private static boolean containsMetadata(String normalized) {
+    static boolean containsMetadata(String normalized) {
         String lower = normalized.toLowerCase(Locale.ROOT);
         return METADATA_WORDS.stream().anyMatch(lower::contains);
     }
