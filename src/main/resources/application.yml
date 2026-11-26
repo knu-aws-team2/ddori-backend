@@ -42,6 +42,12 @@ ai:
     thinking-level: ${AI_EASY_MESSAGE_THINKING_LEVEL:minimal}
     max-output-tokens: 2048
     temperature: 0.2
+  # 훈련 문제 후보 생성 모델. 문제 품질이 중요해 쉬운 말 변환보다 큰 모델을 쓴다. (#44)
+  quiz:
+    model: ${AI_QUIZ_MODEL:gemini-4-hydrogen}
+    thinking-level: ${AI_QUIZ_THINKING_LEVEL:low}
+    max-per-type: ${AI_QUIZ_MAX_PER_TYPE:4}
+    max-total-questions: ${AI_QUIZ_MAX_TOTAL_QUESTIONS:6}
   # AI Studio Gemini API. AI_PROVIDER=gemini 일 때만 쓴다. 서버를 vertex 로 옮긴 뒤 지운다.
   gemini:
     api-key: ${GEMINI_API_KEY:}

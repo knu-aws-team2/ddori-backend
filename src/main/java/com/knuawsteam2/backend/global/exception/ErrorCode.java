@@ -20,6 +20,9 @@ public enum ErrorCode {
     ALERT_NOT_FOUND(HttpStatus.NOT_FOUND, "재난 알림을 찾을 수 없어요."),
     LESSON_NOT_FOUND(HttpStatus.NOT_FOUND, "훈련 레슨을 찾을 수 없어요."),
     DUPLICATE_LOGIN_ID(HttpStatus.CONFLICT, "이미 사용 중인 아이디예요."),
+    GROUNDING_NOT_FOUND(HttpStatus.UNPROCESSABLE_CONTENT, "이 레슨 주제로 찾은 행동요령 근거가 없어요."),
+    QUESTION_GENERATION_FAILED(HttpStatus.BAD_GATEWAY, "문제를 만들지 못했어요. 잠시 후 다시 시도해 주세요."),
+    QUESTION_GENERATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 문제 생성을 쓸 수 없어요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버에서 문제가 생겼어요. 잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus status;

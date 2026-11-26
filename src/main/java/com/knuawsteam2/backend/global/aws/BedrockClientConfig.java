@@ -46,6 +46,12 @@ public class BedrockClientConfig {
     }
 
     @Bean
+    KnowledgeBaseRetriever knowledgeBaseRetriever(
+            BedrockAgentRuntimeClient bedrockAgentRuntimeClient, AwsBedrockProperties properties) {
+        return new BedrockKnowledgeBaseRetriever(bedrockAgentRuntimeClient, properties.knowledgeBaseId());
+    }
+
+    @Bean
     @Conditional(GuardrailIdPresent.class)
     BedrockRuntimeClient bedrockRuntimeClient(
             AwsBedrockProperties properties,
