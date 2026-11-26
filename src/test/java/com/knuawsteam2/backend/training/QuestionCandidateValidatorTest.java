@@ -3,7 +3,7 @@ package com.knuawsteam2.backend.training;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.knuawsteam2.backend.global.aws.RetrievedChunk;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

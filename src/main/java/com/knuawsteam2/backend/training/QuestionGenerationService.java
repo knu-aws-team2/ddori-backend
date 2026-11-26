@@ -1,9 +1,9 @@
 package com.knuawsteam2.backend.training;
 
 import com.knuawsteam2.backend.global.ai.VertexAiException;
-import com.knuawsteam2.backend.global.aws.KnowledgeBaseRetrievalException;
-import com.knuawsteam2.backend.global.aws.KnowledgeBaseRetriever;
-import com.knuawsteam2.backend.global.aws.RetrievedChunk;
+import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetrievalException;
+import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetriever;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;

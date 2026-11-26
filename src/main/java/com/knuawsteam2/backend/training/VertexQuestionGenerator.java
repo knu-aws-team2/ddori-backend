@@ -3,7 +3,7 @@ package com.knuawsteam2.backend.training;
 import com.knuawsteam2.backend.global.ai.VertexAiClient;
 import com.knuawsteam2.backend.global.ai.VertexAiException;
 import com.knuawsteam2.backend.global.ai.VertexGenerateRequest;
-import com.knuawsteam2.backend.global.aws.RetrievedChunk;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
 import tools.jackson.databind.json.JsonMapper;
 

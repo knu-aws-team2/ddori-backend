@@ -48,6 +48,16 @@ ai:
     thinking-level: ${AI_QUIZ_THINKING_LEVEL:low}
     max-per-type: ${AI_QUIZ_MAX_PER_TYPE:4}
     max-total-questions: ${AI_QUIZ_MAX_TOTAL_QUESTIONS:6}
+  # 훈련 문제 근거 검색기. bedrock 은 AWS_BEDROCK_ENABLED=true 와 KNOWLEDGE_BASE_ID 가 필요하고, fake 는 고정 근거를 쓴다. (#82)
+  retrieval:
+    provider: ${AI_RETRIEVAL_PROVIDER:fake}
+    memory:
+      embedding-model: ${AI_RETRIEVAL_EMBEDDING_MODEL:gemini-embedding-001}
+      embedding-location: ${AI_RETRIEVAL_EMBEDDING_LOCATION:}
+      dimensions: ${AI_RETRIEVAL_EMBEDDING_DIMENSIONS:768}
+      max-results: ${AI_RETRIEVAL_MAX_RESULTS:3}
+      min-score: ${AI_RETRIEVAL_MIN_SCORE:0.6}
+      retry-interval: ${AI_RETRIEVAL_RETRY_INTERVAL:1m}
   # AI Studio Gemini API. AI_PROVIDER=gemini 일 때만 쓴다. 서버를 vertex 로 옮긴 뒤 지운다.
   gemini:
     api-key: ${GEMINI_API_KEY:}

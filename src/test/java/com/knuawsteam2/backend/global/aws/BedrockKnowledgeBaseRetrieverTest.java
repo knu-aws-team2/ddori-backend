@@ -8,6 +8,8 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetrievalException;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

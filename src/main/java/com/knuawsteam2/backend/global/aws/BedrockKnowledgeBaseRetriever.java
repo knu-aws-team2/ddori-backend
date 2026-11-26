@@ -1,5 +1,8 @@
 package com.knuawsteam2.backend.global.aws;
 
+import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetrievalException;
+import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetriever;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.bedrockagentruntime.BedrockAgentRuntimeClient;
