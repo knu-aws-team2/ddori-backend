@@ -1,5 +1,9 @@
 package com.knuawsteam2.backend.global.aws;
 
+import com.knuawsteam2.backend.global.retrieval.ActionGuideCatalog;
+import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetrievalException;
+import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetriever;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.bedrockagentruntime.BedrockAgentRuntimeClient;
@@ -11,10 +15,13 @@ public class BedrockKnowledgeBaseRetriever implements KnowledgeBaseRetriever {
 
     private final BedrockAgentRuntimeClient client;
     private final String knowledgeBaseId;
+    private final ActionGuideCatalog catalog;
 
-    public BedrockKnowledgeBaseRetriever(BedrockAgentRuntimeClient client, String knowledgeBaseId) {
+    public BedrockKnowledgeBaseRetriever(
+            BedrockAgentRuntimeClient client, String knowledgeBaseId, ActionGuideCatalog catalog) {
         this.client = client;
         this.knowledgeBaseId = knowledgeBaseId;
+        this.catalog = catalog;
     }
 
     @Override
@@ -28,18 +35,21 @@ public class BedrockKnowledgeBaseRetriever implements KnowledgeBaseRetriever {
             return client.retrieve(request).retrievalResults().stream()
                     .filter(r -> r.content() != null && r.content().text() != null
                             && !r.content().text().isBlank())
-                    .map(BedrockKnowledgeBaseRetriever::toChunk)
+                    .map(this::toChunk)
                     .toList();
         } catch (SdkException e) {
             throw new KnowledgeBaseRetrievalException("Knowledge Base 검색에 실패했다.", e);
         }
     }
 
-    private static RetrievedChunk toChunk(KnowledgeBaseRetrievalResult r) {
+    private RetrievedChunk toChunk(KnowledgeBaseRetrievalResult r) {
         String uri = null;
         if (r.location() != null && r.location().s3Location() != null) {
             uri = r.location().s3Location().uri();
         }
-        return new RetrievedChunk(r.content().text(), uri, r.score() == null ? 0.0 : r.score());
+        String fileName = uri == null ? null : uri.substring(uri.lastIndexOf('/') + 1);
+        ActionGuideCatalog.Source source = catalog.find(fileName).orElse(null);
+        return new RetrievedChunk(r.content().text(), uri, r.score() == null ? 0.0 : r.score(),
+                source == null ? null : source.title(), source == null ? null : source.sourceUrl());
     }
 }

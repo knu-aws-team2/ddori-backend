@@ -2,7 +2,7 @@ package com.knuawsteam2.backend.training;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.knuawsteam2.backend.global.aws.RetrievedChunk;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;

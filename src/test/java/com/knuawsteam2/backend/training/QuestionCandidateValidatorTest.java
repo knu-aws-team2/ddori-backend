@@ -3,7 +3,7 @@ package com.knuawsteam2.backend.training;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.knuawsteam2.backend.global.aws.RetrievedChunk;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -208,6 +208,13 @@ class QuestionCandidateValidatorTest {
                     .as(word)
                     .isEqualTo(RejectionReason.SOURCE_QUOTE_METADATA);
         }
+    }
+
+    @Test
+    void classpath_uri_청크로_통과한_후보의_sourceId는_파일_이름이다() {
+        RetrievedChunk local = new RetrievedChunk(TEXT, "classpath:action-guides/fire.md", 0.9);
+
+        assertThat(check(mc(), local).candidate().sourceId()).isEqualTo("fire.md");
     }
 
     @Test

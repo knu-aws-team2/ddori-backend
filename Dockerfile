@@ -14,6 +14,8 @@ COPY gradlew settings.gradle build.gradle ./
 COPY gradle gradle
 RUN chmod +x gradlew && ./gradlew dependencies --no-daemon -q > /dev/null
 
+# jar에 행동요령 원문을 넣기 위해 복사한다.
+COPY data/action-guides data/action-guides
 COPY src src
 # 테스트는 CI(GitHub Actions)가 돌린다. Testcontainers가 Docker를 써야 해서 이미지 빌드 안에서는 돌리지 않는다.
 RUN ./gradlew bootJar --no-daemon -q \

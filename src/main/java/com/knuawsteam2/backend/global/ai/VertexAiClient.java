@@ -40,19 +40,36 @@ public class VertexAiClient {
 
     /** 모델이 돌려준 첫 본문 텍스트. */
     public String generateContent(VertexGenerateRequest request) {
+        requireProjectId();
+        String requestBody = jsonMapper.writeValueAsString(buildBody(request));
+        return parse(send(request.model(), "generateContent", properties.location(), false, requestBody));
+    }
+
+    /** 텍스트 하나의 임베딩 벡터. 입력이 길면 Vertex가 잘라서 계산하고 truncated로 알린다. */
+    public VertexEmbedding embed(VertexEmbedRequest request) {
+        requireProjectId();
+        String location = request.location() != null && !request.location().isBlank()
+                ? request.location().trim() : properties.location();
+        String requestBody = jsonMapper.writeValueAsString(buildEmbedBody(request));
+        return parseEmbedding(send(request.model(), "predict", location, true, requestBody));
+    }
+
+    private void requireProjectId() {
         if (properties.projectId() == null || properties.projectId().isBlank()) {
             throw new VertexAiException("Vertex AI 프로젝트 ID(AI_VERTEX_PROJECT_ID)가 설정되지 않았다.");
         }
-        String requestBody = jsonMapper.writeValueAsString(buildBody(request));
-        return parse(send(request.model(), requestBody));
     }
 
-    private String send(String model, String requestBody) {
+    private String send(String model, String action, String location, boolean useRegionalHost, String requestBody) {
+        // 임베딩만, 기본 호스트를 쓰면서 지역이 global이 아니면 그 지역 호스트로 보낸다. 절대 주소는 RestClient의 baseUrl을 무시한다.
+        boolean regionalHost = useRegionalHost && !VertexAiProperties.DEFAULT_LOCATION.equals(location)
+                && VertexAiProperties.DEFAULT_BASE_URL.equals(properties.baseUrl());
+        String host = regionalHost ? "https://" + location + "-aiplatform.googleapis.com" : "";
         for (int attempt = 1; ; attempt++) {
             try {
                 String response = restClient.post()
-                        .uri("/v1/projects/{project}/locations/{location}/publishers/google/models/{model}:generateContent",
-                                properties.projectId().trim(), properties.location(), model)
+                        .uri(host + "/v1/projects/{project}/locations/{location}/publishers/google/models/{model}:{action}",
+                                properties.projectId().trim(), location, model, action)
                         .headers(headers -> headers.setBearerAuth(tokenProvider.accessToken()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(requestBody)
@@ -137,6 +154,50 @@ public class VertexAiClient {
         return body;
     }
 
+    private static Map<String, Object> buildEmbedBody(VertexEmbedRequest request) {
+        Map<String, Object> instance = new LinkedHashMap<>();
+        instance.put("content", request.text());
+        if (request.taskType() != null) {
+            instance.put("task_type", request.taskType());
+        }
+        if (request.title() != null) {
+            instance.put("title", request.title());
+        }
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("autoTruncate", true);
+        if (request.outputDimensionality() != null) {
+            parameters.put("outputDimensionality", request.outputDimensionality());
+        }
+        return Map.of("instances", List.of(instance), "parameters", parameters);
+    }
+
+    private VertexEmbedding parseEmbedding(String responseBody) {
+        EmbedResponse response;
+        try {
+            response = jsonMapper.readValue(responseBody, EmbedResponse.class);
+        } catch (RuntimeException e) {
+            throw new VertexAiException("Vertex AI 응답을 읽지 못했다.", e);
+        }
+        if (response.predictions() == null || response.predictions().isEmpty()
+                || response.predictions().get(0) == null) {
+            throw new VertexAiException("Vertex AI 응답에 임베딩 예측이 없다.");
+        }
+        Embeddings embeddings = response.predictions().get(0).embeddings();
+        if (embeddings == null || embeddings.values() == null || embeddings.values().isEmpty()) {
+            throw new VertexAiException("Vertex AI 응답에 임베딩 값이 없다.");
+        }
+        float[] values = new float[embeddings.values().size()];
+        for (int i = 0; i < values.length; i++) {
+            Double value = embeddings.values().get(i);
+            if (value == null) {
+                throw new VertexAiException("Vertex AI 응답의 임베딩 값이 올바르지 않다.");
+            }
+            values[i] = value.floatValue();
+        }
+        boolean truncated = embeddings.statistics() != null && Boolean.TRUE.equals(embeddings.statistics().truncated());
+        return new VertexEmbedding(values, truncated);
+    }
+
     private String parse(String responseBody) {
         GenerateResponse response;
         try {
@@ -162,6 +223,22 @@ public class VertexAiClient {
             }
         }
         throw new VertexAiException("Vertex AI 응답에 본문이 없다.");
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EmbedResponse(List<Prediction> predictions) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Prediction(Embeddings embeddings) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Embeddings(List<Double> values, EmbedStatistics statistics) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record EmbedStatistics(Boolean truncated) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

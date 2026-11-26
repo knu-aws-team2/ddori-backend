@@ -22,5 +22,6 @@ infra/
 lambda/
 deploy/
 data/
+!data/action-guides/
 *.md
 compose.yaml

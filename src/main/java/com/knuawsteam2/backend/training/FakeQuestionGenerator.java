@@ -1,6 +1,6 @@
 package com.knuawsteam2.backend.training;
 
-import com.knuawsteam2.backend.global.aws.RetrievedChunk;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.ArrayList;
 import java.util.List;
 

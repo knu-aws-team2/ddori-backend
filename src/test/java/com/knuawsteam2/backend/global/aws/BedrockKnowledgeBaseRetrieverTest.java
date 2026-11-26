@@ -2,12 +2,17 @@ package com.knuawsteam2.backend.global.aws;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.knuawsteam2.backend.global.retrieval.ActionGuideCatalog;
+import com.knuawsteam2.backend.global.retrieval.ActionGuideLoader;
+import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetrievalException;
+import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -23,7 +28,8 @@ import software.amazon.awssdk.services.bedrockagentruntime.model.RetrieveRespons
 class BedrockKnowledgeBaseRetrieverTest {
 
     private final BedrockAgentRuntimeClient client = mock(BedrockAgentRuntimeClient.class);
-    private final BedrockKnowledgeBaseRetriever retriever = new BedrockKnowledgeBaseRetriever(client, "KB123");
+    private final BedrockKnowledgeBaseRetriever retriever = new BedrockKnowledgeBaseRetriever(client, "KB123",
+            new ActionGuideCatalog(ActionGuideLoader.loadFromClasspath()));
 
     private static KnowledgeBaseRetrievalResult result(String text, String uri, Double score) {
         KnowledgeBaseRetrievalResult.Builder b = KnowledgeBaseRetrievalResult.builder();
@@ -62,9 +68,25 @@ class BedrockKnowledgeBaseRetrieverTest {
 
         List<RetrievedChunk> chunks = retriever.retrieve("q");
 
-        assertThat(chunks).containsExactly(
-                new RetrievedChunk("가", "s3://b/earthquake.md", 0.8),
-                new RetrievedChunk("나", "s3://b/fire.md", 0.5));
+        assertThat(chunks).extracting(RetrievedChunk::text, RetrievedChunk::sourceUri, RetrievedChunk::score)
+                .containsExactly(
+                        tuple("가", "s3://b/earthquake.md", 0.8),
+                        tuple("나", "s3://b/fire.md", 0.5));
+    }
+
+    @Test
+    void 카탈로그에_있는_파일은_출처_제목과_주소를_채우고_모르는_파일과_uri_없음은_null이다() {
+        respondWith(result("가", "s3://b/fire.md", 0.8), result("나", "s3://b/unknown.md", 0.5),
+                result("다", null, 0.4));
+
+        List<RetrievedChunk> chunks = retriever.retrieve("q");
+
+        assertThat(chunks.get(0).sourceTitle()).isEqualTo("화재 국민행동요령");
+        assertThat(chunks.get(0).sourceUrl()).startsWith("https://www.safekorea.go.kr/");
+        assertThat(chunks.get(1).sourceTitle()).isNull();
+        assertThat(chunks.get(1).sourceUrl()).isNull();
+        assertThat(chunks.get(2).sourceTitle()).isNull();
+        assertThat(chunks.get(2).sourceUrl()).isNull();
     }
 
     @Test

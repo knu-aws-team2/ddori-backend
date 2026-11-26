@@ -49,6 +49,15 @@ dependencies {
     testAnnotationProcessor 'org.projectlombok:lombok'
 }
 
+// 행동요령 원문을 jar 의 classpath:action-guides 로 넣는다. README 는 뺀다.
+processResources {
+    from('data/action-guides') {
+        into 'action-guides'
+        include '*.md'
+        exclude 'README.md'
+    }
+}
+
 tasks.named('test') {
     useJUnitPlatform()
 }

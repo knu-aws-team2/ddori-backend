@@ -1,4 +1,4 @@
-package com.knuawsteam2.backend.global.aws;
+package com.knuawsteam2.backend.global.retrieval;
 
 import java.util.List;
 

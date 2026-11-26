@@ -112,7 +112,7 @@ Authorization: Bearer eyJ...
 
 **훈련 문제 후보 만들기**
 
-`POST /api/admin/training/lessons/{lessonId}/question-candidates`(`{"oxCount", "multipleChoiceCount", "orderingCount"}`)는 레슨 주제로 행동요령 근거를 찾아 문제 후보를 만들고, 검증을 통과한 `candidates`와 빠진 `rejections`를 돌려준다. 후보는 저장하지 않고 15초에서 20초쯤 걸린다. 유형마다 0개에서 4개, 합쳐 1개에서 6개다(`AI_QUIZ_MAX_PER_TYPE`, `AI_QUIZ_MAX_TOTAL_QUESTIONS`로 바꿀 수 있다). 요청 수를 넘었거나 요청하지 않은 유형의 문제는 `candidates`와 `rejections` 어디에도 넣지 않고 버린다. 그래서 `generatedCount`가 `candidates` 수와 `rejectedCount`의 합보다 클 수 있다. 오류는 수가 범위를 벗어나면 `400`(`INVALID_INPUT`), 없는 레슨은 `404`(`LESSON_NOT_FOUND`), 근거를 찾지 못하면 `422`(`GROUNDING_NOT_FOUND`), 검색이나 생성이 실패하면 `502`(`QUESTION_GENERATION_FAILED`), 생성기가 없으면 `503`(`QUESTION_GENERATION_UNAVAILABLE`)이다. 로컬에서 `AWS_BEDROCK_ENABLED`가 꺼져 있으면 `fake://`로 시작하는 고정 근거를 쓴다.
+`POST /api/admin/training/lessons/{lessonId}/question-candidates`(`{"oxCount", "multipleChoiceCount", "orderingCount"}`)는 레슨 주제로 행동요령 근거를 찾아 문제 후보를 만들고, 검증을 통과한 `candidates`와 빠진 `rejections`를 돌려준다. 후보는 저장하지 않고 15초에서 20초쯤 걸린다. 유형마다 0개에서 4개, 합쳐 1개에서 6개다(`AI_QUIZ_MAX_PER_TYPE`, `AI_QUIZ_MAX_TOTAL_QUESTIONS`로 바꿀 수 있다). 요청 수를 넘었거나 요청하지 않은 유형의 문제는 `candidates`와 `rejections` 어디에도 넣지 않고 버린다. 그래서 `generatedCount`가 `candidates` 수와 `rejectedCount`의 합보다 클 수 있다. 오류는 수가 범위를 벗어나면 `400`(`INVALID_INPUT`), 없는 레슨은 `404`(`LESSON_NOT_FOUND`), 근거를 찾지 못하면 `422`(`GROUNDING_NOT_FOUND`), 검색이나 생성이 실패하면 `502`(`QUESTION_GENERATION_FAILED`), 생성기가 없으면 `503`(`QUESTION_GENERATION_UNAVAILABLE`)이다. `AI_RETRIEVAL_PROVIDER`를 비워 두면 `AWS_BEDROCK_ENABLED`가 `true`일 때 `bedrock`, 아니면 `fake`다. `fake`면 `fake://`로 시작하는 고정 근거를 쓴다.
 
 - 로컬은 `.env`에 `ADMIN_LOGIN_ID`(영문 소문자와 숫자 4~20자)와 `ADMIN_PASSWORD`(공백 없는 8~64자)를 넣고 서버를 시작한다. 둘 다 넣거나 둘 다 비워야 하고, 비워 두면 관리자를 만들지 않는다.
 - 배포 서버는 Parameter Store `/dodam/backend/`에 `ADMIN_LOGIN_ID`(String)와 `ADMIN_PASSWORD`(SecureString)를 넣고 서비스를 재시작한다.
@@ -442,19 +442,29 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 2. `aws login`을 실행하고 브라우저에서 팀 AWS 계정의 콘솔 로그인 정보로 로그인한다.
 3. `aws sts get-caller-identity`로 로그인 상태를 확인한다.
 4. CLI 가 임시 자격 증명을 알아서 갱신한다. 로그인 세션이 끝나 만료되면 `aws login`을 다시 실행한다.
-5. 필요하면 `.env`에 `AWS_REGION=ap-southeast-2`, `AWS_BEDROCK_ENABLED=true`, `KNOWLEDGE_BASE_ID=<지식 베이스 ID>`를 넣는다.
+5. 필요하면 `.env`에 `AWS_REGION=ap-southeast-2`, `AWS_BEDROCK_ENABLED=true`, `AI_RETRIEVAL_PROVIDER=bedrock`, `KNOWLEDGE_BASE_ID=<지식 베이스 ID>`를 넣는다.
 
 ### 환경변수
 
 | 환경변수 | 설정 | 기본값 | 설명 |
 |---|---|---|---|
 | `AWS_REGION` | `aws.region` | 없음 | 공통 AWS 리전(시드니는 `ap-southeast-2`). 비우면 `~/.aws/config` 기본 리전이나 EC2 메타데이터 등 AWS SDK 기본 리전 체인을 따른다. |
+| `AI_RETRIEVAL_PROVIDER` | `ai.retrieval.provider` | (비어 있음) | 훈련 문제 근거 검색기. 비워 두면 `AWS_BEDROCK_ENABLED=true`일 때 `bedrock`, 아니면 `fake`다. 적으면 그 값이 항상 이긴다. 그래서 Bedrock을 켜고 `fake`를 적으면 일부러 `fake`를 쓴다. 값은 `bedrock`, `memory`, `fake` 중 하나이고, 오타면 서버가 뜨지 않는다. `bedrock`은 `AWS_BEDROCK_ENABLED=true`와 `KNOWLEDGE_BASE_ID`가 필요하다. |
+| `AI_RETRIEVAL_PROVIDER=memory` | `ai.retrieval.provider` | (비어 있음) | AWS 없이 행동요령 원문을 Vertex 임베딩으로 검색한다. `AI_PROVIDER=vertex`가 필요하고 아니면 서버가 뜨지 않는다. 서버가 뜬 뒤 백그라운드에서 원문 24조각을 임베딩하고, 실패해도 서버는 뜬다. 첫 색인이 진행 중일 때 검색은 색인이 끝나길 기다린 뒤 결과를 돌려준다. 색인에 실패하면 `retry-interval`이 지날 때까지 검색이 실패하고, 자동 재시도는 없다. 간격이 지난 뒤 처음 들어온 검색이 그 요청에서 색인을 다시 만든다. |
+| `AI_RETRIEVAL_EMBEDDING_MODEL` | `ai.retrieval.memory.embedding-model` | `gemini-embedding-001` | `memory`가 쓰는 임베딩 모델. |
+| `AI_RETRIEVAL_EMBEDDING_LOCATION` | `ai.retrieval.memory.embedding-location` | 없음 | 임베딩 호출 위치. 비우면 `AI_VERTEX_LOCATION`을 따른다. |
+| `AI_RETRIEVAL_EMBEDDING_DIMENSIONS` | `ai.retrieval.memory.dimensions` | `768` | 임베딩 차원 수. 1 이상. |
+| `AI_RETRIEVAL_MAX_RESULTS` | `ai.retrieval.memory.max-results` | `3` | 질문마다 돌려주는 조각 수. 1 이상. |
+| `AI_RETRIEVAL_MIN_SCORE` | `ai.retrieval.memory.min-score` | `0.6` | 이 점수 미만 조각은 버린다. 0 이상 1 이하. |
+| `AI_RETRIEVAL_RETRY_INTERVAL` | `ai.retrieval.memory.retry-interval` | `1m` | 색인에 실패했을 때 다시 시도하기까지의 간격. 0보다 커야 한다. |
 | `AWS_BEDROCK_ENABLED` | `aws.bedrock.enabled` | `false` | `true`면 Knowledge Bases 검색용 `BedrockAgentRuntimeClient` 빈을 등록한다. 켰는데 `KNOWLEDGE_BASE_ID`나 리전을 찾을 수 없으면 서버가 뜨지 않는다. |
 | `KNOWLEDGE_BASE_ID` | `aws.bedrock.knowledge-base-id` | 없음 | 검색(`Retrieve`)에 쓰는 지식 베이스 ID. 서버는 `infra/ai.yaml`이 만든 Parameter Store `/dodam/backend/KNOWLEDGE_BASE_ID`를 같은 이름의 환경변수로 받는다. 기능마다 따로 받지 않고 `AwsBedrockProperties.knowledgeBaseId()`를 쓴다. |
 | `GUARDRAIL_ID` | `aws.bedrock.guardrail-id` | 없음 | 쉬운 말 변환 결과를 검사하는 Guardrail ID. 비어 있으면 Guardrail 검사를 건너뛴다. 검사는 `AWS_BEDROCK_ENABLED=true`일 때만 하고, 꺼져 있는데 ID가 있으면 서버가 뜰 때 경고를 남긴다. 서버는 `infra/ai.yaml`이 만든 Parameter Store `/dodam/backend/GUARDRAIL_ID`로 받는다. 기준은 [infra/README.md](infra/README.md#guardrail-기준). |
 | `GUARDRAIL_VERSION` | `aws.bedrock.guardrail-version` | 없음 | 검사에 쓰는 Guardrail 버전. Parameter Store `/dodam/backend/GUARDRAIL_VERSION`. |
 | `AWS_BEDROCK_ATTEMPT_TIMEOUT` | `aws.bedrock.attempt-timeout` | `10s` | HTTP 요청 한 번의 제한 시간(`apiCallAttemptTimeout`). 0보다 커야 한다. |
 | `AWS_BEDROCK_TOTAL_TIMEOUT` | `aws.bedrock.total-timeout` | `25s` | 재시도까지 포함한 전체 제한 시간(`apiCallTimeout`). `attempt-timeout` 이상이어야 하고, 크게 잡을수록 재시도가 들어갈 시간이 남는다. |
+
+`memory` 검색기의 실제 품질은 수동 테스트로 확인한다. Vertex를 실제로 호출해 비용이 들므로, `AI_VERTEX_CREDENTIALS_BASE64`와 `AI_VERTEX_PROJECT_ID`를 셸에 둔 채 `gradlew.bat test --tests "*.VertexRetrievalManualTest"`로 따로 돌린다. 두 값이 없으면 건너뛴다.
 
 ## Vertex AI 설정
 
@@ -513,7 +523,7 @@ Bedrock Mantle을 쓸 때 키 환경변수 이름으로 `AWS_BEARER_TOKEN_BEDROC
 
 Knowledge Bases 검색 클라이언트와 OpenAI 호환 클라이언트는 기본값이 꺼져(`false`) 있어서 AWS 자격 증명, 리전, API 키 없이 `gradlew build`가 통과한다.
 
-테스트를 돌릴 때는 셸에 `AWS_BEDROCK_ENABLED`나 `AI_OPENAI_COMPATIBLE_ENABLED`를 `export`하지 않는다. OS 환경변수는 설정에 바로 묶여 테스트 설정보다 우선하므로, 클라이언트가 켜져서 `contextLoads`가 실패한다. `.env`에 넣은 값은 `application.yml`의 `${...}` 자리만 채우고 테스트 설정이 우선하므로 괜찮다.
+테스트를 돌릴 때는 셸에 `AWS_BEDROCK_ENABLED`, `AI_RETRIEVAL_PROVIDER`나 `AI_OPENAI_COMPATIBLE_ENABLED`를 `export`하지 않는다. OS 환경변수는 설정에 바로 묶여 테스트 설정보다 우선하므로, 클라이언트가 켜져서 `contextLoads`가 실패한다. `.env`에 넣은 값은 `application.yml`의 `${...}` 자리만 채우고 테스트 설정이 우선하므로 괜찮다.
 
 ## 재난문자 수집
 
