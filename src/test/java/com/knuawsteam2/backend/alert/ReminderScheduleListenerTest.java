@@ -75,8 +75,8 @@ class ReminderScheduleListenerTest {
         Instant createdAt = disasterAlertRepository.findById(alert.getId()).orElseThrow().getCreatedAt();
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            verify(timer).schedule(alert.getId(), 1, createdAt.plus(Duration.ofMinutes(10)));
-            verify(timer).schedule(alert.getId(), 2, createdAt.plus(Duration.ofMinutes(20)));
+            verify(timer).schedule(alert.getId(), 1, createdAt.plus(Duration.ofMinutes(3)));
+            verify(timer).schedule(alert.getId(), 2, createdAt.plus(Duration.ofMinutes(6)));
         });
         verify(timer, times(2)).schedule(any(), org.mockito.ArgumentMatchers.anyInt(), any());
     }

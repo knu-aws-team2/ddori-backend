@@ -40,10 +40,10 @@ public record ReminderProperties(
                     "REMINDER_TIMER는 local 또는 eventbridge여야 한다. 받은 값: " + timer);
         }
         if (firstDelay == null) {
-            firstDelay = Duration.ofMinutes(10);
+            firstDelay = Duration.ofMinutes(3);
         }
         if (interval == null) {
-            interval = Duration.ofMinutes(10);
+            interval = Duration.ofMinutes(3);
         }
         if (maxCount == null) {
             maxCount = 2;

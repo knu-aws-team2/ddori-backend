@@ -17,7 +17,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 | `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
 | `dodam-deploy` | `deploy.yaml` | 배포 파일 버킷, GitHub OIDC 공급자, GitHub Actions 배포 역할, SSM 배포 문서 `dodam-deploy-backend`, EC2 역할의 배포 파일 읽기 권한 | [#53](https://github.com/knu-aws-team2/backend/issues/53) | 배포됨 (2026-11-24) |
-| `dodam-reminder` | `reminder.yaml` | 재알림 타이머 SQS 큐와 DLQ, Scheduler 역할, EC2 역할의 일정 만들기와 큐 수신 권한 | GUARDIAN-02 | 배포 전 |
+| `dodam-reminder` | `reminder.yaml` | 재알림 타이머 SQS 큐와 DLQ, Scheduler 역할, EC2 역할의 일정 만들기와 큐 수신 권한 | [#97](https://github.com/knu-aws-team2/ddori-backend/issues/97) | 배포됨 (2026-11-26) |
 
 ### 앱 서버 스택 배포 순서
 
@@ -377,7 +377,7 @@ aws cloudformation describe-stacks --stack-name dodam-reminder --query "Stacks[0
 aws ssm put-parameter --name /dodam/backend/REMINDER_TIMER --type String --value eventbridge --overwrite
 ```
 
-시연할 때는 `REMINDER_FIRST_DELAY=1m`, `REMINDER_INTERVAL=1m`도 같은 방식으로 넣는다. 기본은 10분이다. 시연이 끝나면 `aws ssm delete-parameter --name /dodam/backend/REMINDER_FIRST_DELAY`처럼 지우고 서비스를 재시작한다.
+재알림 간격은 기본 3분이다. 바꾸려면 `REMINDER_FIRST_DELAY`, `REMINDER_INTERVAL`(예: `5m`)을 같은 방식으로 넣고 서비스를 재시작한다. 기본값으로 돌아가려면 `aws ssm delete-parameter --name /dodam/backend/REMINDER_FIRST_DELAY`처럼 지우고 다시 재시작한다.
 
 ### 템플릿 설명
 

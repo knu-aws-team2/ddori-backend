@@ -697,8 +697,8 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | 환경변수 | 기본값 | 설명 |
 |---|---|---|
 | `REMINDER_TIMER` | `local` | `local`은 서버 안에서 타이머를 돌리고, `eventbridge`는 EventBridge Scheduler와 SQS를 쓴다. |
-| `REMINDER_FIRST_DELAY` | `10m` | 알림이 만들어진 뒤 첫 재알림까지의 시간 |
-| `REMINDER_INTERVAL` | `10m` | 재알림 사이의 간격 |
+| `REMINDER_FIRST_DELAY` | `3m` | 알림이 만들어진 뒤 첫 재알림까지의 시간 |
+| `REMINDER_INTERVAL` | `3m` | 재알림 사이의 간격 |
 | `REMINDER_MAX_COUNT` | `2` | 재알림 최대 횟수. 1 이상이어야 한다. |
 | `REMINDER_QUEUE_URL` | 없음 | 타이머 큐 URL. `eventbridge`일 때 필요하다. |
 | `REMINDER_QUEUE_ARN` | 없음 | 타이머 큐 ARN. `eventbridge`일 때 필요하다. |
@@ -706,9 +706,9 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 
 `eventbridge`인데 큐 URL, 큐 ARN, 역할 ARN 중 하나라도 비어 있으면 서버가 뜨지 않는다.
 
-**로컬:** 기본값 `local`이라 AWS 없이 동작한다. 타이머는 서버 메모리에 있어서 재시작하면 사라진다. 간격을 줄여 보려면 `.env`에 `REMINDER_FIRST_DELAY=1m`, `REMINDER_INTERVAL=1m`을 넣는다.
+**로컬:** 기본값 `local`이라 AWS 없이 동작한다. 타이머는 서버 메모리에 있어서 재시작하면 사라진다. 간격을 바꿔 보려면 `.env`에 `REMINDER_FIRST_DELAY=1m`, `REMINDER_INTERVAL=1m`처럼 넣는다.
 
-**배포 서버:** `dodam-reminder` 스택을 켜기 전까지는 배포 서버도 기본값 `local` 타이머로 돈다. 배포할 때마다 서버가 재시작되므로 그때 기다리던 재알림은 사라진다. 스택을 켜려면 Parameter Store `/dodam/backend/`에 `REMINDER_TIMER=eventbridge`와 큐 URL, 큐 ARN, 역할 ARN을 넣고 서비스를 재시작한다. 큐와 역할은 `dodam-reminder` 스택이 만들고, 값은 그 스택의 출력에서 가져온다. 순서는 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. 시연할 때는 `REMINDER_FIRST_DELAY`와 `REMINDER_INTERVAL`을 `1m`으로 넣어 간격을 줄인다. 이 값을 넣지 않으면 기본 10분이다. 1분보다 짧게 넣어도 빨라지지 않는다. 일정은 지금보다 1분 뒤보다 이르게 잡지 않아서, 짧게 잡으면 회차들이 한꺼번에 몰리기 때문이다.
+**배포 서버:** `eventbridge` 타이머로 돈다(2026-11-26, [#97](https://github.com/knu-aws-team2/ddori-backend/issues/97)). 일정이 서버 밖(EventBridge Scheduler)에 있어서 배포나 재시작으로 서버가 내려가도 기다리던 재알림이 사라지지 않는다. Parameter Store `/dodam/backend/`에 `REMINDER_TIMER=eventbridge`와 큐 URL, 큐 ARN, 역할 ARN이 들어 있다. 큐와 역할은 `dodam-reminder` 스택이 만들고, 값은 그 스택의 출력에서 가져온다. 순서는 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. 간격은 기본 3분이고 바꾸려면 `REMINDER_FIRST_DELAY`와 `REMINDER_INTERVAL`을 Parameter Store에 넣고 서비스를 재시작한다. 1분보다 짧게 넣어도 빨라지지 않는다. 일정은 지금보다 1분 뒤보다 이르게 잡지 않아서, 짧게 잡으면 회차들이 한꺼번에 몰리기 때문이다.
 
 ## 배포 서버
 

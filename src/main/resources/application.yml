@@ -126,8 +126,8 @@ guardian:
 # 무응답 재알림. timer=eventbridge 이면 queue-url, queue-arn, scheduler-role-arn 이 필요하다.
   reminder:
     timer: ${REMINDER_TIMER:local}
-    first-delay: ${REMINDER_FIRST_DELAY:10m}
-    interval: ${REMINDER_INTERVAL:10m}
+    first-delay: ${REMINDER_FIRST_DELAY:3m}
+    interval: ${REMINDER_INTERVAL:3m}
     max-count: ${REMINDER_MAX_COUNT:2}
     queue-url: ${REMINDER_QUEUE_URL:}
     queue-arn: ${REMINDER_QUEUE_ARN:}

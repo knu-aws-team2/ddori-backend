@@ -18,8 +18,8 @@ class ReminderPropertiesTest {
         runner.run(context -> {
             ReminderProperties properties = context.getBean(ReminderProperties.class);
             assertThat(properties.timer()).isEqualTo("local");
-            assertThat(properties.firstDelay()).isEqualTo(Duration.ofMinutes(10));
-            assertThat(properties.interval()).isEqualTo(Duration.ofMinutes(10));
+            assertThat(properties.firstDelay()).isEqualTo(Duration.ofMinutes(3));
+            assertThat(properties.interval()).isEqualTo(Duration.ofMinutes(3));
             assertThat(properties.maxCount()).isEqualTo(2);
             assertThat(properties.waitTime()).isEqualTo(Duration.ofSeconds(20));
             assertThat(properties.maxMessages()).isEqualTo(10);
@@ -31,8 +31,8 @@ class ReminderPropertiesTest {
         ReminderProperties properties = new ReminderProperties(null, null, null, null, null, null, null, null, null, null);
         Instant base = Instant.parse("2026-11-25T03:00:00Z");
 
-        assertThat(properties.fireAt(base, 1)).isEqualTo(base.plus(Duration.ofMinutes(10)));
-        assertThat(properties.fireAt(base, 2)).isEqualTo(base.plus(Duration.ofMinutes(20)));
+        assertThat(properties.fireAt(base, 1)).isEqualTo(base.plus(Duration.ofMinutes(3)));
+        assertThat(properties.fireAt(base, 2)).isEqualTo(base.plus(Duration.ofMinutes(6)));
     }
 
     @Test
