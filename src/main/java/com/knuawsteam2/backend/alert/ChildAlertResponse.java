@@ -27,10 +27,17 @@ public record ChildAlertResponse(
                 alert.getEmergencyStep(),
                 alert.getIssuedAt(),
                 alert.getConversionStatus(),
-                done ? alert.getEasyMessage() : FallbackSentences.of(alert.getDisasterType()),
+                spokenText(alert),
                 done ? alert.getTerms() : List.of(),
                 alert.getMessage(),
                 reminder == null ? 0 : reminder.getRemindCount(),
                 reminder == null ? null : reminder.getLastRemindedAt());
+    }
+
+    /** 아이에게 보여 주고 읽어 주는 문장. 변환이 끝났으면 쉬운 말, 아니면 재난 종류별 기본 문장이다. */
+    static String spokenText(DisasterAlert alert) {
+        return alert.getConversionStatus() == ConversionStatus.DONE
+                ? alert.getEasyMessage()
+                : FallbackSentences.of(alert.getDisasterType());
     }
 }

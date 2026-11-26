@@ -1,0 +1,35 @@
+# dodam-voice: permission for the app to read guidance sentences aloud (ALERT-02)
+#
+# Flow
+#   Spring Boot -(polly:SynthesizeSpeech)-> Amazon Polly -> mp3 audio returned to the app
+#   Polly keeps no resources of its own, so this stack only attaches a policy to the app role.
+#
+# Deploy: dodam-app must exist first. The stack has IAM resources, so CAPABILITY_IAM is required.
+#   aws cloudformation deploy --template-file infra/voice.yaml --stack-name dodam-voice \
+#     --capabilities CAPABILITY_IAM --tags project=dodam
+
+AWSTemplateFormatVersion: '2010-09-09'
+Description: dodam voice - Amazon Polly speech synthesis permission for the app role
+
+Parameters:
+  AppStackName:
+    Type: String
+    Default: dodam-app
+    Description: Stack that exports the app role name
+
+Resources:
+  # Attached to the app instance role exported by dodam-app (same way as dodam-reminder).
+  # SynthesizeSpeech does not support resource-level permissions, so Resource is '*'.
+  AppVoicePolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName:
+        Fn::ImportValue: !Sub ${AppStackName}-AppRoleName
+      PolicyName: dodam-voice-access
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: SynthesizeSpeech
+            Effect: Allow
+            Action: polly:SynthesizeSpeech
+            Resource: '*'
