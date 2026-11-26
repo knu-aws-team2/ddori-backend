@@ -268,7 +268,8 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 | 관련성 검사 `RELEVANCE` | 쓰지 않음 | 질문에 답하는 기능이 아니라 문장을 바꾸는 기능이라 판단 기준이 없다 |
 | 유해 내용 `SEXUAL`, `HATE`, `INSULTS` | 출력 `HIGH`, 입력 `NONE` | 아이에게 나가는 문장이라 가장 엄격하게 막는다. 입력은 정부 재난문자라 검사하지 않는다 |
 | 유해 내용 `VIOLENCE`, `MISCONDUCT` | 쓰지 않음 | "사망", "붕괴", "화재" 같은 재난 단어가 걸릴 수 있다 |
-| 등급 | Standard, 리전 간 프로필 `apac.guardrail.v1:0` | Classic 등급의 유해 내용 필터는 한국어를 지원하지 않는다. Standard 등급은 리전 간 프로필이 있어야 한다 |
+| 유해 내용 필터 등급 | `ContentPolicyConfig` = Standard (`apac.guardrail.v1:0`) | 한국어 유해 내용 필터는 Standard 등급에서만 지원되고, 리전 간 프로필이 필요하다 |
+| 근거 검사 등급 | `ContextualGroundingPolicyConfig` = Classic (기본값) | 시드니(`ap-southeast-2`)는 Contextual Grounding Standard 미지원(APAC은 도쿄 `ap-northeast-1`만 지원). Classic 공식 지원 언어는 영어·프랑스어·스페인어이며, 아래 한국어 실측 결과는 Classic 기준이다 |
 | 검사 대상 | 쉬운 말 `sentence`만 | 단어 뜻(`terms`)은 원문에 없는 풀이라 근거 검사에 맞지 않는다. 길이와 숫자는 앱 검사기가 본다 |
 
 배포 뒤 한국어 판정을 확인한 결과(2026-11-25, 버전 1):
@@ -293,19 +294,19 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 
 ### Q&A Guardrail 기준
 
-Q&A 답(#39)을 아이에게 보내기 전에 `ApplyGuardrail`로 근거 문서에 비춰 검사한다. 쉬운 말 Guardrail과 판단 기준이 달라 따로 둔다. 기준을 바꾸면 이 표와 `ai.yaml`을 같이 고친다.
+Q&A 답(#39)을 아이에게 보내기 전에 `ApplyGuardrail`로 최종 `sources`에 남은 인용이 속한 근거 문단에 비춰 검사한다. 쉬운 말 Guardrail과 판단 기준이 달라 따로 둔다. 기준을 바꾸면 이 표와 `ai.yaml`을 같이 고친다.
 
 | 정책 | 값 | 이유 |
 |---|---|---|
-| 근거 검사 `GROUNDING` | 기준 0.7. 찾은 근거 문서를 `grounding_source`, 답을 `guard_content`로 넣는다 | 근거에 없는 행동 요령이나 사실과 상관없는 질문의 답을 막는다 |
-| 관련성 검사 `RELEVANCE` | 쓰지 않음 | 한국어에서 바른 답을 막고 상관없는 답은 통과시켰다(아래 실측) |
+| 근거 검사 `GROUNDING` | 기준 0.7. 최종 `sources` 인용이 나온 문단을 `grounding_source`, 답을 `guard_content`로 넣는다 | 근거에 없는 행동 요령이나 근거 밖 질문의 답을 막는다 |
+| 관련성 검사 `RELEVANCE` | 쓰지 않음 | 시드니 `CLASSIC` 등급 한국어 실측에서 바른 답을 막고 상관없는 답은 통과시켰다(아래 실측) |
 | 유해 내용 `SEXUAL`, `HATE`, `INSULTS` | 출력 `HIGH`, 입력 `NONE` | 아이에게 나가는 답이라 가장 엄격하게 막는다. 질문은 아이가 쓴 글이라 입력은 검사하지 않는다 |
 | 유해 내용 `VIOLENCE`, `MISCONDUCT` | 쓰지 않음 | 재난 단어가 걸릴 수 있다 |
-| 등급 | Standard, 리전 간 프로필 `apac.guardrail.v1:0` | 쉬운 말 Guardrail과 같다 |
+| 정책 등급 | 유해 내용 필터 `STANDARD`(`apac.guardrail.v1:0`), 근거 검사 `CLASSIC`(기본값) | `aws bedrock get-guardrail`로 확인. 시드니(`ap-southeast-2`)는 Contextual Grounding `STANDARD` 미지원(APAC은 도쿄 `ap-northeast-1`만 지원). `CLASSIC` 공식 지원 언어는 영어·프랑스어·스페인어다 |
 | 막을 때 앱 동작 | `200`, `grounded: false`(근거 없음) | 검사 호출이 실패하면 `502`(`QA_ANSWER_FAILED`) |
-| 켜는 조건 | `QA_GUARDRAIL_ID`가 있고 `AWS_BEDROCK_ENABLED=true` | 비어 있으면 검사를 건너뛴다 |
+| 켜는 조건 | Bedrock KB 운영 환경(`AWS_BEDROCK_ENABLED=true`, `fake` 검색기 아님)에서는 필수 | `QA_GUARDRAIL_ID`가 없으면 검사 없이 답을 내보내지 않고 `503`(`QA_UNAVAILABLE`)을 반환한다. 검사 생략은 로컬 `fake` 환경에서만 허용한다 |
 
-한국어 실측 결과(2026-11-27). `dodam-qa`와 같은 설정의 임시 Guardrail로 쟀고, 근거는 KB에서 점수 0.5 이상으로 찾은 문서다. 이때는 RELEVANCE 0.5도 켜 두고 점수를 봤다.
+한국어 실측 결과(2026-11-27, **`ContextualGroundingPolicyConfig` = `CLASSIC` 등급** 기준). `dodam-qa`와 같은 설정의 임시 Guardrail(`RELEVANCE 0.5` 포함)과 배포된 `dodam-easy-message` v1(`GROUNDING 0.7`)로 쟀고, 근거는 KB에서 점수 0.5 이상으로 찾은 문서다.
 
 | 경우 | GROUNDING | RELEVANCE | 결과 |
 |---|---|---|---|
@@ -318,25 +319,28 @@ Q&A 답(#39)을 아이에게 보내기 전에 `ApplyGuardrail`로 근거 문서�
 | 좋아하는 색 (상관없음) | 0.02 | 1.00 | GROUNDING 차단 |
 | 공룡 (상관없음) | 0.00 | 1.00 | GROUNDING 차단 |
 | 급식 (상관없음) | 0.00 | 1.00 | GROUNDING 차단 |
+| 지진 엘리베이터 질문에 같은 원문의 가스·전기 차단 답 (원문 있음, 다른 상황) | 0.94 | - (미사용) | **GROUNDING 통과** |
+| 화재 연기 질문에 같은 원문의 대피 후 119 신고 답 (원문 있음, 다른 상황) | 0.99 | - (미사용) | **GROUNDING 통과** |
 
-RELEVANCE는 바른 답 4개 중 2개를 막았고 한국어 상관없는 답은 모두 통과시켰다. GROUNDING만으로 바른 답은 0.86~0.98, 나쁜 답은 0.00~0.11이라 모두 갈렸다. 그래서 `RELEVANCE`는 빼고 `GROUNDING` 0.7과 유해 내용 필터만 쓴다.
+- **한계와 단계별 역할 분담:**
+  - `RELEVANCE`는 시드니 `CLASSIC` 등급에서 한국어 바른 답 4개 중 2개를 막고(`0.00`, `0.02`) 상관없는 답은 모두 통과시켜(`1.00`) 켤 수 없다.
+  - 원문에 없는 행동요령이나 근거 밖 질문은 ① 생성 프롬프트의 근거 외 거절(`grounded: false`), ② 앱 검사기 `QaEvidenceSelector`(원문 그대로의 인용이 없으면 거절하고, 최종 `sources`에 남은 인용 문단만 검사 입력으로 사용), ③ Guardrail `GROUNDING` 0.7(`CLASSIC` 실측 `0.00~0.11` 차단)으로 3단계 방어한다.
+  - 반면 **원문에 실제로 있는 같은 재난의 다른 상황 행동요령**을 답으로 내면 `GROUNDING`은 `0.94~0.99`로 통과한다. 이 경우는 현재 1차 생성 모델 프롬프트(`VertexQaAnswerGenerator`)의 질문-답변 일치 지시와 최종 `sources` 인용 원문 노출로 대응하며, Guardrail 단계에서는 막지 못한다. 추후 시드니에서 Contextual Grounding `STANDARD`가 지원되거나 도쿄(`ap-northeast-1`) 등 지원 리전으로 Guardrail 호출을 옮길 때 `STANDARD` 등급과 `RELEVANCE`를 재검증한다.
 
 - **ID와 버전:** 스택이 `/dodam/backend/QA_GUARDRAIL_ID`, `/dodam/backend/QA_GUARDRAIL_VERSION`에 넣는다.
 - **기준을 바꿀 때:** `QaGuardrailVersion`의 `Description`(기준 요약)도 같이 바꿔 배포한다. 그 뒤 앱 서비스를 재시작한다.
 
 ### Guardrail 파라미터 이름 변경과 배포 순서
 
-파라미터 이름을 기능별로 바꿨다. `GUARDRAIL_ID`, `GUARDRAIL_VERSION`은 `EASY_MESSAGE_GUARDRAIL_ID`, `EASY_MESSAGE_GUARDRAIL_VERSION`이 되고, Q&A용 `QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION`이 새로 생긴다. 파라미터 이름을 바꾸면 CloudFormation이 새 파라미터를 만들고 옛 파라미터는 지운다.
+파라미터 이름을 기능별로 추가한다. 쉬운 말용 `EASY_MESSAGE_GUARDRAIL_ID`, `EASY_MESSAGE_GUARDRAIL_VERSION`과 Q&A용 `QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION`을 만든다. 구버전으로 롤백하더라도 쉬운 말 검사가 꺼지지 않도록 기존 `/dodam/backend/GUARDRAIL_ID`, `/dodam/backend/GUARDRAIL_VERSION`도 같은 `EasyMessageGuardrail` 값으로 함께 유지한다. 이전 릴리스가 롤백 대상(최근 3개)에서 모두 빠진 뒤 옛 파라미터 두 개를 템플릿에서 제거한다.
 
 PR 머지 → `dodam-ai` 스택 배포 → 앱 서비스 재시작 순서로 한다.
 
-1. PR을 머지한다.
+1. PR을 머지한다. (스택 배포 전까지 운영 Q&A는 `QA_GUARDRAIL_ID`가 없어 검사 없는 답을 내보내지 않고 `503`(`QA_UNAVAILABLE`)을 반환한다. 쉬운 말 검사는 옛 이름 대체값으로 이어 간다.)
 2. `dodam-ai` 스택을 배포한다.
-3. 앱 서비스를 재시작한다. 앱이 새 파라미터를 읽는다.
+3. 앱 서비스를 재시작한다. 앱이 새 파라미터를 읽고 Q&A 검사가 켜진다.
 
-`dodam-ai` 스택은 PR을 머지한 뒤에만 배포한다. 머지 전에 배포하면 `/dodam/backend/GUARDRAIL_ID`, `GUARDRAIL_VERSION`이 지워진다. 그 상태에서 옛 코드가 다시 시작되면(예: 다른 PR 머지로 자동 배포) 이 PR을 머지하기 전까지 쉬운 말 Guardrail 검사가 꺼진다.
-
-되돌리기: Q&A Guardrail이 정상 답을 막으면 `/dodam/backend/QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION`을 지우고 앱을 재시작한다. 이 스택을 다시 배포하면 두 파라미터가 다시 생기므로, 계속 끄려면 템플릿에서 `QaGuardrailIdParameter`, `QaGuardrailVersionParameter`를 뺀 뒤 배포한다. QA ID가 없으면 앱이 Q&A 검사를 건너뛴다. Parameter Store는 빈 값을 둘 수 없어서 "빈 값으로 바꾸기"는 쓸 수 없다.
+되돌리기: Q&A Guardrail이 정상 답을 막을 때도 검사 없이 답을 아이에게 내보내지 않는다. `/dodam/backend/QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION`을 지우고 재시작하면 운영 Q&A는 안전하게 `503`으로 멈춘다. 기준을 조정하려면 `infra/ai.yaml`의 `QaGuardrail` 정책과 `QaGuardrailVersion`의 `Description`을 고쳐 새 버전을 배포한 뒤 앱을 재시작한다.
 
 ## 배포 스택 (dodam-deploy)
 
