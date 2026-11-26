@@ -85,7 +85,8 @@ public final class PushMessageFactory {
             int jongseong = (lastChar - 0xAC00) % 28;
             return name + (jongseong != 0 ? "이" : "가");
         }
-        return name + "가";
+        // 끝 글자가 한글이 아니면(예: Tom, 민준2) 받침을 알 수 없어 두 조사를 함께 쓴다.
+        return name + "(이)가";
     }
 
     private static String sanitizeName(String childName) {

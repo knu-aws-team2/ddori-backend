@@ -1,7 +1,6 @@
 package com.knuawsteam2.backend.push;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,10 +15,6 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
     List<PushSubscription> findAllByChildIdOrderByIdAsc(Long childId);
 
     List<PushSubscription> findAllByGuardianIdOrderByIdAsc(Long guardianId);
-
-    List<PushSubscription> findAllByChildIdInOrderByIdAsc(Collection<Long> childIds);
-
-    List<PushSubscription> findAllByGuardianIdInOrderByIdAsc(Collection<Long> guardianIds);
 
     /**
      * 같은 endpoint가 이미 있으면 주인과 키를 한 번의 SQL로 덮어쓴다.

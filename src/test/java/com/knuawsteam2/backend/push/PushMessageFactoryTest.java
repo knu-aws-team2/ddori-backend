@@ -59,4 +59,12 @@ class PushMessageFactoryTest {
         assertThat(guardian.url()).isEqualTo("/guardian");
         assertThat(guardianBatchim.body()).isEqualTo("지민이 아직 응답하지 않았어요.");
     }
+
+    @Test
+    void 이름_끝_글자가_한글이_아니면_이가를_함께_쓴다() {
+        assertThat(PushMessageFactory.noResponseForGuardian(12L, "Tom").body())
+                .isEqualTo("Tom(이)가 아직 응답하지 않았어요.");
+        assertThat(PushMessageFactory.replyChangedForGuardian(12L, "민준2", ReplyStatus.SAFE).body())
+                .isEqualTo("민준2(이)가 \"괜찮아요\"를 눌렀어요.");
+    }
 }
