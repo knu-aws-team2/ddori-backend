@@ -97,7 +97,7 @@ public class QaService {
             GuardrailRef ref = qaGuardrail();
             BedrockGuardrailClient guardrail = guardrailProvider.getIfAvailable();
             if (ref != null && guardrail != null) {
-                String groundingSource = chunks.stream().map(RetrievedChunk::text).collect(
+                String groundingSource = result.selectedChunks().stream().map(RetrievedChunk::text).collect(
                         Collectors.joining("\n\n"));
                 GuardrailResult check;
                 try {

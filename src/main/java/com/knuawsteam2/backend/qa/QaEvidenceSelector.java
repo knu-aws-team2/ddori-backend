@@ -7,9 +7,11 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +19,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class QaEvidenceSelector {
 
-    public record Result(QaResponse response, NotGroundedReason reason, int droppedByCap) {}
+    public record Result(
+            QaResponse response, NotGroundedReason reason, int droppedByCap, List<RetrievedChunk> selectedChunks) {}
 
     private static final int MIN_QUOTE_LENGTH = 10;
 
@@ -30,7 +33,8 @@ public class QaEvidenceSelector {
     /** 공백을 뺀 NFC 글자 하나가 원문 text 의 어느 구간에서 왔는지 starts, ends 로 기억한다. */
     private record ChunkIndex(String normalized, String text, int[] starts, int[] ends) {}
 
-    private record Candidate(String display, String normalized, String title, String fileName, String sourceUrl) {}
+    private record Candidate(
+            String display, String normalized, String title, String fileName, String sourceUrl, int chunkIndex) {}
 
     private final QaAiProperties properties;
     private final ActionGuideCatalog catalog;
@@ -61,6 +65,7 @@ public class QaEvidenceSelector {
 
         Map<String, QaSource> bySource = new LinkedHashMap<>();
         Map<String, List<String>> quotesByFile = new LinkedHashMap<>();
+        Set<Integer> selectedChunkIndexes = new LinkedHashSet<>();
         int total = 0;
         int droppedByCap = 0;
         for (Candidate c : candidates) {
@@ -75,17 +80,22 @@ public class QaEvidenceSelector {
             }
             quotes.add(c.display());
             bySource.putIfAbsent(c.fileName(), new QaSource(c.title(), c.fileName(), c.sourceUrl(), quotes));
+            selectedChunkIndexes.add(c.chunkIndex());
             total++;
         }
         if (total == 0) {
             return failure(NotGroundedReason.NO_VALID_QUOTE);
         }
+        List<RetrievedChunk> selectedChunks = selectedChunkIndexes.stream().map(chunks::get).toList();
         return new Result(
-                new QaResponse(draft.answer().strip(), true, List.copyOf(bySource.values())), null, droppedByCap);
+                new QaResponse(draft.answer().strip(), true, List.copyOf(bySource.values())),
+                null,
+                droppedByCap,
+                selectedChunks);
     }
 
     private static Result failure(NotGroundedReason reason) {
-        return new Result(QaResponse.notGrounded(), reason, 0);
+        return new Result(QaResponse.notGrounded(), reason, 0, List.of());
     }
 
     private boolean validAnswer(String answer) {
@@ -143,7 +153,7 @@ public class QaEvidenceSelector {
             title = source.title();
             sourceUrl = source.sourceUrl();
         }
-        return new Candidate(display, normalized, title, fileName, sourceUrl);
+        return new Candidate(display, normalized, title, fileName, sourceUrl, best);
     }
 
     private static boolean isSpace(String text, int i) {

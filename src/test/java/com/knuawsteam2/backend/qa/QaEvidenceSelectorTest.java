@@ -238,4 +238,19 @@ class QaEvidenceSelectorTest {
         assertThat(r.answer()).isEqualTo(QaResponse.NOT_GROUNDED_ANSWER);
         assertThat(r.sources()).isEmpty();
     }
+
+    @Test
+    void 최종_출처에_남은_인용이_나온_조각만_중복_없이_돌려준다() {
+        RetrievedChunk used = eq("첫째 문장은 이렇게 적혀 있어요. 둘째 문장은 이렇게 적혀 있어요.", 0.9);
+        RetrievedChunk unused = eq("인용하지 않은 다른 문단입니다.", 0.85);
+        RetrievedChunk droppedByPerSource = eq("파일당 상한에 걸려 빠지는 셋째 문장입니다.", 0.8);
+        RetrievedChunk secondUsed = fire("불이 나면 낮은 자세로 대피합니다.", 0.75);
+
+        var result = select(ANSWER,
+                List.of("첫째 문장은 이렇게 적혀 있어요", "둘째 문장은 이렇게 적혀 있어요",
+                        "파일당 상한에 걸려 빠지는 셋째 문장입니다", "불이 나면 낮은 자세로 대피합니다"),
+                used, unused, droppedByPerSource, secondUsed);
+
+        assertThat(result.selectedChunks()).containsExactly(used, secondUsed);
+    }
 }
