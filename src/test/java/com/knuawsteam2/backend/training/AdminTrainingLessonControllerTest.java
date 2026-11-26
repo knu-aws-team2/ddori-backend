@@ -142,4 +142,14 @@ class AdminTrainingLessonControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
+
+    @Test
+    void 제목에_중간점이나_줄표가_있으면_400_INVALID_INPUT() throws Exception {
+        for (String title : new String[] {"지진\u00B7화재", "지진\u2014화재"}) {
+            call(new AdminLessonCreateRequest(earthquakeId(), title, "주제", AdminLessonFixtures.fourQuestions()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.errors[0].field").value("title"));
+        }
+    }
 }
