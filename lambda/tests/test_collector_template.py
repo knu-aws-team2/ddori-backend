@@ -132,6 +132,20 @@ def test_Lambda_역할은_큐_전송과_샘플_읽기만_한다(collector_templa
     assert send_message["Resource"] == {"Fn::GetAtt": ["DisasterQueue", "Arn"]}
 
 
+def test_앱_서버_역할은_재난문자_큐_받기와_지우기만_한다(collector_template):
+    policy = resources(collector_template)["AppDisasterQueuePolicy"]
+    props = policy["Properties"]
+    statements = props["PolicyDocument"]["Statement"]
+
+    assert policy["Type"] == "AWS::IAM::RolePolicy"
+    assert props["RoleName"] == {"Fn::ImportValue": {"Fn::Sub": "${AppStackName}-AppRoleName"}}
+    assert collector_template["Parameters"]["AppStackName"]["Default"] == "dodam-app"
+    assert all(s["Effect"] == "Allow" for s in statements)
+    # SqsDisasterMessagePoller 가 부르는 API만 준다.
+    assert {a for s in statements for a in as_list(s["Action"])} == {"sqs:ReceiveMessage", "sqs:DeleteMessage"}
+    assert all(s["Resource"] == {"Fn::GetAtt": ["DisasterQueue", "Arn"]} for s in statements)
+
+
 def test_Scheduler_역할은_이_함수_호출만_한다(collector_template):
     statements = role_statements(collector_template, "SchedulerRole")
 
@@ -187,7 +201,7 @@ def test_Outputs로_연결값을_내보낸다(collector_template, artifacts_temp
 
 @pytest.mark.parametrize("output_id", ["DisasterQueueUrl", "DisasterQueueArn"])
 def test_큐_주소와_ARN은_다른_스택이_가져갈_수_있게_Export한다(collector_template, output_id):
-    # 앱 서버 스택이 !ImportValue dodam-collector-<이름> 으로 가져간다.
+    # 다른 스택이 !ImportValue dodam-collector-<이름> 으로 가져갈 수 있게 남겨 둔다. 앱 서버 큐 권한은 이 스택이 붙인다.
     export = collector_template["Outputs"][output_id]["Export"]
 
     assert export == {"Name": {"Fn::Sub": f"${{AWS::StackName}}-{output_id}"}}
