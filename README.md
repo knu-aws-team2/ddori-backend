@@ -319,6 +319,16 @@ GET /api/children/me/badges   (아이 토큰)
 - `currentLessonCount`는 해당 배지 조건에 대해 완료한 레슨 수이며, 진행 바 표시를 위해 `requiredLessonCount`를 넘지 않는다.
 - 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
+보호자는 내 아이의 배지를 같은 형식으로 본다.
+
+```
+GET /api/guardians/me/children/{childId}/badges   (보호자 토큰)
+→ 200  아이용 GET /api/children/me/badges 와 같은 형식, 같은 값
+```
+
+- 내 아이가 아니거나 없는 아이면 둘 다 `404`(`code`: `CHILD_NOT_FOUND`)다. 남의 아이 id가 있는지 알려 주지 않는다.
+- 토큰이 없으면 `401`(`code`: `UNAUTHORIZED`), 아이·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
+
 **우리 동네 대피소**
 
 아이 지역의 지진 옥외대피소(운동장, 공원)를 이름 순서대로 조회한다.
