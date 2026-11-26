@@ -1,0 +1,60 @@
+# main에 push되고 CI가 통과하면 Fly.io(ddori-backend)에 배포한다.
+# AWS 계정이 정지된 동안 쓰는 임시 배포다. AWS가 복구되면 이 파일을 지우고 Deploy 워크플로를 다시 켠다.
+#
+# 이미지는 Fly 원격 빌더가 Dockerfile로 만든다. 설정은 fly.toml에 있다.
+# 배포 토큰은 레포 Secret FLY_API_TOKEN에 있다. ddori-backend 앱에만 배포할 수 있는 토큰이다.
+name: Fly Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # 같은 main 커밋을 다시 배포할 때 Actions 화면에서 직접 실행한다.
+  workflow_dispatch:
+
+# 배포가 동시에 두 개 돌지 않게 한다.
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Fly.io 배포
+    # PR이나 실패한 CI에서는 배포하지 않는다.
+    if: >-
+      github.ref == 'refs/heads/main' && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # workflow_run이면 CI가 검사한 커밋, 직접 실행이면 지금 main 커밋
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # 외부 액션은 태그 대신 커밋으로 고정한다. (superfly/flyctl-actions 1.6)
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1
+
+      # Machine은 1대만 쓴다. 서버가 늦게 떠도 기다리도록 대기 시간을 넉넉히 둔다.
+      - name: 배포
+        run: flyctl deploy --remote-only --ha=false --wait-timeout 10m
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: health 확인
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS https://ddori-backend.fly.dev/actuator/health | grep -q '"UP"'; then
+              echo "health UP"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "health 확인 실패"
+          exit 1
