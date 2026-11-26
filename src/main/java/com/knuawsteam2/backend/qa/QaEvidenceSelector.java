@@ -3,11 +3,14 @@ package com.knuawsteam2.backend.qa;
 import com.knuawsteam2.backend.global.retrieval.ActionGuideCatalog;
 import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import com.knuawsteam2.backend.training.QuestionCandidateValidator;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /** 모델의 답과 인용을 검증하고, 검색된 원문에서 실제로 찾은 인용만 출처별로 묶는다. */
@@ -21,6 +24,11 @@ public class QaEvidenceSelector {
     private static final String FORBIDDEN_CHARACTERS = "\u00B7\u318D\u2022\u2027\u30FB\u2014\u2015";
 
     private static final List<String> METADATA_WORDS = List.of("http", "source_url", "retrieved_at", "소관부서");
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
+    /** 공백을 뺀 NFC 글자 하나가 원문 text 의 어느 구간에서 왔는지 starts, ends 로 기억한다. */
+    private record ChunkIndex(String normalized, String text, int[] starts, int[] ends) {}
 
     private record Candidate(String display, String normalized, String title, String fileName, String sourceUrl) {}
 
@@ -39,14 +47,12 @@ public class QaEvidenceSelector {
         if (!validAnswer(draft.answer())) {
             return failure(NotGroundedReason.INVALID_ANSWER);
         }
-        List<String> normalizedChunks = chunks.stream()
-                .map(c -> QuestionCandidateValidator.normalizeForMatch(c.text() == null ? "" : c.text()))
-                .toList();
+        List<ChunkIndex> indexes = chunks.stream().map(c -> index(c.text() == null ? "" : c.text())).toList();
 
         List<Candidate> candidates = new ArrayList<>();
         if (draft.quotes() != null) {
             for (String raw : draft.quotes()) {
-                Candidate candidate = toCandidate(raw, chunks, normalizedChunks);
+                Candidate candidate = toCandidate(raw, chunks, indexes);
                 if (candidate != null) {
                     addDeduplicated(candidates, candidate);
                 }
@@ -95,28 +101,32 @@ public class QaEvidenceSelector {
         return answer.codePoints().noneMatch(cp -> FORBIDDEN_CHARACTERS.indexOf(cp) >= 0);
     }
 
-    private Candidate toCandidate(String raw, List<RetrievedChunk> chunks, List<String> normalizedChunks) {
+    private Candidate toCandidate(String raw, List<RetrievedChunk> chunks, List<ChunkIndex> indexes) {
         if (raw == null) {
             return null;
         }
-        String display = clean(raw);
+        String normalized = QuestionCandidateValidator.normalizeForMatch(clean(raw));
+        if (normalized.isEmpty()) {
+            return null;
+        }
+        int best = -1;
+        for (int i = 0; i < chunks.size(); i++) {
+            if (indexes.get(i).normalized().contains(normalized)
+                    && (best < 0 || chunks.get(i).score() > chunks.get(best).score())) {
+                best = i;
+            }
+        }
+        if (best < 0) {
+            return null;
+        }
+        // 모델이 준 글자 모양이 아니라 검색된 원문의 글자 모양을 보여 준다.
+        String display = originalText(indexes.get(best), normalized);
         int length = display.codePointCount(0, display.length());
         if (length < MIN_QUOTE_LENGTH || length > properties.maxQuoteLength()) {
             return null;
         }
         String lower = display.toLowerCase(Locale.ROOT);
         if (METADATA_WORDS.stream().anyMatch(lower::contains)) {
-            return null;
-        }
-        String normalized = QuestionCandidateValidator.normalizeForMatch(display);
-        int best = -1;
-        for (int i = 0; i < chunks.size(); i++) {
-            if (normalizedChunks.get(i).contains(normalized)
-                    && (best < 0 || chunks.get(i).score() > chunks.get(best).score())) {
-                best = i;
-            }
-        }
-        if (best < 0) {
             return null;
         }
         RetrievedChunk chunk = chunks.get(best);
@@ -132,6 +142,52 @@ public class QaEvidenceSelector {
             sourceUrl = source.sourceUrl();
         }
         return new Candidate(display, normalized, title, fileName, sourceUrl);
+    }
+
+    private static boolean isSpace(String text, int i) {
+        return WHITESPACE.matcher(text.substring(i, i + 1)).matches();
+    }
+
+    private static ChunkIndex index(String text) {
+        StringBuilder normalized = new StringBuilder();
+        int[] starts = new int[text.length() * 2 + 1];
+        int[] ends = new int[starts.length];
+        int count = 0;
+        int i = 0;
+        while (i < text.length()) {
+            if (isSpace(text, i)) {
+                i++;
+                continue;
+            }
+            int segmentStart = i;
+            while (i < text.length() && !isSpace(text, i)) {
+                i++;
+            }
+            String segment = text.substring(segmentStart, i);
+            String nfc = Normalizer.normalize(segment, Normalizer.Form.NFC);
+            boolean oneToOne = nfc.length() == segment.length();
+            for (int k = 0; k < nfc.length(); k++) {
+                int from = oneToOne ? segmentStart + k : segmentStart;
+                int to = oneToOne ? segmentStart + k + 1 : i;
+                if (count >= starts.length) {
+                    starts = Arrays.copyOf(starts, starts.length * 2);
+                    ends = Arrays.copyOf(ends, ends.length * 2);
+                }
+                starts[count] = from;
+                ends[count] = to;
+                count++;
+            }
+            normalized.append(nfc);
+        }
+        return new ChunkIndex(normalized.toString(), text, starts, ends);
+    }
+
+    /** 공백을 뺀 인용이 든 자리의 원문을 잘라, 줄바꿈과 연속 공백을 한 칸으로 줄인다. */
+    private static String originalText(ChunkIndex index, String normalizedQuote) {
+        int at = index.normalized().indexOf(normalizedQuote);
+        int from = index.starts()[at];
+        int to = index.ends()[at + normalizedQuote.length() - 1];
+        return WHITESPACE.matcher(index.text().substring(from, to)).replaceAll(" ").strip();
     }
 
     private static String clean(String raw) {

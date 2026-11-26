@@ -63,6 +63,23 @@ class QaEvidenceSelectorTest {
     }
 
     @Test
+    void 모델이_띄어쓰기를_지워도_원문의_띄어쓰기로_보여_준다() {
+        var result = select(ANSWER, List.of("탁자아래로들어가몸을보호합니다"),
+                eq("튼튼한 탁자 아래로 들어가 몸을 보호합니다. 흔들림이 멈추면 나옵니다.", 0.9));
+
+        assertThat(result.response().sources().get(0).quotes()).containsExactly("탁자 아래로 들어가 몸을 보호합니다");
+    }
+
+    @Test
+    void 원문에서_줄이_바뀐_인용은_한_칸_공백으로_보여_준다() {
+        var result = select(ANSWER, List.of("탁자아래로들어가몸을보호합니다"),
+                eq("튼튼한 탁자 아래로\n  들어가\n몸을 보호합니다. 흔들림이 멈추면 나옵니다.", 0.9));
+
+        assertThat(result.reason()).isNull();
+        assertThat(result.response().sources().get(0).quotes()).containsExactly("탁자 아래로 들어가 몸을 보호합니다");
+    }
+
+    @Test
     void 근거에_없는_인용은_버린다() {
         var result = select(ANSWER, List.of("바다에서는 큰 배를 타고 이동합니다"), eq("계단을 이용하여 이동합니다 천천히", 0.9));
 
