@@ -442,7 +442,7 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 2. `aws login`을 실행하고 브라우저에서 팀 AWS 계정의 콘솔 로그인 정보로 로그인한다.
 3. `aws sts get-caller-identity`로 로그인 상태를 확인한다.
 4. CLI 가 임시 자격 증명을 알아서 갱신한다. 로그인 세션이 끝나 만료되면 `aws login`을 다시 실행한다.
-5. 필요하면 `.env`에 `AWS_REGION=ap-southeast-2`, `AWS_BEDROCK_ENABLED=true`, `KNOWLEDGE_BASE_ID=<지식 베이스 ID>`를 넣는다.
+5. 필요하면 `.env`에 `AWS_REGION=ap-southeast-2`, `AWS_BEDROCK_ENABLED=true`, `AI_RETRIEVAL_PROVIDER=bedrock`, `KNOWLEDGE_BASE_ID=<지식 베이스 ID>`를 넣는다.
 
 ### 환경변수
 
@@ -450,7 +450,7 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 |---|---|---|---|
 | `AWS_REGION` | `aws.region` | 없음 | 공통 AWS 리전(시드니는 `ap-southeast-2`). 비우면 `~/.aws/config` 기본 리전이나 EC2 메타데이터 등 AWS SDK 기본 리전 체인을 따른다. |
 | `AI_RETRIEVAL_PROVIDER` | `ai.retrieval.provider` | `fake` | 훈련 문제 근거 검색기. `bedrock`, `memory`, `fake` 중 하나이고, 오타면 서버가 뜨지 않는다. `bedrock`은 `AWS_BEDROCK_ENABLED=true`와 `KNOWLEDGE_BASE_ID`가 필요하다. 배포 서버에서 Bedrock을 쓰려면 Parameter Store `/dodam/backend/AI_RETRIEVAL_PROVIDER=bedrock`을 넣어야 하고, 넣지 않으면 `fake`다. |
-| `AI_RETRIEVAL_PROVIDER=memory` | `ai.retrieval.provider` | `fake` | AWS 없이 행동요령 원문을 Vertex 임베딩으로 검색한다. `AI_PROVIDER=vertex`가 필요하고 아니면 서버가 뜨지 않는다. 서버가 뜬 뒤 백그라운드에서 원문 24조각을 임베딩하고, 실패해도 서버는 뜨며 1분 뒤 다시 시도한다. 색인이 끝나기 전에는 검색이 실패한다. |
+| `AI_RETRIEVAL_PROVIDER=memory` | `ai.retrieval.provider` | `fake` | AWS 없이 행동요령 원문을 Vertex 임베딩으로 검색한다. `AI_PROVIDER=vertex`가 필요하고 아니면 서버가 뜨지 않는다. 서버가 뜬 뒤 백그라운드에서 원문 24조각을 임베딩하고, 실패해도 서버는 뜬다. 첫 색인이 진행 중일 때 검색은 색인이 끝나길 기다린 뒤 결과를 돌려준다. 색인에 실패하면 `retry-interval`이 지날 때까지 검색이 실패하고, 자동 재시도는 없다. 간격이 지난 뒤 처음 들어온 검색이 그 요청에서 색인을 다시 만든다. |
 | `AI_RETRIEVAL_EMBEDDING_MODEL` | `ai.retrieval.memory.embedding-model` | `gemini-embedding-001` | `memory`가 쓰는 임베딩 모델. |
 | `AI_RETRIEVAL_EMBEDDING_LOCATION` | `ai.retrieval.memory.embedding-location` | 없음 | 임베딩 호출 위치. 비우면 `AI_VERTEX_LOCATION`을 따른다. |
 | `AI_RETRIEVAL_EMBEDDING_DIMENSIONS` | `ai.retrieval.memory.dimensions` | `768` | 임베딩 차원 수. 1 이상. |
