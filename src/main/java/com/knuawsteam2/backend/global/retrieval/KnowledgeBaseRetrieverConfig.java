@@ -1,9 +1,7 @@
 package com.knuawsteam2.backend.global.retrieval;
 
-import com.knuawsteam2.backend.global.ai.VertexAiClient;
 import com.knuawsteam2.backend.global.aws.AwsBedrockProperties;
 import com.knuawsteam2.backend.global.aws.BedrockKnowledgeBaseRetriever;
-import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,8 +33,7 @@ public class KnowledgeBaseRetrieverConfig {
             @Value("${aws.bedrock.enabled:false}") boolean bedrockEnabled,
             ActionGuideCatalog catalog,
             ObjectProvider<BedrockAgentRuntimeClient> bedrockClient,
-            ObjectProvider<AwsBedrockProperties> bedrockProperties,
-            ObjectProvider<VertexAiClient> vertexClient) {
+            ObjectProvider<AwsBedrockProperties> bedrockProperties) {
         String provider = properties.provider() != null ? properties.provider() : bedrockEnabled ? "bedrock" : "fake";
         return switch (provider) {
             case "bedrock" -> {
@@ -48,27 +45,11 @@ public class KnowledgeBaseRetrieverConfig {
                 }
                 yield new BedrockKnowledgeBaseRetriever(client, bedrock.knowledgeBaseId(), catalog);
             }
-            case "memory" -> {
-                VertexAiClient client = vertexClient.getIfAvailable();
-                if (client == null) {
-                    throw new IllegalStateException("ai.retrieval.provider=memory이면 AI_PROVIDER=vertex가 필요하다.");
-                }
-                yield new InMemoryKnowledgeBaseRetriever(
-                        catalog.sections(),
-                        new VertexTextEmbedder(client, properties.memory()),
-                        properties.memory(),
-                        Clock.systemUTC());
-            }
             case "fake" -> {
                 log.warn("근거 검색기가 fake라 Knowledge Base 대신 고정 근거(fake://)를 쓴다.");
                 yield new FakeKnowledgeBaseRetriever();
             }
             default -> throw new IllegalStateException("지원하지 않는 ai.retrieval.provider: " + provider);
         };
-    }
-
-    @Bean
-    RetrievalWarmUp retrievalWarmUp(KnowledgeBaseRetriever retriever) {
-        return new RetrievalWarmUp(retriever);
     }
 }
