@@ -1,6 +1,7 @@
 package com.knuawsteam2.backend.alert;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -8,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.knuawsteam2.backend.TestcontainersConfiguration;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -43,6 +46,10 @@ class MockDisasterMessageControllerTest {
     /** 모의 재난문자 API는 관리자 토큰이 있어야 부를 수 있다. 컨트롤러는 토큰의 관리자 id를 쓰지 않는다. */
     private MockHttpServletRequestBuilder adminPost() {
         return post(URL).header(HttpHeaders.AUTHORIZATION, bearer(Role.ADMIN));
+    }
+
+    private MockHttpServletRequestBuilder adminGet() {
+        return get(URL).header(HttpHeaders.AUTHORIZATION, bearer(Role.ADMIN));
     }
 
     @Test
@@ -209,5 +216,49 @@ class MockDisasterMessageControllerTest {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
         assertThat(disasterAlertRepository.count()).isZero();
+    }
+
+    @Test
+    void 최근_모의_재난문자_목록을_최신순으로_조회하고_실제_문자는_제외한다() throws Exception {
+        Instant base = Instant.parse("2026-11-26T10:00:00Z");
+
+        DisasterAlert realAlert = new DisasterAlert(new DisasterMessage(
+                "218001", "[행정안전부] 실제 재난문자", "대구광역시 북구", "긴급재난", "지진", base.plusSeconds(30)));
+        DisasterAlert olderMock = new DisasterAlert(new DisasterMessage(
+                "MOCK-old-1", "[시연] 호우경보 발효", "대구광역시 북구", "안전안내", "호우", base));
+        olderMock.completeConversion(
+                new EasyMessage("비가 아주 많이 와요.", List.of(new Term("호우경보", "비가 많이 올 때 알리는 거예요."))),
+                "test-ai");
+        DisasterAlert newerMock = new DisasterAlert(new DisasterMessage(
+                "MOCK-new-2", "[시연] 지진 발생", "대구광역시 북구", "긴급재난", "지진", base.plusSeconds(10)));
+
+        disasterAlertRepository.saveAll(List.of(realAlert, olderMock, newerMock));
+
+        mockMvc.perform(adminGet())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].serialNumber").value("MOCK-new-2"))
+                .andExpect(jsonPath("$[0].conversionStatus").value("PENDING"))
+                .andExpect(jsonPath("$[0].easyMessage").value(FallbackSentences.of("지진")))
+                .andExpect(jsonPath("$[0].terms").isEmpty())
+                .andExpect(jsonPath("$[1].serialNumber").value("MOCK-old-1"))
+                .andExpect(jsonPath("$[1].conversionStatus").value("DONE"))
+                .andExpect(jsonPath("$[1].easyMessage").value("비가 아주 많이 와요."))
+                .andExpect(jsonPath("$[1].terms[0].word").value("호우경보"));
+    }
+
+    @Test
+    void 목록_조회는_관리자_토큰이_아니면_거부한다() throws Exception {
+        mockMvc.perform(get(URL))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        mockMvc.perform(get(URL).header(HttpHeaders.AUTHORIZATION, bearer(Role.GUARDIAN)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        mockMvc.perform(get(URL).header(HttpHeaders.AUTHORIZATION, bearer(Role.CHILD)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 }

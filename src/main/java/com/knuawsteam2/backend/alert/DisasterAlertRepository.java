@@ -10,4 +10,6 @@ public interface DisasterAlertRepository extends JpaRepository<DisasterAlert, Lo
     Optional<DisasterAlert> findBySerialNumber(String serialNumber);
 
     List<DisasterAlert> findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(Instant since);
+
+    List<DisasterAlert> findTop20BySerialNumberStartingWithOrderByIssuedAtDescIdDesc(String prefix);
 }
