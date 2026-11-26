@@ -114,10 +114,40 @@ class GuardianChildBadgeControllerTest {
     }
 
     @Test
-    void 아이와_관리자_토큰은_403_토큰이_없으면_401() throws Exception {
+    void 같은_보호자의_다른_아이_배지는_서로_섞이지_않는다() throws Exception {
+        Child sibling = childRepository.save(new Child(guardian, "김동생", "대구광역시 북구"));
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        TrainingLesson lesson1 = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId()).getFirst();
+
+        mockMvc.perform(post(COMPLETION_URL_TEMPLATE, lesson1.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"wrongQuestionIds": []}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get(GUARDIAN_BADGES_URL, sibling.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].code").value("FIRST_TRAINING"))
+                .andExpect(jsonPath("$[0].earned").value(false))
+                .andExpect(jsonPath("$[0].currentLessonCount").value(0))
+                .andExpect(jsonPath("$[1].code").value("EARTHQUAKE_MASTER"))
+                .andExpect(jsonPath("$[1].currentLessonCount").value(0));
+    }
+
+    @Test
+    void 아이와_관리자_토큰은_403_토큰이_없거나_보호자가_없으면_401() throws Exception {
         String adminToken = jwtIssuer.issueAccessToken(1L, Role.ADMIN);
+        String missingGuardianToken = jwtIssuer.issueAccessToken(999_999L, Role.GUARDIAN);
 
         mockMvc.perform(get(GUARDIAN_BADGES_URL, child.getId()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        mockMvc.perform(get(GUARDIAN_BADGES_URL, child.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + missingGuardianToken))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 

@@ -49,17 +49,6 @@ public class ChildService {
         return LinkCodeResponse.from(child);
     }
 
-    /**
-     * 경로의 아이가 이 보호자의 아이인지 확인한다. 보호자가 아이 정보를 조회하는 API에서 먼저 부른다.
-     * 없는 아이와 남의 아이는 둘 다 404(CHILD_NOT_FOUND)다.
-     */
-    @Transactional(readOnly = true)
-    public void checkOwnChild(Long guardianId, Long childId) {
-        if (!childRepository.existsByIdAndGuardianId(childId, guardianId)) {
-            throw new ChildNotFoundException();
-        }
-    }
-
     @Transactional(readOnly = true)
     public List<ChildResponse> getChildren(Long guardianId) {
         return childRepository.findAllByGuardianIdOrderByIdAsc(guardianId).stream()

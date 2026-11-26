@@ -327,7 +327,7 @@ GET /api/guardians/me/children/{childId}/badges   (보호자 토큰)
 ```
 
 - 내 아이가 아니거나 없는 아이면 둘 다 `404`(`code`: `CHILD_NOT_FOUND`)다. 남의 아이 id가 있는지 알려 주지 않는다.
-- 토큰이 없으면 `401`(`code`: `UNAUTHORIZED`), 아이·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
+- 토큰이 없거나 토큰의 보호자가 없으면 `401`(`code`: `UNAUTHORIZED`), 아이·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
 **우리 동네 대피소**
 

@@ -1,6 +1,8 @@
 package com.knuawsteam2.backend.training;
 
+import com.knuawsteam2.backend.account.ChildNotFoundException;
 import com.knuawsteam2.backend.account.ChildRepository;
+import com.knuawsteam2.backend.account.GuardianRepository;
 import com.knuawsteam2.backend.global.exception.BusinessException;
 import com.knuawsteam2.backend.global.exception.ErrorCode;
 import java.time.Instant;
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ChildBadgeService {
 
+    private final GuardianRepository guardianRepository;
     private final ChildRepository childRepository;
     private final BadgeRepository badgeRepository;
     private final ChildBadgeRepository childBadgeRepository;
@@ -30,7 +33,24 @@ public class ChildBadgeService {
         if (!childRepository.existsById(childId)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
+        return loadBadges(childId);
+    }
 
+    /**
+     * 보호자가 내 아이의 배지 목록을 조회한다.
+     * 토큰의 보호자가 없으면 401(UNAUTHORIZED), 내 아이가 아니거나 없는 아이면 404(CHILD_NOT_FOUND)다.
+     */
+    public List<ChildBadgeResponse> getBadgesForGuardian(Long guardianId, Long childId) {
+        if (!childRepository.existsByIdAndGuardianId(childId, guardianId)) {
+            if (!guardianRepository.existsById(guardianId)) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED);
+            }
+            throw new ChildNotFoundException();
+        }
+        return loadBadges(childId);
+    }
+
+    private List<ChildBadgeResponse> loadBadges(Long childId) {
         List<Badge> badges = badgeRepository.findAllWithSectionOrderByIdAsc();
         Map<Long, Instant> earnedAtByBadgeId = childBadgeRepository.findAllWithBadgeByChildId(childId).stream()
                 .collect(Collectors.toMap(cb -> cb.getBadge().getId(), ChildBadge::getEarnedAt));
