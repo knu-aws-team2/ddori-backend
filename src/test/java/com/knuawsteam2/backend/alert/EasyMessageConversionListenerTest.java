@@ -13,8 +13,10 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.time.Instant;
+import com.knuawsteam2.backend.global.aws.AwsBedrockProperties;
 import com.knuawsteam2.backend.global.aws.BedrockGuardrailClient;
 import com.knuawsteam2.backend.global.aws.GuardrailCheckException;
+import com.knuawsteam2.backend.global.aws.GuardrailRef;
 import com.knuawsteam2.backend.global.aws.GuardrailResult;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
@@ -42,7 +44,17 @@ class EasyMessageConversionListenerTest {
     ObjectProvider<BedrockGuardrailClient> guardrailProvider;
 
     @Mock
+    ObjectProvider<AwsBedrockProperties> propertiesProvider;
+
+    @Mock
     BedrockGuardrailClient guardrail;
+
+    static final GuardrailRef EASY_REF = new GuardrailRef("easy", "1");
+    static final AwsBedrockProperties EASY_PROPS = props(EASY_REF, GuardrailRef.none());
+
+    static AwsBedrockProperties props(GuardrailRef easy, GuardrailRef qa) {
+        return new AwsBedrockProperties(true, "kb", new AwsBedrockProperties.Guardrails(easy, qa), null, null);
+    }
 
     EasyMessageConversionListener listener;
 
@@ -56,7 +68,7 @@ class EasyMessageConversionListenerTest {
 
     @BeforeEach
     void setUp() {
-        listener = new EasyMessageConversionListener(converter, validator, service, guardrailProvider);
+        listener = new EasyMessageConversionListener(converter, validator, service, guardrailProvider, propertiesProvider);
         appender.start();
         logger.addAppender(appender);
     }
@@ -76,7 +88,8 @@ class EasyMessageConversionListenerTest {
     @Test
     void 성공하면_알림_번호와_변환기_이름과_Guardrail_검사_여부를_로그로_남긴다() {
         given(guardrailProvider.getIfAvailable()).willReturn(guardrail);
-        given(guardrail.checkGrounded(message.message(), QUERY, easy.sentence()))
+        given(propertiesProvider.getIfAvailable()).willReturn(EASY_PROPS);
+        given(guardrail.checkGrounded(EASY_REF, message.message(), QUERY, easy.sentence()))
                 .willReturn(new GuardrailResult(false, List.of()));
         given(converter.convert(message)).willReturn(easy);
         given(converter.name()).willReturn("vertex/gemini-3.5-flash-lite");
@@ -96,6 +109,21 @@ class EasyMessageConversionListenerTest {
 
         listener.onAlertCreated(event);
 
+        assertThat(infoLogs()).singleElement().asString().contains("guardrail=false");
+    }
+
+    @Test
+    void 쉬운_말_Guardrail이_비고_Q_A만_있으면_검사하지_않고_진행한다() {
+        given(guardrailProvider.getIfAvailable()).willReturn(guardrail);
+        given(propertiesProvider.getIfAvailable())
+                .willReturn(props(GuardrailRef.none(), new GuardrailRef("qa", "3")));
+        given(converter.convert(message)).willReturn(easy);
+        given(converter.name()).willReturn("fake");
+
+        listener.onAlertCreated(event);
+
+        verify(guardrail, never()).checkGrounded(any(), any(), any(), any());
+        verify(service).completeConversion(1L, easy, "fake");
         assertThat(infoLogs()).singleElement().asString().contains("guardrail=false");
     }
 
@@ -141,7 +169,8 @@ class EasyMessageConversionListenerTest {
         given(converter.convert(message)).willReturn(easy);
         given(converter.name()).willReturn("fake");
         given(guardrailProvider.getIfAvailable()).willReturn(guardrail);
-        given(guardrail.checkGrounded(message.message(), QUERY, easy.sentence()))
+        given(propertiesProvider.getIfAvailable()).willReturn(EASY_PROPS);
+        given(guardrail.checkGrounded(EASY_REF, message.message(), QUERY, easy.sentence()))
                 .willReturn(new GuardrailResult(false, List.of()));
 
         listener.onAlertCreated(event);
@@ -154,7 +183,8 @@ class EasyMessageConversionListenerTest {
     void Guardrail이_막으면_실패로_기록한다() {
         given(converter.convert(message)).willReturn(easy);
         given(guardrailProvider.getIfAvailable()).willReturn(guardrail);
-        given(guardrail.checkGrounded(message.message(), QUERY, easy.sentence()))
+        given(propertiesProvider.getIfAvailable()).willReturn(EASY_PROPS);
+        given(guardrail.checkGrounded(EASY_REF, message.message(), QUERY, easy.sentence()))
                 .willReturn(new GuardrailResult(true, List.of("GROUNDING")));
 
         listener.onAlertCreated(event);
@@ -167,7 +197,8 @@ class EasyMessageConversionListenerTest {
     void Guardrail_검사를_못_하면_실패로_기록한다() {
         given(converter.convert(message)).willReturn(easy);
         given(guardrailProvider.getIfAvailable()).willReturn(guardrail);
-        given(guardrail.checkGrounded(any(), any(), any())).willThrow(new GuardrailCheckException("검사 실패", null));
+        given(propertiesProvider.getIfAvailable()).willReturn(EASY_PROPS);
+        given(guardrail.checkGrounded(any(), any(), any(), any())).willThrow(new GuardrailCheckException("검사 실패", null));
 
         listener.onAlertCreated(event);
 
@@ -183,7 +214,7 @@ class EasyMessageConversionListenerTest {
         listener.onAlertCreated(event);
 
         verify(guardrailProvider, never()).getIfAvailable();
-        verify(guardrail, never()).checkGrounded(any(), any(), any());
+        verify(guardrail, never()).checkGrounded(any(), any(), any(), any());
         verify(service).failConversion(1L);
     }
 

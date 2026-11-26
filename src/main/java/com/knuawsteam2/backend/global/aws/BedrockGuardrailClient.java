@@ -22,19 +22,16 @@ import software.amazon.awssdk.services.bedrockruntime.model.GuardrailTextBlock;
 public class BedrockGuardrailClient {
 
     private final BedrockRuntimeClient runtime;
-    private final String guardrailId;
-    private final String guardrailVersion;
 
-    public BedrockGuardrailClient(BedrockRuntimeClient runtime, String guardrailId, String guardrailVersion) {
+    public BedrockGuardrailClient(BedrockRuntimeClient runtime) {
         this.runtime = runtime;
-        this.guardrailId = guardrailId;
-        this.guardrailVersion = guardrailVersion;
     }
 
-    public GuardrailResult checkGrounded(String groundingSource, String query, String content) {
+    /** 호출마다 받은 Guardrail로 검사한다. 기능별로 다른 Guardrail을 같은 클라이언트로 쓴다. */
+    public GuardrailResult checkGrounded(GuardrailRef guardrail, String groundingSource, String query, String content) {
         ApplyGuardrailRequest request = ApplyGuardrailRequest.builder()
-                .guardrailIdentifier(guardrailId)
-                .guardrailVersion(guardrailVersion)
+                .guardrailIdentifier(guardrail.id())
+                .guardrailVersion(guardrail.version())
                 .source(GuardrailContentSource.OUTPUT)
                 .content(
                         block(groundingSource, GuardrailContentQualifier.GROUNDING_SOURCE),

@@ -80,9 +80,15 @@ aws:
     enabled: ${AWS_BEDROCK_ENABLED:false}
     # infra/ai.yaml 이 만든 Parameter Store /dodam/backend/KNOWLEDGE_BASE_ID 를 서버가 같은 이름의 환경변수로 넘긴다.
     knowledge-base-id: ${KNOWLEDGE_BASE_ID:}
-    # infra/ai.yaml이 만든 Parameter Store 값. 비어 있으면 Guardrail 검사를 건너뛴다.
-    guardrail-id: ${GUARDRAIL_ID:}
-    guardrail-version: ${GUARDRAIL_VERSION:}
+    # 기능별 Guardrail. 비어 있는 기능은 검사를 건너뛴다. ID가 있으면 버전도 필요하다.
+    # easy-message 는 옛 이름 GUARDRAIL_ID, GUARDRAIL_VERSION 도 읽는다. 운영 Parameter Store 가 아직 옛 이름이다.
+    guardrails:
+      easy-message:
+        id: ${EASY_MESSAGE_GUARDRAIL_ID:${GUARDRAIL_ID:}}
+        version: ${EASY_MESSAGE_GUARDRAIL_VERSION:${GUARDRAIL_VERSION:}}
+      qa:
+        id: ${QA_GUARDRAIL_ID:}
+        version: ${QA_GUARDRAIL_VERSION:}
     # attempt-timeout 은 요청 한 번, total-timeout 은 재시도까지 포함한 전체 제한이다.
     attempt-timeout: ${AWS_BEDROCK_ATTEMPT_TIMEOUT:10s}
     total-timeout: ${AWS_BEDROCK_TOTAL_TIMEOUT:25s}

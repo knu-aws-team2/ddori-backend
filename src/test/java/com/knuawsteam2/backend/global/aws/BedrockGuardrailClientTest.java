@@ -37,6 +37,8 @@ class BedrockGuardrailClientTest {
     static final String QUERY_TEXT = "쉬운 말로 바꿔 줘.";
     static final String ANSWER_TEXT = "아이에게 나갈 쉬운 문장이에요.";
 
+    static final GuardrailRef REF = new GuardrailRef("gr-123", "2");
+
     @Mock
     BedrockRuntimeClient runtime;
 
@@ -44,7 +46,7 @@ class BedrockGuardrailClientTest {
 
     @BeforeEach
     void setUp() {
-        client = new BedrockGuardrailClient(runtime, "gr-123", "2");
+        client = new BedrockGuardrailClient(runtime);
     }
 
     @Test
@@ -52,7 +54,7 @@ class BedrockGuardrailClientTest {
         given(runtime.applyGuardrail(any(ApplyGuardrailRequest.class)))
                 .willReturn(ApplyGuardrailResponse.builder().action(GuardrailAction.NONE).build());
 
-        client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
+        client.checkGrounded(REF, SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
 
         ArgumentCaptor<ApplyGuardrailRequest> captor = ArgumentCaptor.forClass(ApplyGuardrailRequest.class);
         Mockito.verify(runtime).applyGuardrail(captor.capture());
@@ -72,11 +74,51 @@ class BedrockGuardrailClientTest {
     }
 
     @Test
+    void 한_클라이언트로_부를_때마다_넘긴_Guardrail의_ID와_버전을_쓴다() {
+        given(runtime.applyGuardrail(any(ApplyGuardrailRequest.class)))
+                .willReturn(ApplyGuardrailResponse.builder().action(GuardrailAction.NONE).build());
+
+        client.checkGrounded(new GuardrailRef("easy", "1"), SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
+        client.checkGrounded(new GuardrailRef("qa", "3"), SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
+
+        ArgumentCaptor<ApplyGuardrailRequest> captor = ArgumentCaptor.forClass(ApplyGuardrailRequest.class);
+        Mockito.verify(runtime, Mockito.times(2)).applyGuardrail(captor.capture());
+        assertThat(captor.getAllValues().get(0).guardrailIdentifier()).isEqualTo("easy");
+        assertThat(captor.getAllValues().get(0).guardrailVersion()).isEqualTo("1");
+        assertThat(captor.getAllValues().get(1).guardrailIdentifier()).isEqualTo("qa");
+        assertThat(captor.getAllValues().get(1).guardrailVersion()).isEqualTo("3");
+    }
+
+    @Test
+    void 관련성_필터가_막으면_RELEVANCE_이유와_함께_막힌다() {
+        GuardrailAssessment assessment = GuardrailAssessment.builder()
+                .contextualGroundingPolicy(GuardrailContextualGroundingPolicyAssessment.builder()
+                        .filters(GuardrailContextualGroundingFilter.builder()
+                                .type(GuardrailContextualGroundingFilterType.RELEVANCE)
+                                .threshold(0.7)
+                                .score(0.1)
+                                .action(GuardrailContextualGroundingPolicyAction.BLOCKED)
+                                .build())
+                        .build())
+                .build();
+        given(runtime.applyGuardrail(any(ApplyGuardrailRequest.class)))
+                .willReturn(ApplyGuardrailResponse.builder()
+                        .action(GuardrailAction.GUARDRAIL_INTERVENED)
+                        .assessments(assessment)
+                        .build());
+
+        GuardrailResult result = client.checkGrounded(REF, SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
+
+        assertThat(result.blocked()).isTrue();
+        assertThat(result.reasons()).containsExactly("RELEVANCE");
+    }
+
+    @Test
     void 개입하지_않으면_막히지_않는다() {
         given(runtime.applyGuardrail(any(ApplyGuardrailRequest.class)))
                 .willReturn(ApplyGuardrailResponse.builder().action(GuardrailAction.NONE).build());
 
-        GuardrailResult result = client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
+        GuardrailResult result = client.checkGrounded(REF, SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
 
         assertThat(result.blocked()).isFalse();
         assertThat(result.reasons()).isEmpty();
@@ -100,7 +142,7 @@ class BedrockGuardrailClientTest {
                         .assessments(assessment)
                         .build());
 
-        GuardrailResult result = client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
+        GuardrailResult result = client.checkGrounded(REF, SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
 
         assertThat(result.blocked()).isTrue();
         assertThat(result.reasons()).containsExactly("GROUNDING");
@@ -127,7 +169,7 @@ class BedrockGuardrailClientTest {
                         .assessments(assessment)
                         .build());
 
-        GuardrailResult result = client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
+        GuardrailResult result = client.checkGrounded(REF, SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
 
         assertThat(result.blocked()).isTrue();
         assertThat(result.reasons()).containsExactly("INSULTS");
@@ -140,7 +182,7 @@ class BedrockGuardrailClientTest {
                         .action(GuardrailAction.GUARDRAIL_INTERVENED)
                         .build());
 
-        GuardrailResult result = client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
+        GuardrailResult result = client.checkGrounded(REF, SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT);
 
         assertThat(result.blocked()).isTrue();
         assertThat(result.reasons()).isEmpty();
@@ -154,8 +196,8 @@ class BedrockGuardrailClientTest {
                         .build())
                 .willReturn(ApplyGuardrailResponse.builder().build());
 
-        assertThat(client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT).blocked()).isTrue();
-        assertThat(client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT).blocked()).isTrue();
+        assertThat(client.checkGrounded(REF, SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT).blocked()).isTrue();
+        assertThat(client.checkGrounded(REF, SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT).blocked()).isTrue();
     }
 
     @Test
@@ -163,7 +205,7 @@ class BedrockGuardrailClientTest {
         given(runtime.applyGuardrail(any(ApplyGuardrailRequest.class)))
                 .willThrow(SdkClientException.create("연결 실패"));
 
-        assertThatThrownBy(() -> client.checkGrounded(SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT))
+        assertThatThrownBy(() -> client.checkGrounded(REF, SOURCE_TEXT, QUERY_TEXT, ANSWER_TEXT))
                 .isInstanceOf(GuardrailCheckException.class)
                 .hasMessageNotContaining(SOURCE_TEXT)
                 .hasMessageNotContaining(QUERY_TEXT)
