@@ -48,4 +48,10 @@ class QuestionGenerationPromptTest {
         assertThat(QuestionGenerationPrompt.SYSTEM_INSTRUCTION)
                 .contains("문제마다 1개에서 3개", "한 근거 안에서만", "보기는 15자 안쪽");
     }
+
+    @Test
+    void 지시문에_해요체_말투_규칙이_들어간다() {
+        assertThat(QuestionGenerationPrompt.SYSTEM_INSTRUCTION)
+                .contains("문제와 해설은 \"~해요\" 체로 끝내", "\"~하세요\", \"~한다\", \"~합니다\"는 쓰지 마");
+    }
 }
