@@ -57,7 +57,8 @@ public class AsyncConfig {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);
         executor.setMaxPoolSize(4);
-        executor.setQueueCapacity(100);
+        // 재알림은 응답 없는 아이마다 작업이 하나씩 한꺼번에 들어온다. 놓치면 안 되는 알림이라 대기열을 넉넉히 둔다.
+        executor.setQueueCapacity(1000);
         executor.setThreadNamePrefix("push-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
