@@ -220,6 +220,7 @@ GET /api/children/me/training/sections    (아이 토큰)
   - 그 섹션에서 끝낸 레슨이 없으면 모두 `false`다. 끝낸 레슨도 늘 `false`다.
   - 새 레슨이 여럿이면 `LOCKED` 레슨도 `true`다. 새 레슨 하나를 끝내면 남은 레슨은 `false`가 된다.
   - 열어 보기만 한 것은 기록하지 않는다. 끝내야 `false`가 된다.
+  - 하던 중에 더해진 레슨은 그 앞 레슨을 끝내도 `false`다. 섹션을 다 끝낸 뒤 생긴 레슨만 새 레슨이다.
 - 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
 **아이 훈련 레슨 문제 조회**
