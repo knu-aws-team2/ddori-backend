@@ -33,21 +33,31 @@ class AdminLessonConcurrencyTest {
     TrainingSectionRepository sectionRepository;
 
     @Autowired
+    TrainingLessonRepository lessonRepository;
+
+    @Autowired
     JdbcTemplate jdbcTemplate;
 
-    final List<Long> createdLessonIds = new ArrayList<>();
+    Long sectionId;
+    Integer stepBefore;
 
+    // 일부 요청이 실패해도 이미 커밋된 레슨이 남지 않게, 테스트 전 마지막 단계보다 큰 레슨을 모두 지운다.
     @AfterEach
     void tearDown() {
-        for (Long id : createdLessonIds) {
-            jdbcTemplate.update("DELETE FROM training_question WHERE lesson_id = ?", id);
-            jdbcTemplate.update("DELETE FROM training_lesson WHERE id = ?", id);
+        if (sectionId == null || stepBefore == null) {
+            return;
         }
+        jdbcTemplate.update(
+                "DELETE FROM training_question WHERE lesson_id IN "
+                        + "(SELECT id FROM training_lesson WHERE section_id = ? AND step > ?)",
+                sectionId, stepBefore);
+        jdbcTemplate.update("DELETE FROM training_lesson WHERE section_id = ? AND step > ?", sectionId, stepBefore);
     }
 
     @Test
     void 같은_섹션에_동시에_저장해도_단계가_겹치지_않는다() throws Exception {
-        Long sectionId = sectionRepository.findByCode("FIRE").orElseThrow().getId();
+        sectionId = sectionRepository.findByCode("FIRE").orElseThrow().getId();
+        stepBefore = lessonRepository.findMaxStepBySectionId(sectionId);
         AdminLessonCreateRequest request = AdminLessonFixtures.request(sectionId, AdminLessonFixtures.fourQuestions());
 
         ExecutorService executor = Executors.newFixedThreadPool(THREADS);
@@ -63,16 +73,13 @@ class AdminLessonConcurrencyTest {
             }
             start.countDown();
             for (Future<AdminLessonResponse> future : futures) {
-                AdminLessonResponse response = future.get(10, TimeUnit.SECONDS);
-                createdLessonIds.add(response.id());
-                responses.add(response);
+                responses.add(future.get(10, TimeUnit.SECONDS));
             }
         } finally {
             executor.shutdownNow();
         }
 
         List<Integer> steps = responses.stream().map(AdminLessonResponse::step).sorted().toList();
-        int first = steps.getFirst();
-        assertThat(steps).containsExactly(first, first + 1, first + 2, first + 3, first + 4);
+        assertThat(steps).containsExactly(stepBefore + 1, stepBefore + 2, stepBefore + 3, stepBefore + 4, stepBefore + 5);
     }
 }
