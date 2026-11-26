@@ -26,17 +26,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class AdminQuestionCandidateControllerTest {
 
-    static final String URL = "/api/admin/training/lessons/{lessonId}/question-candidates";
-    static final String BODY_ONE_EACH = "{\"oxCount\":1,\"multipleChoiceCount\":1,\"orderingCount\":1}";
+    static final String URL = "/api/admin/training/question-candidates";
+    static final String BODY_ONE_EACH =
+            "{\"topic\":\"엘리베이터에 있을 때\",\"oxCount\":1,\"multipleChoiceCount\":1,\"orderingCount\":1}";
 
     @Autowired
     MockMvc mockMvc;
 
     @Autowired
     JwtIssuer jwtIssuer;
-
-    @Autowired
-    TrainingLessonRepository lessonRepository;
 
     @Autowired
     TrainingQuestionRepository questionRepository;
@@ -50,12 +48,8 @@ class AdminQuestionCandidateControllerTest {
         return JsonPath.read(response, "$.accessToken");
     }
 
-    Long lessonId() {
-        return lessonRepository.findAll().get(0).getId();
-    }
-
-    ResultActions call(Long lessonId, String body) throws Exception {
-        return mockMvc.perform(post(URL, lessonId)
+    ResultActions call(String body) throws Exception {
+        return mockMvc.perform(post(URL)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body));
@@ -63,7 +57,7 @@ class AdminQuestionCandidateControllerTest {
 
     @Test
     void 관리자는_후보를_받는다() throws Exception {
-        call(lessonId(), BODY_ONE_EACH)
+        call(BODY_ONE_EACH)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.requestedCount").value(3))
                 .andExpect(jsonPath("$.candidates.length()").value(3))
@@ -77,18 +71,18 @@ class AdminQuestionCandidateControllerTest {
     void 후보를_만들어도_문제_테이블은_그대로다() throws Exception {
         long before = questionRepository.count();
 
-        call(lessonId(), BODY_ONE_EACH).andExpect(status().isOk());
+        call(BODY_ONE_EACH).andExpect(status().isOk());
 
         assertThat(questionRepository.count()).isEqualTo(before);
     }
 
     @Test
     void 토큰이_없으면_401_보호자_토큰이면_403() throws Exception {
-        mockMvc.perform(post(URL, lessonId()).contentType(MediaType.APPLICATION_JSON).content(BODY_ONE_EACH))
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(BODY_ONE_EACH))
                 .andExpect(status().isUnauthorized());
 
         String guardianToken = jwtIssuer.issueAccessToken(1L, Role.GUARDIAN);
-        mockMvc.perform(post(URL, lessonId())
+        mockMvc.perform(post(URL)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY_ONE_EACH))
@@ -99,20 +93,24 @@ class AdminQuestionCandidateControllerTest {
     @Test
     void 수가_범위를_벗어나면_400_INVALID_INPUT() throws Exception {
         for (String body : new String[] {
-            "{\"oxCount\":0,\"multipleChoiceCount\":0,\"orderingCount\":0}",
-            "{\"oxCount\":5,\"multipleChoiceCount\":0,\"orderingCount\":0}",
-            "{\"oxCount\":3,\"multipleChoiceCount\":3,\"orderingCount\":1}",
-            "{\"oxCount\":-1,\"multipleChoiceCount\":2,\"orderingCount\":0}"}) {
-            call(lessonId(), body)
+            "{\"topic\":\"지진\",\"oxCount\":0,\"multipleChoiceCount\":0,\"orderingCount\":0}",
+            "{\"topic\":\"지진\",\"oxCount\":5,\"multipleChoiceCount\":0,\"orderingCount\":0}",
+            "{\"topic\":\"지진\",\"oxCount\":3,\"multipleChoiceCount\":3,\"orderingCount\":1}",
+            "{\"topic\":\"지진\",\"oxCount\":-1,\"multipleChoiceCount\":2,\"orderingCount\":0}"}) {
+            call(body)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
         }
     }
 
     @Test
-    void 없는_레슨이면_404_LESSON_NOT_FOUND() throws Exception {
-        call(999_999L, BODY_ONE_EACH)
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("LESSON_NOT_FOUND"));
+    void 주제가_없거나_비면_400_INVALID_INPUT() throws Exception {
+        for (String body : new String[] {
+            "{\"oxCount\":1,\"multipleChoiceCount\":0,\"orderingCount\":0}",
+            "{\"topic\":\"  \",\"oxCount\":1,\"multipleChoiceCount\":0,\"orderingCount\":0}"}) {
+            call(body)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        }
     }
 }
