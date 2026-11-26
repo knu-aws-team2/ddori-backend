@@ -301,6 +301,18 @@ class VertexAiClientTest {
     }
 
     @Test
+    void generateContent는_지역_설정이어도_baseUrl_호스트로_보낸다() {
+        VertexAiProperties props = new VertexAiProperties("p", "us-central1", null, null, null, null, Duration.ZERO);
+        VertexAiClient regional = new VertexAiClient(builder.build(), props, tokens, JsonMapper.builder().build());
+        server.expect(requestTo("https://aiplatform.googleapis.com/v1/projects/p/locations/us-central1"
+                        + "/publishers/google/models/m:generateContent"))
+                .andRespond(withSuccess(ok("답"), MediaType.APPLICATION_JSON));
+
+        assertThat(regional.generateContent(minimalRequest())).isEqualTo("답");
+        server.verify();
+    }
+
+    @Test
     void embed는_429면_한번_더_시도한다() {
         server.expect(requestTo(EMBED_URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         server.expect(requestTo(EMBED_URL)).andRespond(withSuccess(EMBED_OK, MediaType.APPLICATION_JSON));

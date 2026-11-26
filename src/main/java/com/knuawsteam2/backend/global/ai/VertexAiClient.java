@@ -42,7 +42,7 @@ public class VertexAiClient {
     public String generateContent(VertexGenerateRequest request) {
         requireProjectId();
         String requestBody = jsonMapper.writeValueAsString(buildBody(request));
-        return parse(send(request.model(), "generateContent", properties.location(), requestBody));
+        return parse(send(request.model(), "generateContent", properties.location(), false, requestBody));
     }
 
     /** 텍스트 하나의 임베딩 벡터. 입력이 길면 Vertex가 잘라서 계산하고 truncated로 알린다. */
@@ -51,7 +51,7 @@ public class VertexAiClient {
         String location = request.location() != null && !request.location().isBlank()
                 ? request.location().trim() : properties.location();
         String requestBody = jsonMapper.writeValueAsString(buildEmbedBody(request));
-        return parseEmbedding(send(request.model(), "predict", location, requestBody));
+        return parseEmbedding(send(request.model(), "predict", location, true, requestBody));
     }
 
     private void requireProjectId() {
@@ -60,9 +60,9 @@ public class VertexAiClient {
         }
     }
 
-    private String send(String model, String action, String location, String requestBody) {
-        // 기본 호스트를 쓰면서 지역이 global이 아니면 그 지역 호스트로 보낸다. 절대 주소는 RestClient의 baseUrl을 무시한다.
-        boolean regionalHost = !VertexAiProperties.DEFAULT_LOCATION.equals(location)
+    private String send(String model, String action, String location, boolean useRegionalHost, String requestBody) {
+        // 임베딩만, 기본 호스트를 쓰면서 지역이 global이 아니면 그 지역 호스트로 보낸다. 절대 주소는 RestClient의 baseUrl을 무시한다.
+        boolean regionalHost = useRegionalHost && !VertexAiProperties.DEFAULT_LOCATION.equals(location)
                 && VertexAiProperties.DEFAULT_BASE_URL.equals(properties.baseUrl());
         String host = regionalHost ? "https://" + location + "-aiplatform.googleapis.com" : "";
         for (int attempt = 1; ; attempt++) {
