@@ -21,6 +21,7 @@ import com.knuawsteam2.backend.global.exception.BusinessException;
 import com.knuawsteam2.backend.global.exception.ErrorCode;
 import com.knuawsteam2.backend.global.retrieval.ActionGuideCatalog;
 import com.knuawsteam2.backend.global.retrieval.ActionGuideSection;
+import com.knuawsteam2.backend.global.retrieval.FakeKnowledgeBaseRetriever;
 import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetrievalException;
 import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetriever;
 import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
@@ -282,7 +283,24 @@ class QaServiceTest {
     }
 
     @Test
-    void Guardrail_빈이_없으면_검사_없이_응답을_돌려준다() {
+    void Bedrock_환경에서_Guardrail_빈이_없으면_검색_전에_서비스_불가_예외를_던진다() {
+        when(guardrailProvider.getIfAvailable()).thenReturn(null);
+
+        assertThatThrownBy(() -> service.ask(1L, QUESTION)).isInstanceOf(QaUnavailableException.class);
+        verifyNoInteractions(retriever, generator);
+    }
+
+    @Test
+    void Bedrock_환경에서_Q_A_Guardrail이_설정되지_않았으면_검색_전에_서비스_불가_예외를_던진다() {
+        useQaGuardrail(GuardrailRef.none());
+
+        assertThatThrownBy(() -> service.ask(1L, QUESTION)).isInstanceOf(QaUnavailableException.class);
+        verifyNoInteractions(retriever, generator, guardrail);
+    }
+
+    @Test
+    void Bedrock이_꺼진_로컬_환경에서는_Guardrail이_없어도_검사를_건너뛴다() {
+        when(bedrockPropertiesProvider.getIfAvailable()).thenReturn(null);
         when(guardrailProvider.getIfAvailable()).thenReturn(null);
         when(retriever.retrieve(QUESTION)).thenReturn(List.of(CHUNK));
         when(generator.generate(any(), any())).thenReturn(new QaDraft(true, ANSWER, List.of(QUOTE)));
@@ -291,12 +309,18 @@ class QaServiceTest {
     }
 
     @Test
-    void Q_A_Guardrail이_설정되지_않았으면_검사_없이_응답을_돌려준다() {
+    void fake_검색기를_쓰는_로컬_환경에서는_Q_A_Guardrail이_없어도_검사를_건너뛴다() {
+        QaAiProperties properties = new QaAiProperties(null, null, null, null, null, null, null, null, null);
+        ActionGuideCatalog catalog = new ActionGuideCatalog(
+                List.of(new ActionGuideSection("earthquake.md", "지진 국민행동요령", "https://eq", "h", "t")));
+        QaService fakeService = new QaService(childRepository, new FakeKnowledgeBaseRetriever(), generatorProvider,
+                new QaEvidenceSelector(properties, catalog), properties, guardrailProvider,
+                bedrockPropertiesProvider);
         useQaGuardrail(GuardrailRef.none());
-        when(retriever.retrieve(QUESTION)).thenReturn(List.of(CHUNK));
-        when(generator.generate(any(), any())).thenReturn(new QaDraft(true, ANSWER, List.of(QUOTE)));
+        when(generator.generate(any(), any())).thenReturn(new QaDraft(
+                true, ANSWER, List.of("지진으로 흔들리는 동안은 탁자 아래로 들어가 몸을 보호하고, 탁자 다리를 꼭 잡습니다")));
 
-        assertThat(service.ask(1L, QUESTION).grounded()).isTrue();
+        assertThat(fakeService.ask(1L, QUESTION).grounded()).isTrue();
         verify(guardrail, times(0)).checkGrounded(any(), any(), any(), any());
     }
 }

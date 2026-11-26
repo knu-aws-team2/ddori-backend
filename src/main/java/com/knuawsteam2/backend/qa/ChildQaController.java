@@ -29,7 +29,7 @@ public class ChildQaController {
                     근거와 맞지 않는 답은 Guardrail이 막아 근거 없음(200)으로 답한다. 검사를 못 하면 502. 답 모델이 안전 이유로 거절해도 502가 아니라 근거 없음(200)으로 답한다.
                     오류는 빈 질문이나 200자 초과 400(INVALID_INPUT), 깨진 JSON 400(INVALID_REQUEST_BODY),
                     토큰이 없거나 토큰의 아이가 없으면 401(UNAUTHORIZED), 보호자나 관리자 토큰 403(FORBIDDEN),
-                    검색이나 생성 실패 502(QA_ANSWER_FAILED), 생성기가 없으면 503(QA_UNAVAILABLE)이다.""")
+                    검색이나 생성 실패 502(QA_ANSWER_FAILED), 생성기나 운영 Q&A Guardrail이 없으면 503(QA_UNAVAILABLE)이다.""")
     @PostMapping
     public QaResponse ask(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody QaRequest request) {
         return qaService.ask(JwtSubjects.userId(jwt), request.question());

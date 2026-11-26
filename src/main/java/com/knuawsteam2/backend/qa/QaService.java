@@ -8,6 +8,7 @@ import com.knuawsteam2.backend.global.aws.GuardrailRef;
 import com.knuawsteam2.backend.global.aws.GuardrailResult;
 import com.knuawsteam2.backend.global.exception.BusinessException;
 import com.knuawsteam2.backend.global.exception.ErrorCode;
+import com.knuawsteam2.backend.global.retrieval.FakeKnowledgeBaseRetriever;
 import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetrievalException;
 import com.knuawsteam2.backend.global.retrieval.KnowledgeBaseRetriever;
 import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
@@ -59,6 +60,12 @@ public class QaService {
         if (generator == null) {
             throw new QaUnavailableException();
         }
+        GuardrailRef guardrailRef = qaGuardrail();
+        BedrockGuardrailClient guardrail = guardrailProvider.getIfAvailable();
+        if (guardrailRequired() && (guardrailRef == null || guardrail == null)) {
+            log.warn("qa 답변 불가 component=guardrail cause=QA_GUARDRAIL_ID 미설정");
+            throw new QaUnavailableException();
+        }
 
         List<RetrievedChunk> retrieved;
         try {
@@ -93,25 +100,21 @@ public class QaService {
         QaEvidenceSelector.Result result = selector.select(draft, chunks);
         QaResponse response = result.response();
         boolean guardrailChecked = false;
-        if (response.grounded()) {
-            GuardrailRef ref = qaGuardrail();
-            BedrockGuardrailClient guardrail = guardrailProvider.getIfAvailable();
-            if (ref != null && guardrail != null) {
-                String groundingSource = result.selectedChunks().stream().map(RetrievedChunk::text).collect(
-                        Collectors.joining("\n\n"));
-                GuardrailResult check;
-                try {
-                    check = guardrail.checkGrounded(ref, groundingSource, question, response.answer());
-                } catch (GuardrailCheckException e) {
-                    logFailure("guardrail", e);
-                    throw new QaAnswerFailedException(e);
-                }
-                if (check.blocked()) {
-                    return notGrounded(NotGroundedReason.GUARDRAIL_BLOCKED, chunks.size(), topScore, start,
-                            check.reasons());
-                }
-                guardrailChecked = true;
+        if (response.grounded() && guardrailRef != null && guardrail != null) {
+            String groundingSource = result.selectedChunks().stream().map(RetrievedChunk::text).collect(
+                    Collectors.joining("\n\n"));
+            GuardrailResult check;
+            try {
+                check = guardrail.checkGrounded(guardrailRef, groundingSource, question, response.answer());
+            } catch (GuardrailCheckException e) {
+                logFailure("guardrail", e);
+                throw new QaAnswerFailedException(e);
             }
+            if (check.blocked()) {
+                return notGrounded(NotGroundedReason.GUARDRAIL_BLOCKED, chunks.size(), topScore, start,
+                        check.reasons());
+            }
+            guardrailChecked = true;
         }
         log.info("qa answered grounded={} reason={} chunks={} topScore={} sources={} droppedByCap={} guardrail={} "
                         + "elapsedMs={}",
@@ -119,6 +122,12 @@ public class QaService {
                 response.sources().stream().map(QaSource::fileName).toList(), result.droppedByCap(),
                 guardrailChecked, elapsedMs(start));
         return response;
+    }
+
+    /** Bedrock KB 환경에서는 Q&A Guardrail이 필수다. 로컬 fake 검색기나 Bedrock 꺼짐일 때만 검사를 건너뛴다. */
+    private boolean guardrailRequired() {
+        AwsBedrockProperties bedrock = bedrockPropertiesProvider.getIfAvailable();
+        return bedrock != null && bedrock.enabled() && !(retriever instanceof FakeKnowledgeBaseRetriever);
     }
 
     /** Q&A Guardrail가 설정돼 있으면 그 참조, 아니면 null. */
