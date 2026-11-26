@@ -15,6 +15,13 @@ class QaPromptTest {
     }
 
     @Test
+    void 인용_상한_숫자가_선택기_기본값과_같다() {
+        assertThat(QaPrompt.SYSTEM_INSTRUCTION).contains(
+                "같은 문서에서는 " + QaAiProperties.DEFAULT_MAX_QUOTES_PER_SOURCE + "개까지",
+                "모두 합쳐 " + QaAiProperties.DEFAULT_MAX_QUOTES + "개까지");
+    }
+
+    @Test
     void 지시문에_중간점과_긴_줄표_문자가_없다() {
         assertThat(QaPrompt.SYSTEM_INSTRUCTION).doesNotContain("\u00B7", "\u2014");
     }

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class QaEvidenceSelector {
 
-    public record Result(QaResponse response, NotGroundedReason reason) {}
+    public record Result(QaResponse response, NotGroundedReason reason, int droppedByCap) {}
 
     private static final int MIN_QUOTE_LENGTH = 10;
 
@@ -56,12 +56,15 @@ public class QaEvidenceSelector {
         Map<String, QaSource> bySource = new LinkedHashMap<>();
         Map<String, List<String>> quotesByFile = new LinkedHashMap<>();
         int total = 0;
+        int droppedByCap = 0;
         for (Candidate c : candidates) {
             if (total >= properties.maxQuotes()) {
-                break;
+                droppedByCap++;
+                continue;
             }
             List<String> quotes = quotesByFile.computeIfAbsent(c.fileName(), k -> new ArrayList<>());
             if (quotes.size() >= properties.maxQuotesPerSource()) {
+                droppedByCap++;
                 continue;
             }
             quotes.add(c.display());
@@ -71,11 +74,12 @@ public class QaEvidenceSelector {
         if (total == 0) {
             return failure(NotGroundedReason.NO_VALID_QUOTE);
         }
-        return new Result(new QaResponse(draft.answer().strip(), true, List.copyOf(bySource.values())), null);
+        return new Result(
+                new QaResponse(draft.answer().strip(), true, List.copyOf(bySource.values())), null, droppedByCap);
     }
 
     private static Result failure(NotGroundedReason reason) {
-        return new Result(QaResponse.notGrounded(), reason);
+        return new Result(QaResponse.notGrounded(), reason, 0);
     }
 
     private boolean validAnswer(String answer) {

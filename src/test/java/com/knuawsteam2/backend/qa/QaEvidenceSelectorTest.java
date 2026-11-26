@@ -111,6 +111,14 @@ class QaEvidenceSelectorTest {
         assertThat(sources).hasSize(2);
         assertThat(sources.get(0).quotes()).containsExactly("첫째 문장은 이렇게 적혀 있어요", "둘째 문장은 이렇게 적혀 있어요");
         assertThat(sources.get(1).quotes()).containsExactly("넷째 문장은 이렇게 적혀 있어요");
+        assertThat(result.droppedByCap()).isEqualTo(2);
+    }
+
+    @Test
+    void 상한에_걸리지_않으면_버린_개수는_0이다() {
+        var result = select(ANSWER, List.of("계단을 이용하여 이동합니다"), eq("계단을 이용하여 이동합니다.", 0.9));
+
+        assertThat(result.droppedByCap()).isZero();
     }
 
     @Test

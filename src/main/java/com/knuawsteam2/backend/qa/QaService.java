@@ -78,15 +78,16 @@ public class QaService {
 
         QaEvidenceSelector.Result result = selector.select(draft, chunks);
         QaResponse response = result.response();
-        log.info("qa answered grounded={} reason={} chunks={} topScore={} sources={} elapsedMs={}",
+        log.info("qa answered grounded={} reason={} chunks={} topScore={} sources={} droppedByCap={} elapsedMs={}",
                 response.grounded(), result.reason(), chunks.size(), topScore,
-                response.sources().stream().map(QaSource::fileName).toList(), elapsedMs(start));
+                response.sources().stream().map(QaSource::fileName).toList(), result.droppedByCap(),
+                elapsedMs(start));
         return response;
     }
 
     private QaResponse notGrounded(NotGroundedReason reason, int chunks, Double topScore, long start) {
-        log.info("qa answered grounded={} reason={} chunks={} topScore={} sources={} elapsedMs={}",
-                false, reason, chunks, topScore, List.of(), elapsedMs(start));
+        log.info("qa answered grounded={} reason={} chunks={} topScore={} sources={} droppedByCap={} elapsedMs={}",
+                false, reason, chunks, topScore, List.of(), 0, elapsedMs(start));
         return QaResponse.notGrounded();
     }
 

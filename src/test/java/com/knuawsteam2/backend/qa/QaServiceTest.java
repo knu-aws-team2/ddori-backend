@@ -134,7 +134,7 @@ class QaServiceTest {
         assertThat(response.grounded()).isTrue();
         assertThat(response.sources().get(0).fileName()).isEqualTo("earthquake.md");
         assertThat(response.sources().get(0).quotes()).containsExactly(QUOTE);
-        assertThat(output.getAll()).contains("grounded=true").contains("earthquake.md");
+        assertThat(output.getAll()).contains("grounded=true").contains("earthquake.md").contains("droppedByCap=0");
         assertThat(output.getAll()).doesNotContain(QUESTION).doesNotContain(ANSWER).doesNotContain(QUOTE);
     }
 }
