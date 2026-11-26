@@ -16,6 +16,8 @@ import com.knuawsteam2.backend.account.Guardian;
 import com.knuawsteam2.backend.account.GuardianRepository;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
+import java.util.Arrays;
+import java.util.Base64;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,10 @@ class PushControllerTest {
 
     static final String ENDPOINT_1 = "https://fcm.googleapis.com/fcm/send/sub-device-1";
     static final String ENDPOINT_2 = "https://web.push.apple.com/sub-device-2";
+    static final String P256DH_1 = p256dh(1);
+    static final String P256DH_2 = p256dh(2);
+    static final String AUTH_1 = auth(1);
+    static final String AUTH_2 = auth(2);
 
     @Autowired
     MockMvc mockMvc;
@@ -89,13 +95,13 @@ class PushControllerTest {
         mockMvc.perform(put("/api/push/subscriptions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(subscriptionJson(ENDPOINT_1, "p256dh-child-1", "auth-child-1")))
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_1, AUTH_1)))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(put("/api/push/subscriptions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(subscriptionJson(ENDPOINT_2, "p256dh-child-2", "auth-child-2")))
+                        .content(subscriptionJson(ENDPOINT_2, P256DH_2, AUTH_2)))
                 .andExpect(status().isNoContent());
 
         assertThat(pushSubscriptionRepository.findAllByChildIdOrderByIdAsc(child.getId()))
@@ -109,13 +115,13 @@ class PushControllerTest {
         mockMvc.perform(put("/api/push/subscriptions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(subscriptionJson(ENDPOINT_1, "old-p256dh", "old-auth")))
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_1, AUTH_1)))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(put("/api/push/subscriptions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + guardianToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(subscriptionJson(ENDPOINT_1, "new-p256dh", "new-auth")))
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_2, AUTH_2)))
                 .andExpect(status().isNoContent());
 
         assertThat(pushSubscriptionRepository.count()).isEqualTo(1);
@@ -123,8 +129,8 @@ class PushControllerTest {
         PushSubscription saved = pushSubscriptionRepository.findByEndpoint(ENDPOINT_1).orElseThrow();
         assertThat(saved.getChild()).isNull();
         assertThat(saved.getGuardian().getId()).isEqualTo(guardian.getId());
-        assertThat(saved.getP256dh()).isEqualTo("new-p256dh");
-        assertThat(saved.getAuth()).isEqualTo("new-auth");
+        assertThat(saved.getP256dh()).isEqualTo(P256DH_2);
+        assertThat(saved.getAuth()).isEqualTo(AUTH_2);
     }
 
     @Test
@@ -132,7 +138,7 @@ class PushControllerTest {
         mockMvc.perform(put("/api/push/subscriptions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(subscriptionJson(ENDPOINT_1, "p256dh-1", "auth-1")))
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_1, AUTH_1)))
                 .andExpect(status().isNoContent());
 
         // 보호자 토큰으로 아이의 endpoint 삭제 시도 -> 204지만 아이 구독은 남는다.
@@ -162,7 +168,7 @@ class PushControllerTest {
         mockMvc.perform(put("/api/push/subscriptions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(subscriptionJson(ENDPOINT_1, "p256dh", "auth")))
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_1, AUTH_1)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
@@ -182,7 +188,7 @@ class PushControllerTest {
 
         mockMvc.perform(put("/api/push/subscriptions")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(subscriptionJson(ENDPOINT_1, "p256dh", "auth")))
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_1, AUTH_1)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
@@ -194,7 +200,7 @@ class PushControllerTest {
         mockMvc.perform(put("/api/push/subscriptions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ghostToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(subscriptionJson(ENDPOINT_1, "p256dh", "auth")))
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_1, AUTH_1)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
@@ -204,7 +210,7 @@ class PushControllerTest {
         mockMvc.perform(put("/api/push/subscriptions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(subscriptionJson("http://insecure.example.com/push", "p256dh", "auth")))
+                        .content(subscriptionJson("http://insecure.example.com/push", P256DH_1, AUTH_1)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
 
@@ -214,6 +220,65 @@ class PushControllerTest {
                         .content("{\"endpoint\": \"" + ENDPOINT_1 + "\", \"keys\": {\"p256dh\": \"\", \"auth\": \"\"}}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    void 구독_키_형식이_틀리면_400이고_저장하지_않는다() throws Exception {
+        // 길이가 맞지 않는 p256dh
+        mockMvc.perform(put("/api/push/subscriptions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(subscriptionJson(ENDPOINT_1, "abc", AUTH_1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+        // 0x04로 시작하지 않는 65바이트 p256dh
+        byte[] compressed = new byte[65];
+        compressed[0] = 0x02;
+        mockMvc.perform(put("/api/push/subscriptions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(subscriptionJson(ENDPOINT_1,
+                                Base64.getUrlEncoder().withoutPadding().encodeToString(compressed), AUTH_1)))
+                .andExpect(status().isBadRequest());
+
+        // 16바이트가 아닌 auth, Base64가 아닌 auth
+        mockMvc.perform(put("/api/push/subscriptions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_1, "x")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/push/subscriptions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_1, "not base64!!")))
+                .andExpect(status().isBadRequest());
+
+        assertThat(pushSubscriptionRepository.count()).isZero();
+    }
+
+    @Test
+    void 표준_Base64로_보낸_키도_받는다() throws Exception {
+        byte[] secret = new byte[16];
+        Arrays.fill(secret, (byte) 0xFB);
+        mockMvc.perform(put("/api/push/subscriptions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(subscriptionJson(ENDPOINT_1, P256DH_1, Base64.getEncoder().encodeToString(secret))))
+                .andExpect(status().isNoContent());
+    }
+
+    private static String p256dh(int seed) {
+        byte[] key = new byte[65];
+        Arrays.fill(key, (byte) seed);
+        key[0] = 0x04;
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(key);
+    }
+
+    private static String auth(int seed) {
+        byte[] secret = new byte[16];
+        Arrays.fill(secret, (byte) seed);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
     }
 
     private static String subscriptionJson(String endpoint, String p256dh, String auth) {
