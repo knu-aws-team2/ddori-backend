@@ -86,7 +86,8 @@ public class GuardianAlertService {
         return new GuardianAlertResponse.ChildReply(
                 child.getId(), child.getName(), reply,
                 reminder == null ? 0 : reminder.getRemindCount(),
-                reminder == null ? null : reminder.getNoResponseAt());
+                reminder == null ? null : reminder.getNoResponseAt(),
+                reminder == null ? null : reminder.getLastRemindedAt());
     }
 
     private static String key(Long alertId, Long childId) {

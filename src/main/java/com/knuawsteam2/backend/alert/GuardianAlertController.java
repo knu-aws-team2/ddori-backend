@@ -25,7 +25,8 @@ public class GuardianAlertController {
                     최근 7일 안에 온 알림 중 내 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. 보호자 토큰이 필요하다.
                     알림마다 children 에 그 알림 지역에 맞는 내 아이만 아이 id 오름차순으로 담는다. 지역이 없는 아이는 빠진다.
                     reply 는 아이가 아직 응답하지 않았으면 null 이다.
-                    remindCount 는 재알림 횟수, noResponseSince 는 처음 응답 없음으로 올라간 시각이다. 대상 줄이 없으면 0 과 null 이다.
+                    remindCount 는 재알림 횟수, noResponseSince 는 처음 응답 없음으로 올라간 시각(첫 재알림 시각), lastRemindedAt 은 마지막 재알림 시각이다.
+                    대상 줄이 없거나 재알림 전이면 0, null, null 이다. 아이가 응답한 뒤에도 그때까지의 값은 그대로 나온다.
                     아이가 없거나 해당 알림이 없으면 빈 배열이다.
                     토큰이 없거나 토큰의 보호자가 없으면 401(UNAUTHORIZED), 아이 토큰이면 403(FORBIDDEN)이다.""")
     @GetMapping

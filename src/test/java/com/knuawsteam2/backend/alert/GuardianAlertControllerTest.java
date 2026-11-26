@@ -231,14 +231,21 @@ class GuardianAlertControllerTest {
                 .andExpect(jsonPath("$[0].children[?(@.childId==" + before.getId() + ")].remindCount").value(0))
                 .andExpect(jsonPath("$[0].children[?(@.childId==" + before.getId() + ")].noResponseSince")
                         .value(contains(nullValue())))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + before.getId() + ")].lastRemindedAt")
+                        .value(contains(nullValue())))
                 .andExpect(jsonPath("$[0].children[?(@.childId==" + before.getId() + ")].reply").value(contains(nullValue())))
                 .andExpect(jsonPath("$[0].children[?(@.childId==" + silent.getId() + ")].remindCount").value(1))
                 .andExpect(jsonPath("$[0].children[?(@.childId==" + silent.getId() + ")].noResponseSince")
+                        .value(t.toString()))
+                // 한 번만 재알림했으면 첫 재알림 시각과 마지막 재알림 시각이 같다.
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + silent.getId() + ")].lastRemindedAt")
                         .value(t.toString()))
                 .andExpect(jsonPath("$[0].children[?(@.childId==" + silent.getId() + ")].reply").value(contains(nullValue())))
                 .andExpect(jsonPath("$[0].children[?(@.childId==" + replied.getId() + ")].reply.status").value("SAFE"))
                 .andExpect(jsonPath("$[0].children[?(@.childId==" + replied.getId() + ")].remindCount").value(0))
                 .andExpect(jsonPath("$[0].children[?(@.childId==" + replied.getId() + ")].noResponseSince")
+                        .value(contains(nullValue())))
+                .andExpect(jsonPath("$[0].children[?(@.childId==" + replied.getId() + ")].lastRemindedAt")
                         .value(contains(nullValue())));
     }
 
@@ -256,7 +263,35 @@ class GuardianAlertControllerTest {
                 .andExpect(jsonPath("$[0].children[0].childId").value(child.getId()))
                 .andExpect(jsonPath("$[0].children[0].reply.status").value("SAFE"))
                 .andExpect(jsonPath("$[0].children[0].remindCount").value(1))
-                .andExpect(jsonPath("$[0].children[0].noResponseSince").value(t.toString()));
+                .andExpect(jsonPath("$[0].children[0].noResponseSince").value(t.toString()))
+                .andExpect(jsonPath("$[0].children[0].lastRemindedAt").value(t.toString()));
+    }
+
+    @Test
+    void 두_번_재알림하면_lastRemindedAt은_두_번째_시각이고_응답_뒤에도_그대로다() throws Exception {
+        Child child = child(guardian, "두번아이", DAEGU_BUKGU);
+        DisasterAlert alert = alert(DAEGU_BUKGU, minutesAgo(10));
+        alertReminderRepository.save(new AlertReminder(alert, child));
+        Instant first = Instant.now().minus(Duration.ofMinutes(3)).truncatedTo(ChronoUnit.MICROS);
+        Instant second = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        alertReminderService.fire(alert.getId(), 1, first);
+        alertReminderService.fire(alert.getId(), 2, second);
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].children[0].reply").value(nullValue()))
+                .andExpect(jsonPath("$[0].children[0].remindCount").value(2))
+                .andExpect(jsonPath("$[0].children[0].noResponseSince").value(first.toString()))
+                .andExpect(jsonPath("$[0].children[0].lastRemindedAt").value(second.toString()));
+
+        alertReplyRepository.save(new AlertReply(child, alert, ReplyStatus.SAFE, null, Instant.now()));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].children[0].reply.status").value("SAFE"))
+                .andExpect(jsonPath("$[0].children[0].remindCount").value(2))
+                .andExpect(jsonPath("$[0].children[0].noResponseSince").value(first.toString()))
+                .andExpect(jsonPath("$[0].children[0].lastRemindedAt").value(second.toString()));
     }
 
     @Test
@@ -268,6 +303,7 @@ class GuardianAlertControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].children[0].childId").value(late.getId()))
                 .andExpect(jsonPath("$[0].children[0].remindCount").value(0))
-                .andExpect(jsonPath("$[0].children[0].noResponseSince").value(nullValue()));
+                .andExpect(jsonPath("$[0].children[0].noResponseSince").value(nullValue()))
+                .andExpect(jsonPath("$[0].children[0].lastRemindedAt").value(nullValue()));
     }
 }

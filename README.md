@@ -379,9 +379,9 @@ GET /api/guardians/me/alerts       (보호자 토큰)
       {"childId": 10, "childName": "김아이",
        "reply": {"alertId": 3, "status": "HELP", "location": {"latitude": 35.8858, "longitude": 128.5828, "accuracyMeters": 25.0},
                  "respondedAt": "2026-11-25T03:12:45.123456Z"},
-       "remindCount": 0, "noResponseSince": null},
+       "remindCount": 0, "noResponseSince": null, "lastRemindedAt": null},
       {"childId": 11, "childName": "이아이", "reply": null,
-       "remindCount": 1, "noResponseSince": "2026-11-25T03:20:00.123456Z"}
+       "remindCount": 2, "noResponseSince": "2026-11-25T03:13:00.123456Z", "lastRemindedAt": "2026-11-25T03:16:00.123456Z"}
     ]
   }
 ]
@@ -390,7 +390,7 @@ GET /api/guardians/me/alerts       (보호자 토큰)
 - 최근 7일 안에 온 알림 중, 내 아이 가운데 한 명이라도 지역이 맞는 알림을 최신순으로 최대 20건 돌려준다.
 - `children`에는 그 알림 지역에 맞는 내 아이만 아이 id 오름차순으로 담긴다. 지역이 없는 아이는 빠진다.
 - `reply`는 아이가 알림에 남긴 응답이다(아이의 `PUT` 응답과 같은 모양). 아직 응답하지 않았으면 `null`이다.
-- `remindCount`는 재알림 횟수, `noResponseSince`는 처음 응답 없음으로 올라간 시각이다. 재알림 대상 줄이 없는 아이(알림 뒤에 등록한 아이 등)는 `0`과 `null`이다.
+- `remindCount`는 재알림 횟수, `noResponseSince`는 처음 응답 없음으로 올라간 시각(첫 재알림 시각), `lastRemindedAt`은 마지막 재알림 시각이다. 한 번만 재알림했으면 `noResponseSince`와 `lastRemindedAt`이 같다. 재알림 전이거나 재알림 대상 줄이 없는 아이(알림 뒤에 등록한 아이 등)는 `0`, `null`, `null`이다. 아이가 응답한 뒤에도 그때까지의 값은 그대로 나온다.
 - 아이 상태 판정: `reply`가 있으면 응답, `reply`가 `null`이고 `noResponseSince`가 있으면 응답 없음, 둘 다 `null`이면 응답 전이다.
 - 아이가 없거나 해당하는 알림이 없으면 빈 배열이다.
 - 토큰이 없거나 토큰의 보호자가 없으면 `401`(`code`: `UNAUTHORIZED`), 아이 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
@@ -691,7 +691,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 
 - 새 알림이 저장되면 그 지역의 아이마다 재알림 대상 줄을 만들고, 커밋된 뒤 회차마다 타이머를 건다. 회차는 1부터 `REMINDER_MAX_COUNT`까지다.
 - 타이머가 울리면 아직 응답하지 않은 아이만 `remindCount`와 `lastRemindedAt`이 올라가고, 처음 울릴 때 `noResponseSince`가 채워진다. 응답한 아이는 건드리지 않는다.
-- 보호자 SSE 스트림에는 `no-response` 이벤트가, 아이 알림 조회에는 `remindCount`와 `lastRemindedAt`이 나온다. 보호자 아이 상태 조회에는 `remindCount`와 `noResponseSince`가 나온다.
+- 보호자 SSE 스트림에는 `no-response` 이벤트가, 아이 알림 조회에는 `remindCount`와 `lastRemindedAt`이 나온다. 보호자 아이 상태 조회에는 `remindCount`, `noResponseSince`, `lastRemindedAt`이 나온다.
 - 같은 회차를 두 번 받아도 한 번만 처리한다.
 
 | 환경변수 | 기본값 | 설명 |

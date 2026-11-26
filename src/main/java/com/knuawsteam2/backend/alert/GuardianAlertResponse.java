@@ -14,9 +14,15 @@ public record GuardianAlertResponse(
 
     /**
      * reply 는 아이가 아직 응답하지 않았으면 null 이다. 응답이 없을 때 noResponseSince 가 있으면 응답 없음, 없으면 응답 전이다.
-     * remindCount 와 noResponseSince 는 재알림 대상 줄이 없으면 0 과 null 이다.
+     * noResponseSince 는 첫 재알림 시각, lastRemindedAt 은 마지막 재알림 시각이다. 한 번만 재알림했으면 둘이 같다.
+     * remindCount, noResponseSince, lastRemindedAt 은 재알림 대상 줄이 없거나 재알림 전이면 0, null, null 이다.
      */
     public record ChildReply(
-            Long childId, String childName, AlertReplyResponse reply, int remindCount, Instant noResponseSince) {
+            Long childId,
+            String childName,
+            AlertReplyResponse reply,
+            int remindCount,
+            Instant noResponseSince,
+            Instant lastRemindedAt) {
     }
 }
