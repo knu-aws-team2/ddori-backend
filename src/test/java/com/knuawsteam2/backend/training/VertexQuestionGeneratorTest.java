@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.knuawsteam2.backend.global.ai.VertexAiClient;
 import com.knuawsteam2.backend.global.ai.VertexAiException;
+import com.knuawsteam2.backend.global.ai.VertexAiSafetyBlockedException;
 import com.knuawsteam2.backend.global.ai.VertexGenerateRequest;
 import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
@@ -69,6 +70,14 @@ class VertexQuestionGeneratorTest {
     @Test
     void VertexAiException은_실패_예외로_바꾼다() {
         when(client.generateContent(any())).thenThrow(new VertexAiException("boom"));
+
+        assertThatThrownBy(() -> generator.generate("주제", counts, chunks))
+                .isInstanceOf(QuestionGenerationFailedException.class);
+    }
+
+    @Test
+    void 안전_차단_예외도_실패_예외로_바꾼다() {
+        when(client.generateContent(any())).thenThrow(new VertexAiSafetyBlockedException("차단 finishReason=SAFETY"));
 
         assertThatThrownBy(() -> generator.generate("주제", counts, chunks))
                 .isInstanceOf(QuestionGenerationFailedException.class);

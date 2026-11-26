@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -24,6 +25,8 @@ public class VertexAiClient {
     private static final Logger log = LoggerFactory.getLogger(VertexAiClient.class);
 
     private static final int MAX_ATTEMPTS = 2;
+    private static final Set<String> SAFETY_FINISH_REASONS =
+            Set.of("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII");
 
     private final RestClient restClient;
     private final VertexAiProperties properties;
@@ -149,12 +152,17 @@ public class VertexAiClient {
             throw new VertexAiException("Vertex AI 응답을 읽지 못했다.", e);
         }
         if (response.promptFeedback() != null && response.promptFeedback().blockReason() != null) {
-            throw new VertexAiException("Vertex AI 요청이 차단되었다. reason=" + response.promptFeedback().blockReason());
+            throw new VertexAiSafetyBlockedException(
+                    "Vertex AI 요청이 차단되었다. reason=" + response.promptFeedback().blockReason());
         }
         if (response.candidates() == null || response.candidates().isEmpty()) {
             throw new VertexAiException("Vertex AI 응답에 후보가 없다.");
         }
         Candidate candidate = response.candidates().get(0);
+        if (SAFETY_FINISH_REASONS.contains(candidate.finishReason())) {
+            throw new VertexAiSafetyBlockedException(
+                    "Vertex AI가 안전 정책으로 응답을 막았다. finishReason=" + candidate.finishReason());
+        }
         if (!"STOP".equals(candidate.finishReason())) {
             throw new VertexAiException("Vertex AI가 정상 종료되지 않았다. finishReason=" + candidate.finishReason());
         }

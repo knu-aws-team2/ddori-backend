@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.knuawsteam2.backend.global.ai.VertexAiClient;
 import com.knuawsteam2.backend.global.ai.VertexAiException;
+import com.knuawsteam2.backend.global.ai.VertexAiSafetyBlockedException;
 import com.knuawsteam2.backend.global.ai.VertexGenerateRequest;
 import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
@@ -83,5 +84,15 @@ class VertexQaAnswerGeneratorTest {
         assertThatThrownBy(() -> generator.generate("질문", chunks))
                 .isInstanceOf(QaAnswerFailedException.class)
                 .hasCause(cause);
+    }
+
+    @Test
+    void 안전_차단은_차단_예외로_바뀐다() {
+        VertexAiSafetyBlockedException cause = new VertexAiSafetyBlockedException("차단 finishReason=SAFETY");
+        when(client.generateContent(any())).thenThrow(cause);
+
+        assertThatThrownBy(() -> generator.generate("질문", chunks))
+                .isInstanceOf(QaAnswerBlockedException.class)
+                .hasNoCause();
     }
 }

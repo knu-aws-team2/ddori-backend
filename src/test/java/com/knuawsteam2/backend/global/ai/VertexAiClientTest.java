@@ -227,6 +227,39 @@ class VertexAiClientTest {
     }
 
     @Test
+    void 안전_사유로_끝나면_안전_차단_예외다() {
+        for (String reason : new String[] {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"}) {
+            server.reset();
+            String body = "{\"candidates\":[{\"finishReason\":\"" + reason + "\"}]}";
+            server.expect(requestTo(URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+            assertThatThrownBy(() -> client.generateContent(minimalRequest()))
+                    .isInstanceOf(VertexAiSafetyBlockedException.class)
+                    .hasMessageContaining("finishReason=" + reason);
+        }
+    }
+
+    @Test
+    void 요청이_차단되면_안전_차단_예외다() {
+        server.expect(requestTo(URL)).andRespond(withSuccess(
+                "{\"promptFeedback\":{\"blockReason\":\"PROHIBITED_CONTENT\"}}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.generateContent(minimalRequest()))
+                .isInstanceOf(VertexAiSafetyBlockedException.class)
+                .hasMessageContaining("reason=PROHIBITED_CONTENT");
+    }
+
+    @Test
+    void MAX_TOKENS는_안전_차단이_아닌_일반_실패다() {
+        String body = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"잘림\"}]},\"finishReason\":\"MAX_TOKENS\"}]}";
+        server.expect(requestTo(URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.generateContent(minimalRequest()))
+                .isInstanceOf(VertexAiException.class)
+                .isNotInstanceOf(VertexAiSafetyBlockedException.class);
+    }
+
+    @Test
     void 본문_파트가_없으면_실패한다() {
         String body = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"생각\",\"thought\":true}]},"
                 + "\"finishReason\":\"STOP\"}]}";

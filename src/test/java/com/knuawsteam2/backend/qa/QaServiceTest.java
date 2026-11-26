@@ -203,6 +203,19 @@ class QaServiceTest {
     }
 
     @Test
+    void 생성기가_안전_차단을_알리면_고정_문장을_돌려주고_Guardrail은_부르지_않는다(CapturedOutput output) {
+        when(retriever.retrieve(QUESTION)).thenReturn(List.of(CHUNK));
+        when(generator.generate(any(), any())).thenThrow(new QaAnswerBlockedException());
+
+        QaResponse response = service.ask(1L, QUESTION);
+
+        assertThat(response).isEqualTo(QaResponse.notGrounded());
+        assertThat(output.getAll()).contains("reason=SAFETY_BLOCKED");
+        assertThat(output.getAll()).doesNotContain(QUESTION).doesNotContain(ANSWER).doesNotContain(QUOTE);
+        verify(guardrail, never()).checkGrounded(any(), any(), any(), any());
+    }
+
+    @Test
     void Guardrail_검사가_실패하면_답변_실패_예외로_바꾼다() {
         when(retriever.retrieve(QUESTION)).thenReturn(List.of(CHUNK));
         when(generator.generate(any(), any())).thenReturn(new QaDraft(true, ANSWER, List.of(QUOTE)));

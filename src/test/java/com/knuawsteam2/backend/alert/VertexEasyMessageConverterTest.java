@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.knuawsteam2.backend.global.ai.VertexAiClient;
 import com.knuawsteam2.backend.global.ai.VertexAiException;
+import com.knuawsteam2.backend.global.ai.VertexAiSafetyBlockedException;
 import com.knuawsteam2.backend.global.ai.VertexGenerateRequest;
 import java.time.Instant;
 import java.util.List;
@@ -87,5 +88,16 @@ class VertexEasyMessageConverterTest {
     @Test
     void 이름은_vertex와_모델이다() {
         assertThat(converter.name()).isEqualTo("vertex/gemini-3.5-flash-lite");
+    }
+
+    @Test
+    void 안전_차단_예외도_변환_예외로_감싼다() {
+        VertexAiSafetyBlockedException failure = new VertexAiSafetyBlockedException("차단 finishReason=SAFETY");
+        when(client.generateContent(any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> converter.convert(message))
+                .isInstanceOf(EasyMessageConversionException.class)
+                .hasMessageContaining("쉬운 말 변환 호출에 실패했다.")
+                .hasCause(failure);
     }
 }

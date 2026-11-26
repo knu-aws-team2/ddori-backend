@@ -80,6 +80,8 @@ public class QaService {
         QaDraft draft;
         try {
             draft = generator.generate(question, chunks);
+        } catch (QaAnswerBlockedException e) {
+            return notGrounded(NotGroundedReason.SAFETY_BLOCKED, chunks.size(), topScore, start);
         } catch (QaAnswerFailedException e) {
             logFailure(generator.name(), e);
             throw e;
