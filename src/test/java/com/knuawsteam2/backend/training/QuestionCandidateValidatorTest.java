@@ -211,6 +211,13 @@ class QuestionCandidateValidatorTest {
     }
 
     @Test
+    void classpath_uri_청크로_통과한_후보의_sourceId는_파일_이름이다() {
+        RetrievedChunk local = new RetrievedChunk(TEXT, "classpath:action-guides/fire.md", 0.9);
+
+        assertThat(check(mc(), local).candidate().sourceId()).isEqualTo("fire.md");
+    }
+
+    @Test
     void 같은_인용문이_여러_조각에_있으면_점수가_높은_조각을_쓴다() {
         RetrievedChunk low = new RetrievedChunk(TEXT, "s3://bucket/low/old.md", 0.5);
         RetrievedChunk high = new RetrievedChunk(TEXT, "s3://bucket/guides/earthquake.md", 0.9);

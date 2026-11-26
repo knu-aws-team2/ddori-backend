@@ -21,8 +21,14 @@ public class KnowledgeBaseRetrieverConfig {
     private static final Logger log = LoggerFactory.getLogger(KnowledgeBaseRetrieverConfig.class);
 
     @Bean
+    ActionGuideCatalog actionGuideCatalog() {
+        return new ActionGuideCatalog(ActionGuideLoader.loadFromClasspath());
+    }
+
+    @Bean
     KnowledgeBaseRetriever knowledgeBaseRetriever(
             RetrievalProperties properties,
+            ActionGuideCatalog catalog,
             ObjectProvider<BedrockAgentRuntimeClient> bedrockClient,
             ObjectProvider<AwsBedrockProperties> bedrockProperties) {
         return switch (properties.provider()) {
@@ -33,7 +39,7 @@ public class KnowledgeBaseRetrieverConfig {
                     throw new IllegalStateException(
                             "ai.retrieval.provider=bedrock이면 AWS_BEDROCK_ENABLED=true와 KNOWLEDGE_BASE_ID가 필요하다.");
                 }
-                yield new BedrockKnowledgeBaseRetriever(client, bedrock.knowledgeBaseId());
+                yield new BedrockKnowledgeBaseRetriever(client, bedrock.knowledgeBaseId(), catalog);
             }
             default -> {
                 log.warn("AI_RETRIEVAL_PROVIDER가 fake라 Knowledge Base 대신 고정 근거(fake://)를 쓴다.");
