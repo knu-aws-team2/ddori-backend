@@ -90,3 +90,84 @@ def test_문서_버킷은_공개되지_않고_스택과_같이_지워진다(ai_t
 
 def test_Outputs로_동기화와_설정에_쓸_값을_내보낸다(ai_template):
     assert set(ai_template["Outputs"]) >= {"KnowledgeBaseId", "DataSourceId", "DocsBucketName"}
+
+
+def content_filters(guardrail):
+    return {
+        f["Type"]: f
+        for f in guardrail["Properties"]["ContentPolicyConfig"]["FiltersConfig"]
+    }
+
+
+def grounding_filters(guardrail):
+    return {
+        f["Type"]: f["Threshold"]
+        for f in guardrail["Properties"]["ContextualGroundingPolicyConfig"]["FiltersConfig"]
+    }
+
+
+def test_Q_A_Guardrail은_Standard_등급이고_APAC_프로필을_쓴다(ai_template):
+    props = resources(ai_template)["QaGuardrail"]["Properties"]
+
+    assert props["Name"] == "dodam-qa"
+    assert props["ContentPolicyConfig"]["ContentFiltersTierConfig"] == {"TierName": "STANDARD"}
+    assert props["CrossRegionConfig"]["GuardrailProfileArn"] == {
+        "Fn::Sub": "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0"
+    }
+    assert props["BlockedInputMessaging"] == "Blocked by the qa guardrail."
+    assert props["BlockedOutputsMessaging"] == "Blocked by the qa guardrail."
+
+
+def test_Q_A_Guardrail은_근거_0_7_관련성_0_5를_본다(ai_template):
+    guardrail = resources(ai_template)["QaGuardrail"]
+
+    assert grounding_filters(guardrail) == {"GROUNDING": 0.7, "RELEVANCE": 0.5}
+
+
+def test_Q_A_Guardrail의_유해_내용_필터는_출력만_HIGH다(ai_template):
+    filters = content_filters(resources(ai_template)["QaGuardrail"])
+
+    assert set(filters) == {"SEXUAL", "HATE", "INSULTS"}
+    assert all(f["InputStrength"] == "NONE" for f in filters.values())
+    assert all(f["OutputStrength"] == "HIGH" for f in filters.values())
+
+
+def test_Q_A_Guardrail_버전은_삭제해도_남고_기준을_설명한다(ai_template):
+    version = resources(ai_template)["QaGuardrailVersion"]
+
+    assert version["DeletionPolicy"] == "Retain"
+    assert version["UpdateReplacePolicy"] == "Retain"
+    assert version["Properties"]["GuardrailIdentifier"] == {"Fn::GetAtt": ["QaGuardrail", "GuardrailId"]}
+    assert version["Properties"]["Description"]
+
+
+def test_Guardrail_파라미터_이름은_기능별이다(ai_template):
+    parameters = {
+        name: r["Properties"]
+        for name, r in resources(ai_template).items()
+        if r["Type"] == "AWS::SSM::Parameter"
+    }
+    names = {p["Name"]: p["Value"] for p in parameters.values()}
+
+    assert names["/dodam/backend/EASY_MESSAGE_GUARDRAIL_ID"] == {"Fn::GetAtt": ["EasyMessageGuardrail", "GuardrailId"]}
+    assert names["/dodam/backend/EASY_MESSAGE_GUARDRAIL_VERSION"] == {"Fn::GetAtt": ["EasyMessageGuardrailVersion", "Version"]}
+    assert names["/dodam/backend/QA_GUARDRAIL_ID"] == {"Fn::GetAtt": ["QaGuardrail", "GuardrailId"]}
+    assert names["/dodam/backend/QA_GUARDRAIL_VERSION"] == {"Fn::GetAtt": ["QaGuardrailVersion", "Version"]}
+    assert "/dodam/backend/GUARDRAIL_ID" not in names
+    assert "/dodam/backend/GUARDRAIL_VERSION" not in names
+
+
+def test_앱_서버는_두_Guardrail과_프로필에_ApplyGuardrail을_할_수_있다(ai_template):
+    props = resources(ai_template)["AppGuardrailAccessPolicy"]["Properties"]
+    statements = props["PolicyDocument"]["Statement"]
+    resource_list = [r for s in statements if s["Action"] == "bedrock:ApplyGuardrail" for r in s["Resource"]]
+
+    assert {"Fn::GetAtt": ["EasyMessageGuardrail", "GuardrailArn"]} in resource_list
+    assert {"Fn::GetAtt": ["QaGuardrail", "GuardrailArn"]} in resource_list
+    assert {"Fn::Sub": "arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0"} in resource_list
+
+
+def test_쉬운_말_Guardrail에는_관련성_검사가_없다(ai_template):
+    guardrail = resources(ai_template)["EasyMessageGuardrail"]
+
+    assert grounding_filters(guardrail) == {"GROUNDING": 0.7}

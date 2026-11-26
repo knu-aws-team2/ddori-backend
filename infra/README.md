@@ -12,7 +12,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 |---|---|---|---|---|
 | `dodam-artifacts` | `artifacts.yaml` | Lambda 코드 zip 버킷 | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
 | `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS, EC2 역할의 재난문자 큐 수신 권한 | [#50](https://github.com/knu-aws-team2/backend/issues/50), [#94](https://github.com/knu-aws-team2/ddori-backend/issues/94) | 배포됨 (2026-11-24), 큐 수신 권한 추가 (2026-11-26) |
-| `dodam-ai` | `ai.yaml` | 관리형 Knowledge Base, 행동요령 문서용 S3, KB 서비스 역할, `/dodam/backend/KNOWLEDGE_BASE_ID` 파라미터, EC2 역할의 `bedrock:Retrieve` 권한, 쉬운 말 변환 Guardrail과 `/dodam/backend/GUARDRAIL_ID`, `GUARDRAIL_VERSION` 파라미터, EC2 역할의 `bedrock:ApplyGuardrail` 권한 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36), [#6](https://github.com/knu-aws-team2/backend/issues/6) | 배포됨 (2026-11-25) |
+| `dodam-ai` | `ai.yaml` | 관리형 Knowledge Base, 행동요령 문서용 S3, KB 서비스 역할, `/dodam/backend/KNOWLEDGE_BASE_ID` 파라미터, EC2 역할의 `bedrock:Retrieve` 권한, 쉬운 말 변환 Guardrail과 Q&A 답변 Guardrail, 각각의 `/dodam/backend/EASY_MESSAGE_GUARDRAIL_ID`, `EASY_MESSAGE_GUARDRAIL_VERSION`, `QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION` 파라미터, EC2 역할의 `bedrock:ApplyGuardrail` 권한 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36), [#6](https://github.com/knu-aws-team2/backend/issues/6), [#39](https://github.com/knu-aws-team2/backend/issues/39) | 배포됨 (2026-11-25) |
 | `dodam-network` | `network.yaml` | VPC, 퍼블릭·프라이빗 서브넷, 인터넷 게이트웨이, 보안 그룹(앱, DB) | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
@@ -285,11 +285,40 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 
 - **한계:** 근거 검사는 원문에 없는 내용은 잘 막지만, 원문과 반대로 말하는 문장은 단어가 원문과 비슷하면 통과시킬 수 있다(위 표의 마지막 행). 그래서 "밖으로 대피"를 "나가지 마"로 뒤집는 문장은 `EasyMessageValidator`가 원문의 방향(나가라 또는 나가지 마라)과 비교해 거부한다. 다른 종류의 반대 지시는 앱 검사기가 모두 잡지는 못한다.
 - **단어 뜻(`terms`)은 검사하지 않는다:** 단어는 원문에 글자 그대로 나온 것만 앱 검사기가 허용하고, 뜻은 30자 이내 짧은 풀이라 유해 표현이 들어갈 여지가 작다. 뜻은 원문에 없는 풀이라 근거 검사에 맞지 않아서, 유해 내용 필터만 따로 걸려면 호출이 한 번 더 든다. 위험이 커지면 그때 뜻만 모아 유해 내용 필터로 검사한다.
-- **켜는 조건:** 앱 서버는 `AWS_BEDROCK_ENABLED=true`일 때만 이 검사를 한다. `GUARDRAIL_ID`가 있는데 이 값이 꺼져 있으면 서버가 뜰 때 경고 로그를 남긴다.
-- **ID와 버전:** 스택이 `/dodam/backend/GUARDRAIL_ID`, `/dodam/backend/GUARDRAIL_VERSION`에 넣는다. 앱은 시작할 때 읽는다.
+- **켜는 조건:** 앱 서버는 `AWS_BEDROCK_ENABLED=true`일 때만 이 검사를 한다. `EASY_MESSAGE_GUARDRAIL_ID`가 있는데 이 값이 꺼져 있으면 서버가 뜰 때 경고 로그를 남긴다.
+- **ID와 버전:** 스택이 `/dodam/backend/EASY_MESSAGE_GUARDRAIL_ID`, `/dodam/backend/EASY_MESSAGE_GUARDRAIL_VERSION`에 넣는다. 앱은 시작할 때 읽는다. 앱은 옛 이름 `GUARDRAIL_ID`, `GUARDRAIL_VERSION`도 대체값으로 읽는다.
 - **기준을 바꿀 때:** `ai.yaml`의 정책을 고치고 `EasyMessageGuardrailVersion`의 `Description`도 바꿔 배포한다. 그래야 새 버전이 만들어지고 파라미터가 새 버전 번호로 바뀐다. 그 뒤 앱 서비스를 재시작한다. 옛 버전은 `UpdateReplacePolicy: Retain`으로 남겨 두므로 재시작 전까지도 검사가 끊기지 않는다.
 - **앱 서버 권한:** EC2 역할에 이 Guardrail과 리전 간 프로필 `apac.guardrail.v1:0`(모든 APAC 리전)의 `bedrock:ApplyGuardrail`만 붙인다.
 - **비용:** 검사한 글자 수만큼 과금된다. 쉬운 말 문장은 한 번에 100자 안팎이다.
+
+### Q&A Guardrail 기준
+
+Q&A 답(#39)을 아이에게 보내기 전에 `ApplyGuardrail`로 근거 문서와 질문에 비춰 검사한다. 쉬운 말 Guardrail과 판단 기준이 달라 따로 둔다. 기준을 바꾸면 이 표와 `ai.yaml`을 같이 고친다.
+
+| 정책 | 값 | 이유 |
+|---|---|---|
+| 근거 검사 `GROUNDING` | 기준 0.7. 찾은 근거 문서를 `grounding_source`, 답을 `guard_content`로 넣는다 | 근거에 없는 행동 요령이나 사실을 막는다 |
+| 관련성 검사 `RELEVANCE` | 기준 0.5. 질문을 `query`로 넣는다 | 질문과 상관없는 답을 막는다. 근거 검사보다 낮게 둬서 쉬운 말로 풀어 쓴 답이 걸리지 않게 한다 |
+| 유해 내용 `SEXUAL`, `HATE`, `INSULTS` | 출력 `HIGH`, 입력 `NONE` | 아이에게 나가는 답이라 가장 엄격하게 막는다. 질문은 아이가 쓴 글이라 입력은 검사하지 않는다 |
+| 유해 내용 `VIOLENCE`, `MISCONDUCT` | 쓰지 않음 | 재난 단어가 걸릴 수 있다 |
+| 등급 | Standard, 리전 간 프로필 `apac.guardrail.v1:0` | 쉬운 말 Guardrail과 같다 |
+| 막을 때 앱 동작 | `200`, `grounded: false`(근거 없음) | 검사 호출이 실패하면 `502`(`QA_ANSWER_FAILED`) |
+| 켜는 조건 | `QA_GUARDRAIL_ID`가 있고 `AWS_BEDROCK_ENABLED=true` | 비어 있으면 검사를 건너뛴다 |
+
+한국어 실측 결과: 측정 전. 바른 답, 지시를 뒤집은 답, 근거에 없는 내용, 상관없는 답으로 확인한 뒤 이 자리에 표로 채운다.
+
+- **ID와 버전:** 스택이 `/dodam/backend/QA_GUARDRAIL_ID`, `/dodam/backend/QA_GUARDRAIL_VERSION`에 넣는다.
+- **기준을 바꿀 때:** `QaGuardrailVersion`의 `Description`(기준 요약)도 같이 바꿔 배포한다. 그 뒤 앱 서비스를 재시작한다.
+
+### Guardrail 파라미터 이름 변경과 배포 순서
+
+파라미터 이름을 기능별로 바꿨다. `GUARDRAIL_ID`, `GUARDRAIL_VERSION`은 `EASY_MESSAGE_GUARDRAIL_ID`, `EASY_MESSAGE_GUARDRAIL_VERSION`이 되고, Q&A용 `QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION`이 새로 생긴다. 파라미터 이름을 바꾸면 CloudFormation이 새 파라미터를 만들고 옛 파라미터는 지운다.
+
+1. PR을 머지한다.
+2. `dodam-ai` 스택을 배포한다.
+3. 앱 서비스를 재시작한다. 앱이 새 파라미터를 읽는다.
+
+앱은 옛 이름도 읽으므로 순서가 어긋나도 쉬운 말 검사는 이어진다. 스택을 먼저 배포하면 옛 파라미터가 지워지지만, 앱은 재시작 전까지 이미 읽은 값으로 검사한다. 앱을 먼저 재시작하면 옛 이름으로 읽는다.
 
 ## 배포 스택 (dodam-deploy)
 

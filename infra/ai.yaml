@@ -3,7 +3,7 @@
 # 구성 (docs ADR 0011)
 #   S3(국민행동요령 Markdown) ─동기화─▶ 관리형 Knowledge Base ◀─Retrieve─ EC2(dodam-app)
 #   임베딩, 벡터 저장, 검색은 AWS가 관리한다. 벡터 저장소(S3 Vectors 등)를 따로 두지 않는다.
-#   쉬운 말 변환 Guardrail(#6)도 이 템플릿에 있다. 기준은 infra/README.md "Guardrail 기준".
+#   쉬운 말 변환 Guardrail(#6)과 Q&A 답변 Guardrail(#39)도 이 템플릿에 있다. 기준은 infra/README.md "Guardrail 기준".
 #
 # 배포: dodam-app을 먼저 만든다. 역할을 만들므로 CAPABILITY_IAM이 필요하다.
 #   aws cloudformation deploy --template-file infra/ai.yaml --stack-name dodam-ai \
@@ -173,7 +173,7 @@ Resources:
           - Type: GROUNDING
             Threshold: 0.7
 
-  # 위 정책을 바꾸면 Description도 꼭 바꾼다. 그래야 새 버전이 만들어지고 GUARDRAIL_VERSION이 바뀐다.
+  # 위 정책을 바꾸면 Description도 꼭 바꾼다. 그래야 새 버전이 만들어지고 EASY_MESSAGE_GUARDRAIL_VERSION이 바뀐다.
   # 바꾸지 않으면 앱은 옛 버전으로 계속 검사한다. 새 버전이 생겨도 앱이 재시작 전까지 쓰는 옛 버전은 남겨 둔다.
   EasyMessageGuardrailVersion:
     Type: AWS::Bedrock::GuardrailVersion
@@ -183,21 +183,80 @@ Resources:
       GuardrailIdentifier: !GetAtt EasyMessageGuardrail.GuardrailId
       Description: Initial easy message guardrail
 
-  GuardrailIdParameter:
+  EasyMessageGuardrailIdParameter:
     Type: AWS::SSM::Parameter
     Properties:
-      Name: /dodam/backend/GUARDRAIL_ID
+      Name: /dodam/backend/EASY_MESSAGE_GUARDRAIL_ID
       Type: String
       Value: !GetAtt EasyMessageGuardrail.GuardrailId
       Description: ID of the easy message guardrail
 
-  GuardrailVersionParameter:
+  EasyMessageGuardrailVersionParameter:
     Type: AWS::SSM::Parameter
     Properties:
-      Name: /dodam/backend/GUARDRAIL_VERSION
+      Name: /dodam/backend/EASY_MESSAGE_GUARDRAIL_VERSION
       Type: String
       Value: !GetAtt EasyMessageGuardrailVersion.Version
       Description: Published version of the easy message guardrail
+
+  # ── Q&A 답변 Guardrail (#39) ───────────────────────────
+  # Q&A 답을 근거 문서와 질문에 비춰 검사한다. 근거에 없는 내용(GROUNDING)과 질문과 상관없는 답(RELEVANCE)을 막고,
+  # 아이에게 맞지 않는 표현을 거른다. 쉬운 말 Guardrail과 기준이 달라 따로 둔다.
+  # 기준과 정한 이유는 infra/README.md의 "Guardrail 기준" 절에 있다. 값을 바꾸면 그 절도 같이 고친다.
+  QaGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: dodam-qa
+      Description: Checks child-friendly Q&A answers against the retrieved action guide passages and the question
+      BlockedInputMessaging: Blocked by the qa guardrail.
+      BlockedOutputsMessaging: Blocked by the qa guardrail.
+      CrossRegionConfig:
+        GuardrailProfileArn: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0
+      ContentPolicyConfig:
+        ContentFiltersTierConfig:
+          TierName: STANDARD
+        FiltersConfig:
+          - Type: SEXUAL
+            InputStrength: NONE
+            OutputStrength: HIGH
+          - Type: HATE
+            InputStrength: NONE
+            OutputStrength: HIGH
+          - Type: INSULTS
+            InputStrength: NONE
+            OutputStrength: HIGH
+      ContextualGroundingPolicyConfig:
+        FiltersConfig:
+          - Type: GROUNDING
+            Threshold: 0.7
+          - Type: RELEVANCE
+            Threshold: 0.5
+
+  # 위 정책을 바꾸면 Description도 꼭 바꾼다. 그래야 새 버전이 만들어지고 QA_GUARDRAIL_VERSION이 바뀐다.
+  # Description은 기준 요약이다. 기준을 바꿀 때 같이 고친다.
+  QaGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      GuardrailIdentifier: !GetAtt QaGuardrail.GuardrailId
+      Description: 'Q&A answer check: grounding 0.7, relevance 0.5, output harm filters HIGH'
+
+  QaGuardrailIdParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /dodam/backend/QA_GUARDRAIL_ID
+      Type: String
+      Value: !GetAtt QaGuardrail.GuardrailId
+      Description: ID of the Q&A guardrail
+
+  QaGuardrailVersionParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /dodam/backend/QA_GUARDRAIL_VERSION
+      Type: String
+      Value: !GetAtt QaGuardrailVersion.Version
+      Description: Published version of the Q&A guardrail
 
   AppGuardrailAccessPolicy:
     Type: AWS::IAM::RolePolicy
@@ -208,11 +267,12 @@ Resources:
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
-          - Sid: ApplyEasyMessageGuardrail
+          - Sid: ApplyGuardrails
             Effect: Allow
             Action: bedrock:ApplyGuardrail
             Resource:
               - !GetAtt EasyMessageGuardrail.GuardrailArn
+              - !GetAtt QaGuardrail.GuardrailArn
               - !Sub arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:guardrail-profile/apac.guardrail.v1:0
 
   # ── 앱 서버 권한 ────────────────────────────────────
