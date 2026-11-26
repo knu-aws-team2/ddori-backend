@@ -3,15 +3,17 @@ package com.knuawsteam2.backend.training;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 관리자가 검수한 레슨과 문제 4개를 한 번에 저장한다.
+ * 관리자 화면의 섹션·레슨 목록을 보여 주고, 검수한 레슨과 문제 4개를 한 번에 저장한다.
  * 문제는 후보 생성 때와 같은 규칙으로 형식과 출처를 다시 검사한다. 관리자가 고친 문제도 같다.
  * 로그에는 id와 개수만 남기고 제목, 주제, 문제 내용은 남기지 않는다.
  */
@@ -25,6 +27,18 @@ public class AdminLessonService {
     private final TrainingQuestionRepository questionRepository;
     private final QuestionCandidateValidator validator;
     private final QuestionSourceVerifier sourceVerifier;
+
+    /** 섹션과 레슨을 각각 한 번씩 읽어 메모리에서 묶는다. 섹션마다 레슨을 따로 읽지 않는다(N+1 방지). */
+    @Transactional(readOnly = true)
+    public List<AdminSectionResponse> getSections() {
+        Map<Long, List<TrainingLesson>> lessonsBySectionId = lessonRepository.findAllByOrderBySectionIdAscStepAsc()
+                .stream()
+                .collect(Collectors.groupingBy(lesson -> lesson.getSection().getId()));
+        return sectionRepository.findAllByOrderByDisplayOrderAsc().stream()
+                .map(section -> AdminSectionResponse.of(
+                        section, lessonsBySectionId.getOrDefault(section.getId(), List.of())))
+                .toList();
+    }
 
     @Transactional
     public AdminLessonResponse create(AdminLessonCreateRequest request) {

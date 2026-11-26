@@ -114,6 +114,8 @@ Authorization: Bearer eyJ...
 
 `POST /api/admin/training/question-candidates`(`{"topic", "oxCount", "multipleChoiceCount", "orderingCount"}`)는 주제로 행동요령 근거를 찾아 문제 후보를 만들고, 검증을 통과한 `candidates`와 빠진 `rejections`를 돌려준다. 레슨이 없어도 된다. 레슨은 관리자가 후보를 검수한 뒤 문제와 함께 저장할 때 만든다. 후보는 저장하지 않고 15초에서 20초쯤 걸린다. 주제는 비울 수 없고 200자까지다. 유형마다 0개에서 4개, 합쳐 1개에서 6개다(`AI_QUIZ_MAX_PER_TYPE`, `AI_QUIZ_MAX_TOTAL_QUESTIONS`로 바꿀 수 있다). 요청 수를 넘었거나 요청하지 않은 유형의 문제는 `candidates`와 `rejections` 어디에도 넣지 않고 버린다. 그래서 `generatedCount`가 `candidates` 수와 `rejectedCount`의 합보다 클 수 있다. 오류는 주제가 비었거나 200자를 넘거나 수가 범위를 벗어나면 `400`(`INVALID_INPUT`), 근거를 찾지 못하면 `422`(`GROUNDING_NOT_FOUND`), 검색이나 생성이 실패하면 `502`(`QUESTION_GENERATION_FAILED`), 생성기가 없으면 `503`(`QUESTION_GENERATION_UNAVAILABLE`)이다. `AI_RETRIEVAL_PROVIDER`를 비워 두면 `AWS_BEDROCK_ENABLED`가 `true`일 때 `bedrock`, 아니면 `fake`다. `fake`면 `fake://`로 시작하는 고정 근거를 쓴다.
 
+`GET /api/admin/training/sections`는 관리자 화면에서 레슨을 넣을 섹션을 고르고, 이미 있는 레슨과 주제를 볼 때 쓴다. 섹션(`id`, `code`, `title`, `disasterGroup`, `displayOrder`)마다 레슨 목록(`id`, `step`, `title`, `topic`)을 `step` 순서로 준다. 아이 진행 상태는 없다.
+
 `POST /api/admin/training/lessons`(`{"sectionId", "title", "topic", "questions"}`)는 검수를 끝낸 레슨과 문제 4개를 한 번에 저장하고 `201`을 돌려준다. 문제 4개를 다 갖춘 레슨만 생기므로, 문제가 없는 레슨이 아이 학습 경로에 보이지 않는다. `questions`의 항목은 후보 응답과 같은 이름(`type`, `question`, `options`, `answer`, `explanation`, `sourceId`, `sourceQuote`)을 쓴다.
 
 - 레슨은 섹션의 마지막 단계 다음(`step` = 마지막 단계 + 1)에 붙고, 저장하면 바로 아이에게 보인다. 같은 섹션에 동시에 저장해도 섹션 행을 잠가서 단계가 겹치지 않는다.

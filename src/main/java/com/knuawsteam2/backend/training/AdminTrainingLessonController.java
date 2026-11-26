@@ -3,8 +3,10 @@ package com.knuawsteam2.backend.training;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,6 +20,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminTrainingLessonController {
 
     private final AdminLessonService adminLessonService;
+
+    @Operation(
+            summary = "섹션과 레슨 목록",
+            description = """
+                    관리자 화면에서 레슨을 넣을 섹션을 고르고, 이미 있는 레슨과 주제를 볼 때 쓴다.
+                    섹션은 displayOrder, 레슨은 step 오름차순이다. 아이 진행 상태는 없다.
+                    `Authorization: Bearer {accessToken}` 헤더가 필요하다.
+
+                    | 상태 | code | 뜻 |
+                    |---|---|---|
+                    | 401 | UNAUTHORIZED | 토큰이 없거나 맞지 않아요 |
+                    | 403 | FORBIDDEN | 관리자 토큰이 아니에요 |""")
+    @GetMapping("/sections")
+    public List<AdminSectionResponse> getSections() {
+        return adminLessonService.getSections();
+    }
 
     @Operation(
             summary = "검수한 레슨과 문제 저장",

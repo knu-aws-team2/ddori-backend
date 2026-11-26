@@ -1,5 +1,6 @@
 package com.knuawsteam2.backend.training;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -120,5 +121,25 @@ class AdminTrainingLessonControllerTest {
                 .andExpect(jsonPath("$.rejections[0].index").value(1))
                 .andExpect(jsonPath("$.rejections[0].type").value("OX"))
                 .andExpect(jsonPath("$.rejections[0].reason").value("SOURCE_QUOTE_NOT_FOUND"));
+    }
+
+    @Test
+    void 관리자는_섹션과_레슨_목록을_받는다() throws Exception {
+        mockMvc.perform(get("/api/admin/training/sections").header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].code").value("EARTHQUAKE"))
+                .andExpect(jsonPath("$[0].lessons[0].step").value(1))
+                .andExpect(jsonPath("$[0].lessons[0].topic").isNotEmpty());
+    }
+
+    @Test
+    void 목록도_토큰이_없으면_401_아이_토큰이면_403() throws Exception {
+        mockMvc.perform(get("/api/admin/training/sections"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/admin/training/sections")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtIssuer.issueAccessToken(1L, Role.CHILD)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 }

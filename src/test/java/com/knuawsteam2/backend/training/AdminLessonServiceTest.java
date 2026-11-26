@@ -100,4 +100,24 @@ class AdminLessonServiceTest {
         assertThatThrownBy(() -> service.create(request(999_999L, fourQuestions())))
                 .isInstanceOf(SectionNotFoundException.class);
     }
+
+    @Test
+    void 목록은_섹션_순서대로_레슨은_단계_순서대로_주제와_함께_준다() {
+        List<AdminSectionResponse> sections = service.getSections();
+
+        assertThat(sections).extracting(AdminSectionResponse::code).containsExactly("EARTHQUAKE", "WATER", "FIRE", "HEAT");
+        List<AdminSectionResponse.Lesson> earthquake = sections.getFirst().lessons();
+        assertThat(earthquake).extracting(AdminSectionResponse.Lesson::step).isSorted();
+        assertThat(earthquake.getFirst().topic()).isEqualTo("지진 발생 시 집 안에서 흔들릴 때 행동요령");
+    }
+
+    @Test
+    void 저장한_레슨은_목록에서_그_섹션의_마지막에_보인다() {
+        AdminLessonResponse created = service.create(request(earthquakeId(), fourQuestions()));
+
+        AdminSectionResponse.Lesson last = service.getSections().getFirst().lessons().getLast();
+        assertThat(last.id()).isEqualTo(created.id());
+        assertThat(last.step()).isEqualTo(created.step());
+        assertThat(last.topic()).isEqualTo("엘리베이터에 있을 때");
+    }
 }
