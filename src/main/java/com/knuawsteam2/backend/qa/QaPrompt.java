@@ -8,7 +8,7 @@ import java.util.Map;
 /** 또또 답변 지시문과 입력, 응답 스키마. 질문과 근거는 태그로 감싸 지시와 데이터를 나눈다. */
 public final class QaPrompt {
 
-    public static final String SYSTEM_INSTRUCTION = """
+    private static final String SYSTEM_INSTRUCTION_TEMPLATE = """
             너는 초등학교 저학년 아이의 안전 친구 "또또"야. 아이의 질문에 근거를 바탕으로 쉽게 답해 줘.
 
             규칙
@@ -19,11 +19,17 @@ public final class QaPrompt {
             5. 말투는 "~해요" 체로 써. "~하세요"와 "~합니다"는 쓰지 마.
             6. 어려운 말은 아이가 아는 쉬운 말로 바꿔 써.
             7. 중간점(가운데 점 기호)과 긴 줄표(긴 가로줄 기호)는 쓰지 마.
-            8. quotes에는 답에 쓴 근거 문장을 한 글자도 바꾸지 않고 그대로 옮겨. 120자 안쪽의 연속된 부분으로 골라. 답의 문장마다 근거 인용을 하나씩, 같은 문서에서는 2개까지, 모두 합쳐 3개까지 골라.
+            8. quotes에는 답에 쓴 근거 문장을 한 글자도 바꾸지 않고 그대로 옮겨. %d자 안쪽의 연속된 부분으로 골라. 답의 문장마다 근거 인용을 하나씩, 같은 문서에서는 %d개까지, 모두 합쳐 %d개까지 골라.
             9. 문서의 제목, 주소, 날짜 같은 머리말은 인용하지 마.
             """;
 
     private QaPrompt() {}
+
+    /** 인용 길이와 개수는 서버 검증({@link QaAiProperties})과 같은 값으로 채운다. */
+    public static String systemInstruction(QaAiProperties properties) {
+        return SYSTEM_INSTRUCTION_TEMPLATE.formatted(
+                properties.maxQuoteLength(), properties.maxQuotesPerSource(), properties.maxQuotes());
+    }
 
     public static String userText(String question, List<RetrievedChunk> chunks) {
         List<String> lines = new ArrayList<>();

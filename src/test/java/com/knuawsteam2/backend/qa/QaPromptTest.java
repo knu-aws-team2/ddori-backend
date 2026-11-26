@@ -9,21 +9,35 @@ import org.junit.jupiter.api.Test;
 
 class QaPromptTest {
 
+    private static final QaAiProperties DEFAULTS =
+            new QaAiProperties(null, null, null, null, null, null, null, null, null);
+    private static final String DEFAULT_INSTRUCTION = QaPrompt.systemInstruction(DEFAULTS);
+
     @Test
     void 지시문에_또또와_해요체와_중간점_금지가_있다() {
-        assertThat(QaPrompt.SYSTEM_INSTRUCTION).contains("또또", "~해요", "중간점");
+        assertThat(DEFAULT_INSTRUCTION).contains("또또", "~해요", "중간점");
     }
 
     @Test
     void 인용_상한_숫자가_선택기_기본값과_같다() {
-        assertThat(QaPrompt.SYSTEM_INSTRUCTION).contains(
+        assertThat(DEFAULT_INSTRUCTION).contains(
                 "같은 문서에서는 " + QaAiProperties.DEFAULT_MAX_QUOTES_PER_SOURCE + "개까지",
                 "모두 합쳐 " + QaAiProperties.DEFAULT_MAX_QUOTES + "개까지");
     }
 
     @Test
+    void 인용_숫자는_설정을_따른다() {
+        QaAiProperties custom = new QaAiProperties(null, null, null, null, null, 80, 2, 1, null);
+
+        String instruction = QaPrompt.systemInstruction(custom);
+
+        assertThat(instruction).contains("80자 안쪽", "같은 문서에서는 1개까지", "모두 합쳐 2개까지");
+        assertThat(instruction).doesNotContain("120자", "같은 문서에서는 2개까지", "모두 합쳐 3개까지");
+    }
+
+    @Test
     void 지시문에_중간점과_긴_줄표_문자가_없다() {
-        assertThat(QaPrompt.SYSTEM_INSTRUCTION).doesNotContain("\u00B7", "\u2014");
+        assertThat(DEFAULT_INSTRUCTION).doesNotContain("\u00B7", "\u2014");
     }
 
     @Test

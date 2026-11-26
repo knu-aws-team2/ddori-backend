@@ -19,9 +19,10 @@ import tools.jackson.databind.json.JsonMapper;
 class VertexQaAnswerGeneratorTest {
 
     private final VertexAiClient client = mock(VertexAiClient.class);
-    private final VertexQaAnswerGenerator generator = new VertexQaAnswerGenerator(
-            client, new QaAiProperties(null, null, null, null, null, null, null, null, null),
-            JsonMapper.builder().build());
+    private static final QaAiProperties PROPERTIES =
+            new QaAiProperties(null, null, null, null, null, null, null, null, null);
+    private final VertexQaAnswerGenerator generator =
+            new VertexQaAnswerGenerator(client, PROPERTIES, JsonMapper.builder().build());
     private final List<RetrievedChunk> chunks = List.of(new RetrievedChunk("근거 글", "a", 0.9));
 
     @Test
@@ -37,7 +38,7 @@ class VertexQaAnswerGeneratorTest {
         assertThat(request.thinkingLevel()).isEqualTo("minimal");
         assertThat(request.temperature()).isEqualTo(0.2);
         assertThat(request.maxOutputTokens()).isEqualTo(1024);
-        assertThat(request.systemInstruction()).isEqualTo(QaPrompt.SYSTEM_INSTRUCTION);
+        assertThat(request.systemInstruction()).isEqualTo(QaPrompt.systemInstruction(PROPERTIES));
         assertThat(request.userText()).isEqualTo(QaPrompt.userText("질문", chunks));
     }
 

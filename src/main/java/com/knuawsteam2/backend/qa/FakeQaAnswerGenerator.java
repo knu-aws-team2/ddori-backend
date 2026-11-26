@@ -7,8 +7,13 @@ import java.util.List;
 public class FakeQaAnswerGenerator implements QaAnswerGenerator {
 
     private static final int MIN_QUOTE_LENGTH = 10;
-    private static final int MAX_QUOTE_LENGTH = 120;
     private static final String ANSWER = "지진이 나면 엘리베이터는 타지 않아요. 계단으로 내려가요.";
+
+    private final int maxQuoteLength;
+
+    public FakeQaAnswerGenerator(QaAiProperties properties) {
+        this.maxQuoteLength = properties.maxQuoteLength();
+    }
 
     @Override
     public QaDraft generate(String question, List<RetrievedChunk> chunks) {
@@ -18,7 +23,7 @@ public class FakeQaAnswerGenerator implements QaAnswerGenerator {
         for (String line : chunks.get(0).text().split("\\R")) {
             String stripped = line.strip();
             if (stripped.replaceAll("[^\\p{L}\\p{N}]", "").length() >= MIN_QUOTE_LENGTH) {
-                String quote = stripped.length() > MAX_QUOTE_LENGTH ? stripped.substring(0, MAX_QUOTE_LENGTH) : stripped;
+                String quote = stripped.length() > maxQuoteLength ? stripped.substring(0, maxQuoteLength) : stripped;
                 return new QaDraft(true, ANSWER, List.of(quote));
             }
         }

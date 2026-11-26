@@ -24,7 +24,7 @@ public class QaAnswerGeneratorConfig {
 
     @Bean
     @ConditionalOnProperty(prefix = "ai", name = "provider", havingValue = "fake")
-    QaAnswerGenerator fakeQaAnswerGenerator() {
-        return new FakeQaAnswerGenerator();
+    QaAnswerGenerator fakeQaAnswerGenerator(QaAiProperties properties) {
+        return new FakeQaAnswerGenerator(properties);
     }
 }

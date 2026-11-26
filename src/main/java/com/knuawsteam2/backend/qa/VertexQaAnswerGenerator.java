@@ -25,7 +25,7 @@ public class VertexQaAnswerGenerator implements QaAnswerGenerator {
         VertexGenerateRequest request = new VertexGenerateRequest(
                 properties.model(),
                 properties.thinkingLevel(),
-                QaPrompt.SYSTEM_INSTRUCTION,
+                QaPrompt.systemInstruction(properties),
                 QaPrompt.userText(question, chunks),
                 QaPrompt.responseSchema(),
                 properties.temperature(),
