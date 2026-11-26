@@ -352,6 +352,7 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **관리형 KB (#36):** 2026-11-25 배포에서 스택 생성은 약 1분 반, 실패한 스택의 롤백은 약 6분 걸렸다. 롤백에서 KB 하나를 지우는 데만 약 4분 걸렸다. 문서 7개 동기화는 약 2분 걸렸고 실패는 0건이다.
 - **관리형 KB 검색 설정:** `Retrieve`에 `vectorSearchConfiguration`(결과 개수 등)을 넣으면 `ValidationException`이 난다. 관리형 KB는 `managedSearchConfiguration`을 쓴다. 설정 없이 부르면 질문마다 결과가 2~3개 온다.
 - **청크:** 청크는 AWS가 나눈다. 제목 단위가 아니라 길이 기준으로 보인다. 한 청크는 약 270~2,500자이고, 여러 `####` 절이 들어가거나 문장 중간에서 시작하기도 한다. 파일 머리의 출처 정보도 첫 청크 본문에 섞인다. "엘리베이터 타도 돼?"는 `earthquake.md`의 "건물 밖으로 나갈 때는?(엘리베이터 사용 금지)" 절이 든 청크를 1위(점수 0.88)로 찾았다.
+- **계정 정지 뒤 복구 (2026-11-26):** 계정이 정지된 동안 EC2 루트 볼륨이 지워지고, RDS는 KMS 키에 접근하지 못해 `inaccessible-encryption-credentials-recoverable` 상태로 멈췄다. RDS는 `aws rds start-db-instance`로 되살렸다. EC2는 AWS가 볼륨을 지우기 전에 남긴 스냅숏(`snap-00fc6198136c57218`)으로 볼륨 `vol-0cccfce7fc20fbc44`를 만들어 `/dev/xvda`에 붙였다. 인스턴스 ID, EIP, CloudFront는 그대로다. 이 볼륨은 템플릿 밖에서 만든 것이라 `dodam-app` 템플릿과 실제가 다르다. 인스턴스를 지우면 같이 지워지도록 `DeleteOnTermination`을 켜 두었다. `dodam-app`을 고쳐 EC2가 교체되면 템플릿대로 새 볼륨이 생긴다.
 
 ## 재알림 스택 (dodam-reminder)
 
