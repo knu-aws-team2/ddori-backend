@@ -36,17 +36,16 @@ public class QuestionSourceVerifier {
         if (guide == null) {
             return Optional.of(RejectionReason.SOURCE_UNKNOWN);
         }
-        List<String> quotes = sourceQuote == null ? null : Arrays.asList(sourceQuote.split("\n", -1));
+        // 앞뒤 공백과 끝 줄바꿈은 무시한다. 인용 사이는 줄바꿈 하나로 나뉜다.
+        List<String> quotes = sourceQuote == null ? null : Arrays.asList(sourceQuote.strip().split("\n", -1));
         if (!QuestionCandidateValidator.validQuoteCount(type, quotes)) {
             return Optional.of(RejectionReason.INVALID_FORMAT);
         }
         for (String quote : quotes) {
             String normalized = normalizeForMatch(quote);
-            if (QuestionCandidateValidator.containsMetadata(normalized)) {
-                return Optional.of(RejectionReason.SOURCE_QUOTE_METADATA);
-            }
-            if (normalized.codePointCount(0, normalized.length()) < QuestionCandidateValidator.MIN_QUOTE_LENGTH) {
-                return Optional.of(RejectionReason.SOURCE_QUOTE_TOO_SHORT);
+            Optional<RejectionReason> quoteProblem = QuestionCandidateValidator.checkQuote(normalized);
+            if (quoteProblem.isPresent()) {
+                return quoteProblem;
             }
             if (!guide.contains(normalized)) {
                 return Optional.of(RejectionReason.SOURCE_QUOTE_NOT_FOUND);

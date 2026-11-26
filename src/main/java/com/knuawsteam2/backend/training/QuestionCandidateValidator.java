@@ -23,8 +23,11 @@ public class QuestionCandidateValidator {
     static final int MAX_SOURCE_ID_LENGTH = 100;
 
     /** 가운데점류, 불릿, 줄표. 소스에는 이스케이프로만 적는다. */
-    private static final String FORBIDDEN_CHARACTERS =
+    static final String FORBIDDEN_CHARACTERS =
             "\u00B7\u318D\u2022\u2027\u30FB\u2014\u2015";
+
+    /** 금지 문자가 없는 글자. 관리자가 입력한 레슨 제목처럼 아이에게 보이는 값의 @Pattern에 쓴다. */
+    public static final String NO_FORBIDDEN_CHARACTERS_PATTERN = "[^" + FORBIDDEN_CHARACTERS + "]*";
 
     private static final List<String> METADATA_WORDS =
             List.of("http", "source_url", "retrieved_at", "소관부서");
@@ -47,11 +50,9 @@ public class QuestionCandidateValidator {
         List<String> normalizedQuotes = new ArrayList<>();
         for (String quote : quotes) {
             String normalized = normalizeForMatch(quote);
-            if (containsMetadata(normalized)) {
-                return QuestionCheckResult.rejected(RejectionReason.SOURCE_QUOTE_METADATA);
-            }
-            if (normalized.codePointCount(0, normalized.length()) < MIN_QUOTE_LENGTH) {
-                return QuestionCheckResult.rejected(RejectionReason.SOURCE_QUOTE_TOO_SHORT);
+            Optional<RejectionReason> quoteProblem = checkQuote(normalized);
+            if (quoteProblem.isPresent()) {
+                return QuestionCheckResult.rejected(quoteProblem.get());
             }
             normalizedQuotes.add(normalized);
         }
@@ -111,7 +112,8 @@ public class QuestionCandidateValidator {
                 question.explanation(),
                 sourceId,
                 uri,
-                String.join("\n", quotes),
+                // 인용 사이 구분은 줄바꿈이다. 인용 안의 줄바꿈은 공백으로 바꿔야 저장할 때 같은 개수로 나뉜다.
+                String.join("\n", quotes.stream().map(QuestionCandidateValidator::toSingleLine).toList()),
                 score);
         return QuestionCheckResult.accepted(candidate);
     }
@@ -140,6 +142,27 @@ public class QuestionCandidateValidator {
             return Optional.of(RejectionReason.TOO_LONG);
         }
         return Optional.empty();
+    }
+
+    /**
+     * 인용 한 개의 출처 정보 섞임과 최소 길이를 검사한다. 원문에 있는지는 부르는 쪽이 대조한다.
+     * 생성(check)과 저장(QuestionSourceVerifier)이 같은 규칙을 쓰도록 이 메서드 하나로 모은다.
+     *
+     * @param normalized normalizeForMatch를 거친 인용
+     */
+    static Optional<RejectionReason> checkQuote(String normalized) {
+        if (containsMetadata(normalized)) {
+            return Optional.of(RejectionReason.SOURCE_QUOTE_METADATA);
+        }
+        if (normalized.codePointCount(0, normalized.length()) < MIN_QUOTE_LENGTH) {
+            return Optional.of(RejectionReason.SOURCE_QUOTE_TOO_SHORT);
+        }
+        return Optional.empty();
+    }
+
+    /** 인용 안의 줄바꿈(원문 글머리표 여러 줄 등)을 공백 하나로 바꾼다. 공백을 지우고 대조하므로 대조 결과는 같다. */
+    static String toSingleLine(String quote) {
+        return quote.strip().replaceAll("\\s*\\R\\s*", " ");
     }
 
     /** NFC로 정규화하고 모든 공백을 없앤다. 인용문 대조와 중복 판정에 쓴다. */
@@ -176,7 +199,7 @@ public class QuestionCandidateValidator {
         };
     }
 
-    static boolean containsMetadata(String normalized) {
+    private static boolean containsMetadata(String normalized) {
         String lower = normalized.toLowerCase(Locale.ROOT);
         return METADATA_WORDS.stream().anyMatch(lower::contains);
     }

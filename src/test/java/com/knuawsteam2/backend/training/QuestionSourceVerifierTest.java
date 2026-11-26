@@ -107,4 +107,49 @@ class QuestionSourceVerifierTest {
             }
         }
     }
+
+    @Test
+    void 끝에_붙은_줄바꿈은_무시한다() {
+        assertThat(verifier.verify(QuestionType.OX, "earthquake.md", "탁자 아래로 들어가 몸을 보호하고\n")).isEmpty();
+    }
+
+    // 원문 글머리표처럼 여러 줄에 걸친 조각. 모델이 두 줄에 걸쳐 인용할 수 있다.
+    private static final String BULLETS = "## 흔들릴 때\n- 탁자 아래로 들어가 몸을 보호합니다.\n- 흔들림이 멈추면 전기와 가스를 차단합니다.";
+    private static final String BULLETS_URI = "classpath:action-guides/earthquake.md";
+
+    private final QuestionSourceVerifier bulletVerifier = new QuestionSourceVerifier(new ActionGuideCatalog(List.of(
+            new ActionGuideSection("earthquake.md", "지진 국민행동요령", "https://eq", "흔들릴 때", BULLETS))));
+
+    @Test
+    void 생성한_후보를_그대로_저장_검증에_넣으면_통과한다_여러_줄_인용() {
+        GeneratedQuestion ox = new GeneratedQuestion(
+                QuestionType.OX, "흔들리면 탁자 아래로 들어가요", List.of("O", "X"), List.of("O"), "몸을 보호해요",
+                List.of("몸을 보호합니다.\n- 흔들림이 멈추면 전기와\n"));
+
+        QuestionCandidate candidate = accepted(ox);
+
+        assertThat(candidate.sourceQuote()).doesNotContain("\n");
+        assertThat(bulletVerifier.verify(candidate.type(), candidate.sourceId(), candidate.sourceQuote())).isEmpty();
+    }
+
+    @Test
+    void 생성한_후보를_그대로_저장_검증에_넣으면_통과한다_순서_맞추기() {
+        GeneratedQuestion ordering = new GeneratedQuestion(
+                QuestionType.ORDERING, "순서대로 놓아 보세요", List.of("탁자 아래로", "몸 보호", "가스 차단"),
+                List.of("탁자 아래로", "몸 보호", "가스 차단"),
+                "차례대로 해요",
+                List.of("탁자 아래로 들어가 몸을\n보호합니다.", "흔들림이 멈추면 전기와 가스를 차단합니다."));
+
+        QuestionCandidate candidate = accepted(ordering);
+
+        assertThat(candidate.sourceQuote().lines()).hasSize(2);
+        assertThat(bulletVerifier.verify(candidate.type(), candidate.sourceId(), candidate.sourceQuote())).isEmpty();
+    }
+
+    private static QuestionCandidate accepted(GeneratedQuestion question) {
+        QuestionCheckResult result = new QuestionCandidateValidator()
+                .check(question, List.of(new RetrievedChunk(BULLETS, BULLETS_URI, 0.9)));
+        assertThat(result.isAccepted()).as(String.valueOf(result.reason())).isTrue();
+        return result.candidate();
+    }
 }
