@@ -2,10 +2,14 @@ package com.knuawsteam2.backend.alert;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.knuawsteam2.backend.global.exception.BusinessException;
+import com.knuawsteam2.backend.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -33,12 +37,24 @@ class AlertVoiceServiceTest {
     }
 
     @Test
-    void 합성기가_없으면_알림을_찾기_전에_음성_사용_불가로_거절한다() {
+    void 합성기가_없으면_아이만_확인하고_음성_사용_불가로_거절한다() {
         AlertVoiceService noVoice = new AlertVoiceService(
                 childAlertService, providerOf(null), new AlertVoiceProperties("none", null, null, null, null, 10));
 
         assertThatThrownBy(() -> noVoice.getVoice(1L, 2L)).isInstanceOf(VoiceUnavailableException.class);
-        verifyNoInteractions(childAlertService);
+        verify(childAlertService).requireChild(1L);
+        verifyNoMoreInteractions(childAlertService);
+    }
+
+    @Test
+    void 삭제된_아이는_합성기가_없어도_401로_거절한다() {
+        AlertVoiceService noVoice = new AlertVoiceService(
+                childAlertService, providerOf(null), new AlertVoiceProperties("none", null, null, null, null, 10));
+        doThrow(new BusinessException(ErrorCode.UNAUTHORIZED)).when(childAlertService).requireChild(1L);
+
+        assertThatThrownBy(() -> noVoice.getVoice(1L, 2L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.UNAUTHORIZED);
     }
 
     @Test

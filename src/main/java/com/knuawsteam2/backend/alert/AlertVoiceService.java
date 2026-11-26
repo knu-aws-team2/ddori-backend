@@ -29,6 +29,7 @@ public class AlertVoiceService {
     }
 
     public byte[] getVoice(Long childId, Long alertId) {
+        childAlertService.requireChild(childId);
         VoiceSynthesizer synthesizer = synthesizerProvider.getIfAvailable();
         if (synthesizer == null) {
             throw new VoiceUnavailableException();

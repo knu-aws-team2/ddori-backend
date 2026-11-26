@@ -61,4 +61,12 @@ class ChildAlertVoiceUnavailableTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("VOICE_UNAVAILABLE"));
     }
+
+    @Test
+    void 합성기가_없어도_없는_아이의_토큰은_401() throws Exception {
+        String token = jwtIssuer.issueAccessToken(999_999L, Role.CHILD);
+
+        mockMvc.perform(get("/api/children/me/alerts/1/voice").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
 }

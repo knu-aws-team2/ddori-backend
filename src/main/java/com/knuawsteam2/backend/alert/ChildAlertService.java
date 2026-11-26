@@ -88,6 +88,11 @@ public class ChildAlertService {
         return Instant.now().minus(RECENT_PERIOD);
     }
 
+    /** 토큰의 아이 계정이 아직 있는지만 확인한다. 없으면 401. */
+    public void requireChild(Long childId) {
+        findChild(childId);
+    }
+
     private Child findChild(Long childId) {
         return childRepository.findById(childId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
