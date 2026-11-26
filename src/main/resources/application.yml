@@ -94,14 +94,6 @@ aws:
     attempt-timeout: ${AWS_BEDROCK_ATTEMPT_TIMEOUT:10s}
     total-timeout: ${AWS_BEDROCK_TOTAL_TIMEOUT:25s}
 
-# 재난 알림 음성(Polly). none이면 음성 API가 503이다.
-# 배포는 dodam-voice 스택을 만든 뒤 VOICE_PROVIDER=polly 로 켠다.
-alert:
-  voice:
-    provider: ${VOICE_PROVIDER:none}
-    voice-id: ${POLLY_VOICE_ID:Seoyeon}
-    engine: ${POLLY_ENGINE:neural}
-
 # 재난문자 SQS 수신. 기본은 꺼져 있다. 배포 서버에서만 켠다.
 disaster-message:
   sqs:
@@ -110,6 +102,14 @@ disaster-message:
     region: ${AWS_REGION:}
     wait-time: 20s
     max-messages: 10
+
+# 재난 알림 음성(Polly). none이면 음성 API가 503이다.
+# 배포는 dodam-voice 스택을 만든 뒤 VOICE_PROVIDER=polly 로 켠다.
+alert:
+  voice:
+    provider: ${VOICE_PROVIDER:none}
+    voice-id: ${POLLY_VOICE_ID:Seoyeon}
+    engine: ${POLLY_ENGINE:neural}
 
 # 배포 스크립트가 서버 상태를 확인하는 /actuator/health만 연다. 상태(UP, DOWN)만 보여 주고 DB 정보 등 세부 내용은 숨긴다.
 management:

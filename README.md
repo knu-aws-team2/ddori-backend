@@ -208,7 +208,7 @@ GET /api/children/me/alerts/3/voice       (아이 토큰)
 
 - 프론트엔드: `<audio src>`에는 `Authorization` 헤더가 붙지 않아서 주소를 바로 꽂을 수 없다. API 클라이언트로 받아 `blob`으로 만든 뒤 `URL.createObjectURL`로 재생한다. `502`나 `503`이면 브라우저 음성(`speechSynthesis`)으로 읽는다. `Accept: audio/mpeg`로 불러도 오류는 JSON(`code`)으로 온다.
 - 로컬: `VOICE_PROVIDER` 기본값은 `none`이라 `503`이다. `fake`는 AWS 없이 짧은 가짜 MP3를 돌려준다. `polly`는 `aws login`으로 로컬 자격 증명을 만들고 `AWS_REGION`을 넣어야 한다. 자격 증명 설정은 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다.
-- 테스트는 설정 파일이 `fake`로 덮어쓴다. 그래도 수동 확인할 때는 셸에 `VOICE_PROVIDER=polly`를 export해 둔 채 테스트를 돌리지 않는다.
+- 테스트는 `src/test/resources/application.properties`가 `alert.voice.provider=fake`로 정해서 실제 Polly를 부르지 않는다. 셸에 `VOICE_PROVIDER`가 있어도 같다.
 - 문장은 로그에 남기지 않는다.
 
 **아이 응답**
