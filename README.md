@@ -112,7 +112,7 @@ Authorization: Bearer eyJ...
 
 **훈련 문제 후보 만들기**
 
-`POST /api/admin/training/lessons/{lessonId}/question-candidates`(`{"oxCount", "multipleChoiceCount", "orderingCount"}`)는 레슨 주제로 행동요령 근거를 찾아 문제 후보를 만들고, 검증을 통과한 `candidates`와 빠진 `rejections`를 돌려준다. 후보는 저장하지 않고 15초에서 20초쯤 걸린다. 유형마다 0개에서 4개, 합쳐 1개에서 6개다(`AI_QUIZ_MAX_PER_TYPE`, `AI_QUIZ_MAX_TOTAL_QUESTIONS`로 바꿀 수 있다). 오류는 수가 범위를 벗어나면 `400`(`INVALID_INPUT`), 없는 레슨은 `404`(`LESSON_NOT_FOUND`), 근거를 찾지 못하면 `422`(`GROUNDING_NOT_FOUND`), 검색이나 생성이 실패하면 `502`(`QUESTION_GENERATION_FAILED`), 생성기가 없으면 `503`(`QUESTION_GENERATION_UNAVAILABLE`)이다. 로컬에서 `AWS_BEDROCK_ENABLED`가 꺼져 있으면 `fake://`로 시작하는 고정 근거를 쓴다.
+`POST /api/admin/training/lessons/{lessonId}/question-candidates`(`{"oxCount", "multipleChoiceCount", "orderingCount"}`)는 레슨 주제로 행동요령 근거를 찾아 문제 후보를 만들고, 검증을 통과한 `candidates`와 빠진 `rejections`를 돌려준다. 후보는 저장하지 않고 15초에서 20초쯤 걸린다. 유형마다 0개에서 4개, 합쳐 1개에서 6개다(`AI_QUIZ_MAX_PER_TYPE`, `AI_QUIZ_MAX_TOTAL_QUESTIONS`로 바꿀 수 있다). 요청 수를 넘었거나 요청하지 않은 유형의 문제는 `candidates`와 `rejections` 어디에도 넣지 않고 버린다. 그래서 `generatedCount`가 `candidates` 수와 `rejectedCount`의 합보다 클 수 있다. 오류는 수가 범위를 벗어나면 `400`(`INVALID_INPUT`), 없는 레슨은 `404`(`LESSON_NOT_FOUND`), 근거를 찾지 못하면 `422`(`GROUNDING_NOT_FOUND`), 검색이나 생성이 실패하면 `502`(`QUESTION_GENERATION_FAILED`), 생성기가 없으면 `503`(`QUESTION_GENERATION_UNAVAILABLE`)이다. 로컬에서 `AWS_BEDROCK_ENABLED`가 꺼져 있으면 `fake://`로 시작하는 고정 근거를 쓴다.
 
 - 로컬은 `.env`에 `ADMIN_LOGIN_ID`(영문 소문자와 숫자 4~20자)와 `ADMIN_PASSWORD`(공백 없는 8~64자)를 넣고 서버를 시작한다. 둘 다 넣거나 둘 다 비워야 하고, 비워 두면 관리자를 만들지 않는다.
 - 배포 서버는 Parameter Store `/dodam/backend/`에 `ADMIN_LOGIN_ID`(String)와 `ADMIN_PASSWORD`(SecureString)를 넣고 서비스를 재시작한다.
