@@ -121,8 +121,10 @@ public class QaEvidenceSelector {
         }
         // 모델이 준 글자 모양이 아니라 검색된 원문의 글자 모양을 보여 준다.
         String display = originalText(indexes.get(best), normalized);
-        int length = display.codePointCount(0, display.length());
-        if (length < MIN_QUOTE_LENGTH || length > properties.maxQuoteLength()) {
+        // 최소 길이는 훈련 검증기처럼 공백을 뺀 글자로, 최대 길이는 화면에 보이는 글자로 센다.
+        int minLength = normalized.codePointCount(0, normalized.length());
+        int displayLength = display.codePointCount(0, display.length());
+        if (minLength < MIN_QUOTE_LENGTH || displayLength > properties.maxQuoteLength()) {
             return null;
         }
         String lower = display.toLowerCase(Locale.ROOT);

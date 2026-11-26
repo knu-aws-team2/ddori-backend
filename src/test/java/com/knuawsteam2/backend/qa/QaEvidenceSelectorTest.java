@@ -106,6 +106,31 @@ class QaEvidenceSelectorTest {
     }
 
     @Test
+    void 최소_길이는_공백을_뺀_글자로_센다() {
+        // 공백 포함 11자지만 공백을 빼면 9자
+        var tooShort = select(ANSWER, List.of("가나다 라마바 사아자"), eq("가나다 라마바 사아자 그리고 다른 글", 0.9));
+        // 공백을 빼면 정확히 10자
+        var enough = select(ANSWER, List.of("가나다 라마바 사아자차"), eq("가나다 라마바 사아자차 그리고 다른 글", 0.9));
+
+        assertThat(tooShort.reason()).isEqualTo(NotGroundedReason.NO_VALID_QUOTE);
+        assertThat(enough.reason()).isNull();
+        assertThat(enough.response().sources().get(0).quotes()).containsExactly("가나다 라마바 사아자차");
+    }
+
+    @Test
+    void 최대_길이는_공백을_포함한_보여_주는_글자로_센다() {
+        String exactly = "가나 ".repeat(39) + "가나다";
+        String over = "가나 ".repeat(40) + "다";
+        var ok = select(ANSWER, List.of(exactly), eq(exactly + " 끝", 0.9));
+        var tooLong = select(ANSWER, List.of(over), eq(over + " 끝", 0.9));
+
+        assertThat(exactly).hasSize(120);
+        assertThat(over).hasSize(121);
+        assertThat(ok.reason()).isNull();
+        assertThat(tooLong.reason()).isEqualTo(NotGroundedReason.NO_VALID_QUOTE);
+    }
+
+    @Test
     void 같은_인용과_포함된_인용은_긴_것_하나만_남는다() {
         var result = select(ANSWER,
                 List.of("계단을 이용하여 이동합니다", "엘리베이터를 타지 말고 계단을 이용하여 이동합니다", "계단을 이용하여  이동합니다"),
