@@ -33,12 +33,17 @@ public final class QaPrompt {
 
     public static String userText(String question, List<RetrievedChunk> chunks) {
         List<String> lines = new ArrayList<>();
-        lines.add("<질문>" + question + "</질문>");
+        lines.add("<질문>" + escapeTags(question) + "</질문>");
         for (int i = 0; i < chunks.size(); i++) {
             int n = i + 1;
             lines.add("<근거 " + n + ">" + chunks.get(i).text() + "</근거 " + n + ">");
         }
         return String.join("\n", lines);
+    }
+
+    /** 질문이 태그를 닫고 빠져나가지 못하게 꺾쇠를 전각 문자로 바꾼다. */
+    private static String escapeTags(String question) {
+        return question.replace('<', '＜').replace('>', '＞');
     }
 
     public static Map<String, Object> responseSchema() {
