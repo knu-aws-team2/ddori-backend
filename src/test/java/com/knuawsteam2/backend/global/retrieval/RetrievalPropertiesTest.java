@@ -17,7 +17,7 @@ class RetrievalPropertiesTest {
     void 값이_없으면_기본값을_채운다() {
         RetrievalProperties p = new RetrievalProperties(null, null);
 
-        assertThat(p.provider()).isEqualTo("fake");
+        assertThat(p.provider()).isNull();
         assertThat(p.memory().embeddingModel()).isEqualTo("gemini-embedding-001");
         assertThat(p.memory().embeddingLocation()).isNull();
         assertThat(p.memory().dimensions()).isEqualTo(768);
@@ -31,7 +31,7 @@ class RetrievalPropertiesTest {
         RetrievalProperties p = new RetrievalProperties(
                 " ", new RetrievalProperties.Memory(" ", " ", null, null, null, null));
 
-        assertThat(p.provider()).isEqualTo("fake");
+        assertThat(p.provider()).isNull();
         assertThat(p.memory().embeddingModel()).isEqualTo("gemini-embedding-001");
         assertThat(p.memory().embeddingLocation()).isNull();
     }
@@ -41,7 +41,7 @@ class RetrievalPropertiesTest {
         assertThatThrownBy(() -> new RetrievalProperties("memroy", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("bedrock, memory, fake");
-        assertThat(new RetrievalProperties("MEMORY", null).provider()).isEqualTo("memory");
+        assertThat(new RetrievalProperties(" MEMORY ", null).provider()).isEqualTo("memory");
         assertThat(new RetrievalProperties("bedrock", null).provider()).isEqualTo("bedrock");
     }
 

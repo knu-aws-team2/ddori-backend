@@ -20,9 +20,31 @@ class KnowledgeBaseRetrieverConfigTest {
                     AwsConfig.class, BedrockClientConfig.class, VertexAiConfig.class, KnowledgeBaseRetrieverConfig.class);
 
     @Test
-    void provider가_없거나_fake면_Fake_검색기를_쓴다() {
+    void provider가_없고_Bedrock이_꺼져_있으면_Fake_검색기를_쓴다() {
         runner.run(context -> assertThat(context.getBean(KnowledgeBaseRetriever.class))
                 .isInstanceOf(FakeKnowledgeBaseRetriever.class));
+    }
+
+    @Test
+    void provider가_비어_있고_Bedrock이_켜져_있으면_Bedrock_검색기를_쓴다() {
+        runner.withPropertyValues(BEDROCK_ON).withPropertyValues("ai.retrieval.provider=")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(KnowledgeBaseRetriever.class))
+                            .isInstanceOf(BedrockKnowledgeBaseRetriever.class);
+                });
+    }
+
+    @Test
+    void provider가_없고_Bedrock이_켜져_있으면_Bedrock_검색기를_쓴다() {
+        runner.withPropertyValues(BEDROCK_ON).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(KnowledgeBaseRetriever.class)).isInstanceOf(BedrockKnowledgeBaseRetriever.class);
+        });
+    }
+
+    @Test
+    void provider가_fake면_Fake_검색기를_쓴다() {
         runner.withPropertyValues("ai.retrieval.provider=fake")
                 .run(context -> assertThat(context.getBean(KnowledgeBaseRetriever.class))
                         .isInstanceOf(FakeKnowledgeBaseRetriever.class));
@@ -55,8 +77,8 @@ class KnowledgeBaseRetrieverConfigTest {
     }
 
     @Test
-    void Bedrock이_켜져_있어도_provider가_fake면_Fake_검색기를_쓴다() {
-        runner.withPropertyValues(BEDROCK_ON).run(context -> {
+    void Bedrock이_켜져_있어도_provider를_fake로_적으면_Fake_검색기를_쓴다() {
+        runner.withPropertyValues(BEDROCK_ON).withPropertyValues("ai.retrieval.provider=fake").run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).hasSingleBean(KnowledgeBaseRetriever.class);
             assertThat(context.getBean(KnowledgeBaseRetriever.class)).isInstanceOf(FakeKnowledgeBaseRetriever.class);

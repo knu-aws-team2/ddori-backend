@@ -5,21 +5,20 @@ import java.util.Locale;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/** 근거 검색 구현 선택과 메모리 검색기 설정. 비워 두면 기본값을 쓴다. */
+/** 근거 검색 구현 선택과 메모리 검색기 설정. {@code provider}를 비우면 null로 두고, 고르는 쪽이 정한다. */
 @ConfigurationProperties("ai.retrieval")
 public record RetrievalProperties(String provider, Memory memory) {
 
-    static final String DEFAULT_PROVIDER = "fake";
     private static final Set<String> PROVIDERS = Set.of("bedrock", "memory", "fake");
 
     public RetrievalProperties {
         if (provider == null || provider.isBlank()) {
-            provider = DEFAULT_PROVIDER;
+            provider = null;
         } else {
             provider = provider.strip().toLowerCase(Locale.ROOT);
-        }
-        if (!PROVIDERS.contains(provider)) {
-            throw new IllegalArgumentException("ai.retrieval.provider 는 bedrock, memory, fake 중 하나여야 한다.");
+            if (!PROVIDERS.contains(provider)) {
+                throw new IllegalArgumentException("ai.retrieval.provider 는 bedrock, memory, fake 중 하나여야 한다.");
+            }
         }
         if (memory == null) {
             memory = new Memory(null, null, null, null, null, null);
