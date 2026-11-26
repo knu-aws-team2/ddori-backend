@@ -22,6 +22,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.services.bedrockagentruntime.model.BedrockAgentRuntimeException;
 
 @ExtendWith(OutputCaptureExtension.class)
 class QuestionGenerationServiceTest {
@@ -195,5 +199,33 @@ class QuestionGenerationServiceTest {
 
         String line = output.getAll().lines().filter(l -> l.contains("lessonId=")).findFirst().orElseThrow();
         assertThat(line).contains("WARN", "status=503").doesNotContain(TOPIC);
+    }
+
+    @Test
+    void AWS_서비스_오류는_오류_코드와_상태_코드만_남기고_메시지는_남기지_않는다(CapturedOutput output) {
+        AwsServiceException aws = BedrockAgentRuntimeException.builder()
+                .message("입력값 " + TOPIC + " 이 잘못됐다")
+                .statusCode(400)
+                .awsErrorDetails(AwsErrorDetails.builder().errorCode("ValidationException").build())
+                .build();
+        when(retriever.retrieve(TOPIC)).thenThrow(new KnowledgeBaseRetrievalException("Knowledge Base 검색에 실패했다.", aws));
+
+        assertThatThrownBy(() -> service.generate(1L, req(1, 0, 0)))
+                .isInstanceOf(QuestionGenerationFailedException.class);
+
+        String line = output.getAll().lines().filter(l -> l.contains("lessonId=")).findFirst().orElseThrow();
+        assertThat(line).contains("errorCode=ValidationException", "status=400").doesNotContain(TOPIC, "입력값");
+    }
+
+    @Test
+    void AWS_클라이언트_오류는_예외_종류만_남긴다(CapturedOutput output) {
+        SdkClientException client = SdkClientException.create("요청 " + TOPIC + " 을 보내지 못했다");
+        when(retriever.retrieve(TOPIC)).thenThrow(new KnowledgeBaseRetrievalException("Knowledge Base 검색에 실패했다.", client));
+
+        assertThatThrownBy(() -> service.generate(1L, req(1, 0, 0)))
+                .isInstanceOf(QuestionGenerationFailedException.class);
+
+        String line = output.getAll().lines().filter(l -> l.contains("lessonId=")).findFirst().orElseThrow();
+        assertThat(line).contains("cause=SdkClientException").doesNotContain(TOPIC, "보내지 못했다");
     }
 }

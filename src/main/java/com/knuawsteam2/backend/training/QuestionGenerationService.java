@@ -13,7 +13,7 @@ import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
-import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
 /** 레슨 주제로 근거를 찾고 문제 후보를 만들어 검증한다. 아무것도 저장하지 않는다. 로그에는 개수와 이름만 남긴다. */
 @Slf4j
@@ -99,15 +99,22 @@ public class QuestionGenerationService {
                 lessonId, lesson.getTopic(), counts.total(), generated.size(), rejections.size(), candidates, rejections);
     }
 
-    /** 원인 종류만 남긴다. 상태 코드가 담긴 예외 메시지만 쓰고, 주제와 문제, 인용문, 근거 본문은 남기지 않는다. */
+    /**
+     * 원인 종류만 남긴다. 주제와 문제, 인용문, 근거 본문은 남기지 않는다.
+     * 메시지는 우리가 정한 고정 문구(VertexAiException, KnowledgeBaseRetrievalException)만 쓴다.
+     * AWS 예외 메시지에는 요청 값이 섞일 수 있어서, 서비스 오류는 오류 코드와 상태 코드만, 그 밖의 SDK 오류는 종류만 남긴다.
+     */
     private static void logFailure(Long lessonId, String generatorName, Throwable failure) {
         Throwable root = failure;
         while (root.getCause() != null && root.getCause() != root) {
             root = root.getCause();
         }
         String summary = root.getClass().getSimpleName();
-        if ((root instanceof VertexAiException || root instanceof KnowledgeBaseRetrievalException
-                || root instanceof SdkException) && root.getMessage() != null) {
+        if (root instanceof AwsServiceException aws) {
+            String errorCode = aws.awsErrorDetails() == null ? null : aws.awsErrorDetails().errorCode();
+            summary += ": errorCode=" + errorCode + " status=" + aws.statusCode();
+        } else if ((root instanceof VertexAiException || root instanceof KnowledgeBaseRetrievalException)
+                && root.getMessage() != null) {
             summary += ": " + root.getMessage();
         }
         log.warn("훈련 문제 후보 생성 실패 lessonId={} generator={} cause={}", lessonId, generatorName, summary);
