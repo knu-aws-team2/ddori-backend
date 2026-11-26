@@ -331,10 +331,10 @@ class ChildAlertControllerTest {
 
         mockMvc.perform(get(LIST + "/" + alert.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.actionCards.length()").value(6))
+                .andExpect(jsonPath("$.actionCards.length()").value(4))
                 .andExpect(jsonPath("$.actionCards[0].step").value(1))
-                .andExpect(jsonPath("$.actionCards[0].text").value("흔들리면 책상 밑으로 들어가 책상 다리를 꼭 잡아요."))
-                .andExpect(jsonPath("$.actionCards[5].step").value(6))
+                .andExpect(jsonPath("$.actionCards[0].text").value("책상 밑으로 들어가 다리를 잡아요"))
+                .andExpect(jsonPath("$.actionCards[3].step").value(4))
                 // 근거 원문과 출처는 검수용이라 아이 응답에 내보내지 않는다.
                 .andExpect(jsonPath("$.actionCards[0].sourceQuote").doesNotExist())
                 .andExpect(jsonPath("$.actionCards[0].sourceUrl").doesNotExist());

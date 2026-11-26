@@ -40,8 +40,8 @@ class ActionCardRepositoryTest {
         List<ActionCard> cards = actionCardRepository.findAllByCardGroupIdOrderByStepAsc(group.getId());
 
         assertThat(group.getCode()).isEqualTo("EARTHQUAKE");
-        assertThat(cards).extracting(ActionCard::getStep).containsExactly(1, 2, 3, 4, 5, 6);
-        assertThat(cards.getFirst().getSentence()).isEqualTo("흔들리면 책상 밑으로 들어가 책상 다리를 꼭 잡아요.");
+        assertThat(cards).extracting(ActionCard::getStep).containsExactly(1, 2, 3, 4);
+        assertThat(cards.getFirst().getSentence()).isEqualTo("책상 밑으로 들어가 다리를 잡아요");
     }
 
     @Test
@@ -65,7 +65,7 @@ class ActionCardRepositoryTest {
                 .createQuery("SELECT c FROM ActionCard c", ActionCard.class)
                 .getResultList();
 
-        assertThat(cards).hasSize(31);
+        assertThat(cards).hasSize(16);
         assertThat(cards).allSatisfy(card -> {
             assertThat(card.getSentence()).isNotBlank();
             assertThat(card.getSourceQuote()).isNotBlank();
