@@ -15,8 +15,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record AwsBedrockProperties(
         boolean enabled,
         String knowledgeBaseId,
-        String guardrailId,
-        String guardrailVersion,
+        Guardrails guardrails,
         Duration attemptTimeout,
         Duration totalTimeout) {
 
@@ -27,11 +26,8 @@ public record AwsBedrockProperties(
         if (knowledgeBaseId != null) {
             knowledgeBaseId = knowledgeBaseId.trim();
         }
-        if (guardrailId != null) {
-            guardrailId = guardrailId.trim();
-        }
-        if (guardrailVersion != null) {
-            guardrailVersion = guardrailVersion.trim();
+        if (guardrails == null) {
+            guardrails = new Guardrails(null, null);
         }
         if (attemptTimeout == null) {
             attemptTimeout = DEFAULT_ATTEMPT_TIMEOUT;
@@ -47,6 +43,23 @@ public record AwsBedrockProperties(
         }
         if (totalTimeout.compareTo(attemptTimeout) < 0) {
             throw new IllegalArgumentException("aws.bedrock.total-timeout은 attempt-timeout 이상이어야 한다.");
+        }
+    }
+
+    /** 기능별 Guardrail. 비어 있는 쪽은 그 기능의 검사를 건너뛴다. */
+    public record Guardrails(GuardrailRef easyMessage, GuardrailRef qa) {
+
+        public Guardrails {
+            if (easyMessage == null) {
+                easyMessage = GuardrailRef.none();
+            }
+            if (qa == null) {
+                qa = GuardrailRef.none();
+            }
+        }
+
+        public boolean anyConfigured() {
+            return easyMessage.configured() || qa.configured();
         }
     }
 }

@@ -19,6 +19,7 @@ public record QaAiProperties(
     static final String DEFAULT_THINKING_LEVEL = "minimal";
     static final double DEFAULT_TEMPERATURE = 0.2;
     static final int DEFAULT_MAX_OUTPUT_TOKENS = 1024;
+    /** Bedrock Knowledge Base 점수 기준이다. #86에서 재난 질문 1위 점수가 모두 0.68 이상이라 0.5로 둔다. 상관없는 질문도 0.62~0.99가 나와 점수로는 가르지 못한다. */
     static final double DEFAULT_MIN_SCORE = 0.5;
     static final int DEFAULT_MAX_QUOTE_LENGTH = 120;
     static final int DEFAULT_MAX_QUOTES = 3;

@@ -2,6 +2,7 @@ package com.knuawsteam2.backend.qa;
 
 import com.knuawsteam2.backend.global.ai.VertexAiClient;
 import com.knuawsteam2.backend.global.ai.VertexAiException;
+import com.knuawsteam2.backend.global.ai.VertexAiSafetyBlockedException;
 import com.knuawsteam2.backend.global.ai.VertexGenerateRequest;
 import com.knuawsteam2.backend.global.retrieval.RetrievedChunk;
 import java.util.List;
@@ -33,6 +34,9 @@ public class VertexQaAnswerGenerator implements QaAnswerGenerator {
         String text;
         try {
             text = client.generateContent(request);
+        } catch (VertexAiSafetyBlockedException e) {
+            // 차단 사유는 서비스 로그에 남기지 않고, 답 생성이 막혔다는 사실만 알린다.
+            throw new QaAnswerBlockedException();
         } catch (VertexAiException e) {
             throw new QaAnswerFailedException(e);
         }

@@ -6,10 +6,8 @@ import com.knuawsteam2.backend.global.ai.VertexAiConfig;
 import com.knuawsteam2.backend.global.aws.AwsConfig;
 import com.knuawsteam2.backend.global.aws.BedrockClientConfig;
 import com.knuawsteam2.backend.global.aws.BedrockKnowledgeBaseRetriever;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.core.env.MapPropertySource;
 
 class KnowledgeBaseRetrieverConfigTest {
 
@@ -88,49 +86,10 @@ class KnowledgeBaseRetrieverConfigTest {
     }
 
     @Test
-    void provider가_memory이고_AI_PROVIDER가_vertex면_메모리_검색기와_색인_준비를_등록하고_호출은_하지_않는다() {
-        runner.withPropertyValues("ai.retrieval.provider=memory", "ai.provider=vertex", "ai.vertex.project-id=p")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context.getBean(KnowledgeBaseRetriever.class))
-                            .isInstanceOf(InMemoryKnowledgeBaseRetriever.class);
-                    assertThat(context).hasSingleBean(RetrievalWarmUp.class);
-                });
-    }
-
-    @Test
-    void provider가_memory인데_AI_PROVIDER가_fake면_서버가_뜨지_않는다() {
-        runner.withPropertyValues("ai.retrieval.provider=memory", "ai.provider=fake").run(context -> {
+    void provider가_허용_밖이면_서버가_뜨지_않는다() {
+        runner.withPropertyValues("ai.retrieval.provider=vertex").run(context -> {
             assertThat(context).hasFailed();
-            assertThat(context.getStartupFailure()).hasStackTraceContaining("AI_PROVIDER=vertex");
-        });
-    }
-
-    @Test
-    void provider_값에_공백이_붙어도_메모리_검색기와_색인_준비를_등록한다() {
-        // withPropertyValues 는 값 끝 공백을 지우므로, 환경변수처럼 공백이 그대로 남는 속성 소스를 쓴다.
-        runner.withInitializer(context -> context.getEnvironment()
-                        .getPropertySources()
-                        .addFirst(new MapPropertySource("untrimmed", Map.of("ai.retrieval.provider", " memory "))))
-                .withPropertyValues("ai.provider=vertex", "ai.vertex.project-id=p")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context.getBean(KnowledgeBaseRetriever.class))
-                            .isInstanceOf(InMemoryKnowledgeBaseRetriever.class);
-                    assertThat(context).hasSingleBean(RetrievalWarmUp.class);
-                });
-    }
-
-    @Test
-    void 색인_준비는_provider와_상관없이_항상_등록한다() {
-        runner.run(context -> assertThat(context).hasSingleBean(RetrievalWarmUp.class));
-    }
-
-    @Test
-    void provider_오타면_서버가_뜨지_않는다() {
-        runner.withPropertyValues("ai.retrieval.provider=memroy").run(context -> {
-            assertThat(context).hasFailed();
-            assertThat(context.getStartupFailure()).hasStackTraceContaining("bedrock, memory, fake");
+            assertThat(context.getStartupFailure()).hasStackTraceContaining("bedrock, fake");
         });
     }
 

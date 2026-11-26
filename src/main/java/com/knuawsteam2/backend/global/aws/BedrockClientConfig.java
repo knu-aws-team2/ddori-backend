@@ -26,6 +26,18 @@ import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeClientBuilde
 @EnableConfigurationProperties(AwsBedrockProperties.class)
 public class BedrockClientConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(BedrockClientConfig.class);
+
+    /** 시작할 때 Guardrail이 빈 기능마다 한 줄씩 알린다. 빈 기능은 검사를 건너뛴다. */
+    BedrockClientConfig(AwsBedrockProperties properties) {
+        if (!properties.guardrails().easyMessage().configured()) {
+            log.warn("EASY_MESSAGE_GUARDRAIL_ID가 비어 있어 쉬운 말 변환 Guardrail 검사를 건너뛴다.");
+        }
+        if (!properties.guardrails().qa().configured()) {
+            log.warn("QA_GUARDRAIL_ID가 비어 있어 Q&A Guardrail 검사를 건너뛴다.");
+        }
+    }
+
     @Bean
     BedrockAgentRuntimeClient bedrockAgentRuntimeClient(
             AwsBedrockProperties properties,
@@ -51,10 +63,6 @@ public class BedrockClientConfig {
             AwsBedrockProperties properties,
             AwsRegionResolver regionResolver,
             AwsCredentialsProvider credentialsProvider) {
-        if (properties.guardrailVersion() == null || properties.guardrailVersion().isBlank()) {
-            throw new IllegalStateException(
-                    "aws.bedrock.guardrail-id가 있으면 aws.bedrock.guardrail-version(GUARDRAIL_VERSION)도 필요하다.");
-        }
         BedrockRuntimeClientBuilder builder = BedrockRuntimeClient.builder()
                 .credentialsProvider(credentialsProvider)
                 .overrideConfiguration(ClientOverrideConfiguration.builder()
@@ -68,24 +76,22 @@ public class BedrockClientConfig {
     @Bean
     @Conditional(GuardrailIdPresent.class)
     BedrockGuardrailClient bedrockGuardrailClient(
-            BedrockRuntimeClient bedrockRuntimeClient, AwsBedrockProperties properties) {
-        return new BedrockGuardrailClient(
-                bedrockRuntimeClient, properties.guardrailId(), properties.guardrailVersion());
+            BedrockRuntimeClient bedrockRuntimeClient) {
+        return new BedrockGuardrailClient(bedrockRuntimeClient);
     }
 
-    /** guardrail-id가 비어 있으면 Guardrail 관련 빈을 만들지 않고 알린다. */
+    /** easy-message나 qa 중 하나라도 Guardrail ID가 있으면 Guardrail 관련 빈을 만든다. */
     static class GuardrailIdPresent implements Condition {
-
-        private static final Logger log = LoggerFactory.getLogger(GuardrailIdPresent.class);
 
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
-            String id = context.getEnvironment().getProperty("aws.bedrock.guardrail-id");
-            if (id == null || id.isBlank()) {
-                log.warn("GUARDRAIL_ID가 비어 있어 Guardrail 검사를 건너뛴다.");
-                return false;
-            }
-            return true;
+            return hasText(context, "aws.bedrock.guardrails.easy-message.id")
+                    || hasText(context, "aws.bedrock.guardrails.qa.id");
+        }
+
+        private static boolean hasText(ConditionContext context, String key) {
+            String value = context.getEnvironment().getProperty(key);
+            return value != null && !value.isBlank();
         }
     }
 }

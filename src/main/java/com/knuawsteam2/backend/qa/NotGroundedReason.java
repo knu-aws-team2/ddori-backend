@@ -6,5 +6,7 @@ public enum NotGroundedReason {
     LOW_SCORE,
     MODEL_NOT_GROUNDED,
     INVALID_ANSWER,
-    NO_VALID_QUOTE
+    NO_VALID_QUOTE,
+    GUARDRAIL_BLOCKED,
+    SAFETY_BLOCKED
 }

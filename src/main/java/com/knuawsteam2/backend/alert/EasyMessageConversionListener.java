@@ -1,6 +1,8 @@
 package com.knuawsteam2.backend.alert;
 
+import com.knuawsteam2.backend.global.aws.AwsBedrockProperties;
 import com.knuawsteam2.backend.global.aws.BedrockGuardrailClient;
+import com.knuawsteam2.backend.global.aws.GuardrailRef;
 import com.knuawsteam2.backend.global.aws.GuardrailResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +27,7 @@ public class EasyMessageConversionListener {
     private final EasyMessageValidator validator;
     private final DisasterAlertService disasterAlertService;
     private final ObjectProvider<BedrockGuardrailClient> guardrailProvider;
+    private final ObjectProvider<AwsBedrockProperties> propertiesProvider;
 
     @Async("easyMessageExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -49,10 +52,15 @@ public class EasyMessageConversionListener {
     /** Guardrail로 검사했으면 true, Guardrail이 꺼져 있어 건너뛰었으면 false. 막히면 예외. */
     private boolean checkGuardrail(String original, EasyMessage easyMessage) {
         BedrockGuardrailClient guardrail = guardrailProvider.getIfAvailable();
-        if (guardrail == null) {
+        AwsBedrockProperties properties = propertiesProvider.getIfAvailable();
+        if (guardrail == null || properties == null) {
             return false;
         }
-        GuardrailResult result = guardrail.checkGrounded(original, GUARDRAIL_QUERY, easyMessage.sentence());
+        GuardrailRef ref = properties.guardrails().easyMessage();
+        if (!ref.configured()) {
+            return false;
+        }
+        GuardrailResult result = guardrail.checkGrounded(ref, original, GUARDRAIL_QUERY, easyMessage.sentence());
         if (result.blocked()) {
             throw new EasyMessageConversionException("Guardrail이 막았다. reasons=" + result.reasons());
         }

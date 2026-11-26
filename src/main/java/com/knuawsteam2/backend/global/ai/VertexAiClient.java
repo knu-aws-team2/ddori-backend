@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -24,6 +25,8 @@ public class VertexAiClient {
     private static final Logger log = LoggerFactory.getLogger(VertexAiClient.class);
 
     private static final int MAX_ATTEMPTS = 2;
+    private static final Set<String> SAFETY_FINISH_REASONS =
+            Set.of("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII");
 
     private final RestClient restClient;
     private final VertexAiProperties properties;
@@ -42,16 +45,7 @@ public class VertexAiClient {
     public String generateContent(VertexGenerateRequest request) {
         requireProjectId();
         String requestBody = jsonMapper.writeValueAsString(buildBody(request));
-        return parse(send(request.model(), "generateContent", properties.location(), false, requestBody));
-    }
-
-    /** 텍스트 하나의 임베딩 벡터. 입력이 길면 Vertex가 잘라서 계산하고 truncated로 알린다. */
-    public VertexEmbedding embed(VertexEmbedRequest request) {
-        requireProjectId();
-        String location = request.location() != null && !request.location().isBlank()
-                ? request.location().trim() : properties.location();
-        String requestBody = jsonMapper.writeValueAsString(buildEmbedBody(request));
-        return parseEmbedding(send(request.model(), "predict", location, true, requestBody));
+        return parse(send(request.model(), "generateContent", properties.location(), requestBody));
     }
 
     private void requireProjectId() {
@@ -60,15 +54,11 @@ public class VertexAiClient {
         }
     }
 
-    private String send(String model, String action, String location, boolean useRegionalHost, String requestBody) {
-        // 임베딩만, 기본 호스트를 쓰면서 지역이 global이 아니면 그 지역 호스트로 보낸다. 절대 주소는 RestClient의 baseUrl을 무시한다.
-        boolean regionalHost = useRegionalHost && !VertexAiProperties.DEFAULT_LOCATION.equals(location)
-                && VertexAiProperties.DEFAULT_BASE_URL.equals(properties.baseUrl());
-        String host = regionalHost ? "https://" + location + "-aiplatform.googleapis.com" : "";
+    private String send(String model, String action, String location, String requestBody) {
         for (int attempt = 1; ; attempt++) {
             try {
                 String response = restClient.post()
-                        .uri(host + "/v1/projects/{project}/locations/{location}/publishers/google/models/{model}:{action}",
+                        .uri("/v1/projects/{project}/locations/{location}/publishers/google/models/{model}:{action}",
                                 properties.projectId().trim(), location, model, action)
                         .headers(headers -> headers.setBearerAuth(tokenProvider.accessToken()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -154,50 +144,6 @@ public class VertexAiClient {
         return body;
     }
 
-    private static Map<String, Object> buildEmbedBody(VertexEmbedRequest request) {
-        Map<String, Object> instance = new LinkedHashMap<>();
-        instance.put("content", request.text());
-        if (request.taskType() != null) {
-            instance.put("task_type", request.taskType());
-        }
-        if (request.title() != null) {
-            instance.put("title", request.title());
-        }
-        Map<String, Object> parameters = new LinkedHashMap<>();
-        parameters.put("autoTruncate", true);
-        if (request.outputDimensionality() != null) {
-            parameters.put("outputDimensionality", request.outputDimensionality());
-        }
-        return Map.of("instances", List.of(instance), "parameters", parameters);
-    }
-
-    private VertexEmbedding parseEmbedding(String responseBody) {
-        EmbedResponse response;
-        try {
-            response = jsonMapper.readValue(responseBody, EmbedResponse.class);
-        } catch (RuntimeException e) {
-            throw new VertexAiException("Vertex AI 응답을 읽지 못했다.", e);
-        }
-        if (response.predictions() == null || response.predictions().isEmpty()
-                || response.predictions().get(0) == null) {
-            throw new VertexAiException("Vertex AI 응답에 임베딩 예측이 없다.");
-        }
-        Embeddings embeddings = response.predictions().get(0).embeddings();
-        if (embeddings == null || embeddings.values() == null || embeddings.values().isEmpty()) {
-            throw new VertexAiException("Vertex AI 응답에 임베딩 값이 없다.");
-        }
-        float[] values = new float[embeddings.values().size()];
-        for (int i = 0; i < values.length; i++) {
-            Double value = embeddings.values().get(i);
-            if (value == null) {
-                throw new VertexAiException("Vertex AI 응답의 임베딩 값이 올바르지 않다.");
-            }
-            values[i] = value.floatValue();
-        }
-        boolean truncated = embeddings.statistics() != null && Boolean.TRUE.equals(embeddings.statistics().truncated());
-        return new VertexEmbedding(values, truncated);
-    }
-
     private String parse(String responseBody) {
         GenerateResponse response;
         try {
@@ -206,12 +152,17 @@ public class VertexAiClient {
             throw new VertexAiException("Vertex AI 응답을 읽지 못했다.", e);
         }
         if (response.promptFeedback() != null && response.promptFeedback().blockReason() != null) {
-            throw new VertexAiException("Vertex AI 요청이 차단되었다. reason=" + response.promptFeedback().blockReason());
+            throw new VertexAiSafetyBlockedException(
+                    "Vertex AI 요청이 차단되었다. reason=" + response.promptFeedback().blockReason());
         }
         if (response.candidates() == null || response.candidates().isEmpty()) {
             throw new VertexAiException("Vertex AI 응답에 후보가 없다.");
         }
         Candidate candidate = response.candidates().get(0);
+        if (SAFETY_FINISH_REASONS.contains(candidate.finishReason())) {
+            throw new VertexAiSafetyBlockedException(
+                    "Vertex AI가 안전 정책으로 응답을 막았다. finishReason=" + candidate.finishReason());
+        }
         if (!"STOP".equals(candidate.finishReason())) {
             throw new VertexAiException("Vertex AI가 정상 종료되지 않았다. finishReason=" + candidate.finishReason());
         }
@@ -223,22 +174,6 @@ public class VertexAiClient {
             }
         }
         throw new VertexAiException("Vertex AI 응답에 본문이 없다.");
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private record EmbedResponse(List<Prediction> predictions) {
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private record Prediction(Embeddings embeddings) {
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private record Embeddings(List<Double> values, EmbedStatistics statistics) {
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private record EmbedStatistics(Boolean truncated) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

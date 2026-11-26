@@ -3,8 +3,16 @@ package com.knuawsteam2.backend.global.aws;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import software.amazon.awssdk.regions.Region;
@@ -57,8 +65,8 @@ class BedrockClientConfigTest {
         runner.withPropertyValues(
                         "aws.bedrock.enabled=true",
                         "aws.bedrock.knowledge-base-id=KB12345678",
-                        "aws.bedrock.guardrail-id=gr-123",
-                        "aws.bedrock.guardrail-version=1",
+                        "aws.bedrock.guardrails.easy-message.id=gr-123",
+                        "aws.bedrock.guardrails.easy-message.version=1",
                         "aws.region=ap-southeast-2",
                         "aws.bedrock.attempt-timeout=8s",
                         "aws.bedrock.total-timeout=20s")
@@ -79,7 +87,7 @@ class BedrockClientConfigTest {
         runner.withPropertyValues(
                         "aws.bedrock.enabled=true",
                         "aws.bedrock.knowledge-base-id=KB12345678",
-                        "aws.bedrock.guardrail-id= ",
+                        "aws.bedrock.guardrails.easy-message.id= ",
                         "aws.region=ap-southeast-2")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
@@ -92,21 +100,94 @@ class BedrockClientConfigTest {
         runner.withPropertyValues(
                         "aws.bedrock.enabled=true",
                         "aws.bedrock.knowledge-base-id=KB12345678",
-                        "aws.bedrock.guardrail-id=gr-123",
-                        "aws.bedrock.guardrail-version= ",
+                        "aws.bedrock.guardrails.easy-message.id=gr-123",
+                        "aws.bedrock.guardrails.easy-message.version= ",
                         "aws.region=ap-southeast-2")
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure())
+                            .hasStackTraceContaining("guardrails.easy-message")
                             .rootCause()
-                            .isInstanceOf(IllegalStateException.class)
-                            .hasMessageContaining("GUARDRAIL_VERSION");
+                            .isInstanceOf(IllegalArgumentException.class)
+                            .hasMessageContaining("버전");
                 });
     }
 
     @Test
+    void Q_A_Guardrail만_있어도_Guardrail_검사기_빈이_만들어진다() {
+        runner.withPropertyValues(
+                        "aws.bedrock.enabled=true",
+                        "aws.bedrock.knowledge-base-id=KB12345678",
+                        "aws.bedrock.guardrails.qa.id=qa-1",
+                        "aws.bedrock.guardrails.qa.version=3",
+                        "aws.region=ap-southeast-2")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(BedrockGuardrailClient.class);
+                    assertThat(context.getBean(AwsBedrockProperties.class).guardrails().qa())
+                            .isEqualTo(new GuardrailRef("qa-1", "3"));
+                });
+    }
+
+    @Test
+    void Q_A_Guardrail_ID만_있고_버전이_없으면_기동에_실패한다() {
+        runner.withPropertyValues(
+                        "aws.bedrock.enabled=true",
+                        "aws.bedrock.knowledge-base-id=KB12345678",
+                        "aws.bedrock.guardrails.qa.id=qa-1",
+                        "aws.region=ap-southeast-2")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining("guardrails.qa");
+                });
+    }
+
+    @Test
+    void 두_Guardrail이_모두_비어_있으면_검사기_빈이_없다() {
+        runner.withPropertyValues(
+                        "aws.bedrock.enabled=true",
+                        "aws.bedrock.knowledge-base-id=KB12345678",
+                        "aws.bedrock.guardrails.qa.id= ",
+                        "aws.region=ap-southeast-2")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean(BedrockGuardrailClient.class);
+                });
+    }
+
+    // 운영 Parameter Store에는 옛 이름 GUARDRAIL_ID, GUARDRAIL_VERSION만 있다. 실제 application.yml로 확인한다.
+    @Test
+    void oldGuardrailNamesStillConfigureEasyMessage() {
+        AwsBedrockProperties old = bindFromApplicationYml(Map.of("GUARDRAIL_ID", "g-old", "GUARDRAIL_VERSION", "4"));
+
+        assertThat(old.guardrails().easyMessage()).isEqualTo(new GuardrailRef("g-old", "4"));
+        assertThat(old.guardrails().qa().configured()).isFalse();
+
+        AwsBedrockProperties both = bindFromApplicationYml(Map.of(
+                "GUARDRAIL_ID", "g-old", "GUARDRAIL_VERSION", "4",
+                "EASY_MESSAGE_GUARDRAIL_ID", "g-new", "EASY_MESSAGE_GUARDRAIL_VERSION", "7"));
+
+        assertThat(both.guardrails().easyMessage()).isEqualTo(new GuardrailRef("g-new", "7"));
+    }
+
+    private static AwsBedrockProperties bindFromApplicationYml(Map<String, Object> envVars) {
+        try {
+            StandardEnvironment env = new StandardEnvironment();
+            env.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+            env.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+            env.getPropertySources().addFirst(new MapPropertySource("env", envVars));
+            List<PropertySource<?>> loaded = new YamlPropertySourceLoader()
+                    .load("application", new FileSystemResource("src/main/resources/application.yml"));
+            loaded.forEach(env.getPropertySources()::addLast);
+            return Binder.get(env).bind("aws.bedrock", AwsBedrockProperties.class).get();
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
     void 꺼져_있으면_Guardrail_관련_빈이_없다() {
-        runner.withPropertyValues("aws.bedrock.guardrail-id=gr-123", "aws.region=ap-southeast-2")
+        runner.withPropertyValues("aws.bedrock.guardrails.easy-message.id=gr-123", "aws.region=ap-southeast-2")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).doesNotHaveBean(BedrockRuntimeClient.class);

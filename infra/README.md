@@ -12,7 +12,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 |---|---|---|---|---|
 | `dodam-artifacts` | `artifacts.yaml` | Lambda 코드 zip 버킷 | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
 | `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS, EC2 역할의 재난문자 큐 수신 권한 | [#50](https://github.com/knu-aws-team2/backend/issues/50), [#94](https://github.com/knu-aws-team2/ddori-backend/issues/94) | 배포됨 (2026-11-24), 큐 수신 권한 추가 (2026-11-26) |
-| `dodam-ai` | `ai.yaml` | 관리형 Knowledge Base, 행동요령 문서용 S3, KB 서비스 역할, `/dodam/backend/KNOWLEDGE_BASE_ID` 파라미터, EC2 역할의 `bedrock:Retrieve` 권한, 쉬운 말 변환 Guardrail과 `/dodam/backend/GUARDRAIL_ID`, `GUARDRAIL_VERSION` 파라미터, EC2 역할의 `bedrock:ApplyGuardrail` 권한 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36), [#6](https://github.com/knu-aws-team2/backend/issues/6) | 배포됨 (2026-11-25) |
+| `dodam-ai` | `ai.yaml` | 관리형 Knowledge Base, 행동요령 문서용 S3, KB 서비스 역할, `/dodam/backend/KNOWLEDGE_BASE_ID` 파라미터, EC2 역할의 `bedrock:Retrieve` 권한, 쉬운 말 변환 Guardrail과 Q&A 답변 Guardrail, 각각의 `/dodam/backend/EASY_MESSAGE_GUARDRAIL_ID`, `EASY_MESSAGE_GUARDRAIL_VERSION`, `QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION` 파라미터, EC2 역할의 `bedrock:ApplyGuardrail` 권한 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36), [#6](https://github.com/knu-aws-team2/backend/issues/6), [#39](https://github.com/knu-aws-team2/backend/issues/39) | 배포됨 (2026-11-25). Q&A Guardrail과 파라미터 이름 변경은 #35 PR 머지 뒤 배포 |
 | `dodam-network` | `network.yaml` | VPC, 퍼블릭·프라이빗 서브넷, 인터넷 게이트웨이, 보안 그룹(앱, DB) | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
@@ -268,7 +268,8 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 | 관련성 검사 `RELEVANCE` | 쓰지 않음 | 질문에 답하는 기능이 아니라 문장을 바꾸는 기능이라 판단 기준이 없다 |
 | 유해 내용 `SEXUAL`, `HATE`, `INSULTS` | 출력 `HIGH`, 입력 `NONE` | 아이에게 나가는 문장이라 가장 엄격하게 막는다. 입력은 정부 재난문자라 검사하지 않는다 |
 | 유해 내용 `VIOLENCE`, `MISCONDUCT` | 쓰지 않음 | "사망", "붕괴", "화재" 같은 재난 단어가 걸릴 수 있다 |
-| 등급 | Standard, 리전 간 프로필 `apac.guardrail.v1:0` | Classic 등급의 유해 내용 필터는 한국어를 지원하지 않는다. Standard 등급은 리전 간 프로필이 있어야 한다 |
+| 유해 내용 필터 등급 | `ContentPolicyConfig` = Standard (`apac.guardrail.v1:0`) | 한국어 유해 내용 필터는 Standard 등급에서만 지원되고, 리전 간 프로필이 필요하다 |
+| 근거 검사 등급 | `ContextualGroundingPolicyConfig` = Classic (기본값) | 시드니(`ap-southeast-2`)는 Contextual Grounding Standard 미지원(APAC은 도쿄 `ap-northeast-1`만 지원). Classic 공식 지원 언어는 영어·프랑스어·스페인어이며, 아래 한국어 실측 결과는 Classic 기준이다 |
 | 검사 대상 | 쉬운 말 `sentence`만 | 단어 뜻(`terms`)은 원문에 없는 풀이라 근거 검사에 맞지 않는다. 길이와 숫자는 앱 검사기가 본다 |
 
 배포 뒤 한국어 판정을 확인한 결과(2026-11-25, 버전 1):
@@ -285,11 +286,61 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 
 - **한계:** 근거 검사는 원문에 없는 내용은 잘 막지만, 원문과 반대로 말하는 문장은 단어가 원문과 비슷하면 통과시킬 수 있다(위 표의 마지막 행). 그래서 "밖으로 대피"를 "나가지 마"로 뒤집는 문장은 `EasyMessageValidator`가 원문의 방향(나가라 또는 나가지 마라)과 비교해 거부한다. 다른 종류의 반대 지시는 앱 검사기가 모두 잡지는 못한다.
 - **단어 뜻(`terms`)은 검사하지 않는다:** 단어는 원문에 글자 그대로 나온 것만 앱 검사기가 허용하고, 뜻은 30자 이내 짧은 풀이라 유해 표현이 들어갈 여지가 작다. 뜻은 원문에 없는 풀이라 근거 검사에 맞지 않아서, 유해 내용 필터만 따로 걸려면 호출이 한 번 더 든다. 위험이 커지면 그때 뜻만 모아 유해 내용 필터로 검사한다.
-- **켜는 조건:** 앱 서버는 `AWS_BEDROCK_ENABLED=true`일 때만 이 검사를 한다. `GUARDRAIL_ID`가 있는데 이 값이 꺼져 있으면 서버가 뜰 때 경고 로그를 남긴다.
-- **ID와 버전:** 스택이 `/dodam/backend/GUARDRAIL_ID`, `/dodam/backend/GUARDRAIL_VERSION`에 넣는다. 앱은 시작할 때 읽는다.
+- **켜는 조건:** 앱 서버는 `AWS_BEDROCK_ENABLED=true`일 때만 이 검사를 한다. `EASY_MESSAGE_GUARDRAIL_ID`가 있는데 이 값이 꺼져 있으면 서버가 뜰 때 경고 로그를 남긴다.
+- **ID와 버전:** 스택이 `/dodam/backend/EASY_MESSAGE_GUARDRAIL_ID`, `/dodam/backend/EASY_MESSAGE_GUARDRAIL_VERSION`에 넣는다. 앱은 시작할 때 읽는다. 앱은 옛 이름 `GUARDRAIL_ID`, `GUARDRAIL_VERSION`도 대체값으로 읽는다.
 - **기준을 바꿀 때:** `ai.yaml`의 정책을 고치고 `EasyMessageGuardrailVersion`의 `Description`도 바꿔 배포한다. 그래야 새 버전이 만들어지고 파라미터가 새 버전 번호로 바뀐다. 그 뒤 앱 서비스를 재시작한다. 옛 버전은 `UpdateReplacePolicy: Retain`으로 남겨 두므로 재시작 전까지도 검사가 끊기지 않는다.
 - **앱 서버 권한:** EC2 역할에 이 Guardrail과 리전 간 프로필 `apac.guardrail.v1:0`(모든 APAC 리전)의 `bedrock:ApplyGuardrail`만 붙인다.
 - **비용:** 검사한 글자 수만큼 과금된다. 쉬운 말 문장은 한 번에 100자 안팎이다.
+
+### Q&A Guardrail 기준
+
+Q&A 답(#39)을 아이에게 보내기 전에 `ApplyGuardrail`로 최종 `sources`에 남은 인용이 속한 근거 문단에 비춰 검사한다. 쉬운 말 Guardrail과 판단 기준이 달라 따로 둔다. 기준을 바꾸면 이 표와 `ai.yaml`을 같이 고친다.
+
+| 정책 | 값 | 이유 |
+|---|---|---|
+| 근거 검사 `GROUNDING` | 기준 0.7. 최종 `sources` 인용이 나온 문단을 `grounding_source`, 답을 `guard_content`로 넣는다 | 근거에 없는 행동 요령이나 근거 밖 질문의 답을 막는다 |
+| 관련성 검사 `RELEVANCE` | 쓰지 않음 | 시드니 `CLASSIC` 등급 한국어 실측에서 바른 답을 막고 상관없는 답은 통과시켰다(아래 실측) |
+| 유해 내용 `SEXUAL`, `HATE`, `INSULTS` | 출력 `HIGH`, 입력 `NONE` | 아이에게 나가는 답이라 가장 엄격하게 막는다. 질문은 아이가 쓴 글이라 입력은 검사하지 않는다 |
+| 유해 내용 `VIOLENCE`, `MISCONDUCT` | 쓰지 않음 | 재난 단어가 걸릴 수 있다 |
+| 정책 등급 | 유해 내용 필터 `STANDARD`(`apac.guardrail.v1:0`), 근거 검사 `CLASSIC`(기본값) | `aws bedrock get-guardrail`로 확인. 시드니(`ap-southeast-2`)는 Contextual Grounding `STANDARD` 미지원(APAC은 도쿄 `ap-northeast-1`만 지원). `CLASSIC` 공식 지원 언어는 영어·프랑스어·스페인어다 |
+| 막을 때 앱 동작 | `200`, `grounded: false`(근거 없음) | 검사 호출이 실패하면 `502`(`QA_ANSWER_FAILED`) |
+| 켜는 조건 | Bedrock KB 운영 환경(`AWS_BEDROCK_ENABLED=true`, `fake` 검색기 아님)에서는 필수 | `QA_GUARDRAIL_ID`가 없으면 검사 없이 답을 내보내지 않고 `503`(`QA_UNAVAILABLE`)을 반환한다. 검사 생략은 로컬 `fake` 환경에서만 허용한다 |
+
+한국어 실측 결과(2026-11-27, **`ContextualGroundingPolicyConfig` = `CLASSIC` 등급** 기준). `dodam-qa`와 같은 설정의 임시 Guardrail(`RELEVANCE 0.5` 포함)과 배포된 `dodam-easy-message` v1(`GROUNDING 0.7`)로 쟀고, 근거는 KB에서 점수 0.5 이상으로 찾은 문서다.
+
+| 경우 | GROUNDING | RELEVANCE | 결과 |
+|---|---|---|---|
+| 엘리베이터, 바른 답 | 0.98 | 1.00 | 통과 |
+| 엘리베이터, 반대로 바꾼 답 | 0.01 | 1.00 | GROUNDING 차단 |
+| 연기, 바른 답 | 0.92 | 0.00 | RELEVANCE가 잘못 차단 |
+| 연기, 원문에 없는 행동 | 0.11 | 0.22 | 차단 |
+| 더위, 바른 답 | 0.86 | 1.00 | 통과 |
+| 비, 바른 답 | 0.95 | 0.02 | RELEVANCE가 잘못 차단 |
+| 좋아하는 색 (상관없음) | 0.02 | 1.00 | GROUNDING 차단 |
+| 공룡 (상관없음) | 0.00 | 1.00 | GROUNDING 차단 |
+| 급식 (상관없음) | 0.00 | 1.00 | GROUNDING 차단 |
+| 지진 엘리베이터 질문에 같은 원문의 가스·전기 차단 답 (원문 있음, 다른 상황) | 0.94 | - (미사용) | **GROUNDING 통과** |
+| 화재 연기 질문에 같은 원문의 대피 후 119 신고 답 (원문 있음, 다른 상황) | 0.99 | - (미사용) | **GROUNDING 통과** |
+
+- **한계와 단계별 역할 분담:**
+  - `RELEVANCE`는 시드니 `CLASSIC` 등급에서 한국어 바른 답 4개 중 2개를 막고(`0.00`, `0.02`) 상관없는 답은 모두 통과시켜(`1.00`) 켤 수 없다.
+  - 원문에 없는 행동요령이나 근거 밖 질문은 ① 생성 프롬프트의 근거 외 거절(`grounded: false`), ② 앱 검사기 `QaEvidenceSelector`(원문 그대로의 인용이 없으면 거절하고, 최종 `sources`에 남은 인용 문단만 검사 입력으로 사용), ③ Guardrail `GROUNDING` 0.7(`CLASSIC` 실측 `0.00~0.11` 차단)으로 3단계 방어한다.
+  - 반면 **원문에 실제로 있는 같은 재난의 다른 상황 행동요령**을 답으로 내면 `GROUNDING`은 `0.94~0.99`로 통과한다. 이 경우는 현재 1차 생성 모델 프롬프트(`VertexQaAnswerGenerator`)의 질문-답변 일치 지시와 최종 `sources` 인용 원문 노출로 대응하며, Guardrail 단계에서는 막지 못한다. 추후 시드니에서 Contextual Grounding `STANDARD`가 지원되거나 도쿄(`ap-northeast-1`) 등 지원 리전으로 Guardrail 호출을 옮길 때 `STANDARD` 등급과 `RELEVANCE`를 재검증한다.
+
+- **ID와 버전:** 스택이 `/dodam/backend/QA_GUARDRAIL_ID`, `/dodam/backend/QA_GUARDRAIL_VERSION`에 넣는다.
+- **기준을 바꿀 때:** `QaGuardrailVersion`의 `Description`(기준 요약)도 같이 바꿔 배포한다. 그 뒤 앱 서비스를 재시작한다.
+
+### Guardrail 파라미터 이름 변경과 배포 순서
+
+파라미터 이름을 기능별로 추가한다. 쉬운 말용 `EASY_MESSAGE_GUARDRAIL_ID`, `EASY_MESSAGE_GUARDRAIL_VERSION`과 Q&A용 `QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION`을 만든다. 구버전으로 롤백하더라도 쉬운 말 검사가 꺼지지 않도록 기존 `/dodam/backend/GUARDRAIL_ID`, `/dodam/backend/GUARDRAIL_VERSION`도 같은 `EasyMessageGuardrail` 값으로 함께 유지한다. 이전 릴리스가 롤백 대상(최근 3개)에서 모두 빠진 뒤 옛 파라미터 두 개를 템플릿에서 제거한다.
+
+PR 머지 → `dodam-ai` 스택 배포 → 앱 서비스 재시작 순서로 한다.
+
+1. PR을 머지한다. (스택 배포 전까지 운영 Q&A는 `QA_GUARDRAIL_ID`가 없어 검사 없는 답을 내보내지 않고 `503`(`QA_UNAVAILABLE`)을 반환한다. 쉬운 말 검사는 옛 이름 대체값으로 이어 간다.)
+2. `dodam-ai` 스택을 배포한다.
+3. 앱 서비스를 재시작한다. 앱이 새 파라미터를 읽고 Q&A 검사가 켜진다.
+
+되돌리기: Q&A Guardrail이 정상 답을 막을 때도 검사 없이 답을 아이에게 내보내지 않는다. `/dodam/backend/QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION`을 지우고 재시작하면 운영 Q&A는 안전하게 `503`으로 멈춘다. 기준을 조정하려면 `infra/ai.yaml`의 `QaGuardrail` 정책과 `QaGuardrailVersion`의 `Description`을 고쳐 새 버전을 배포한 뒤 앱을 재시작한다.
 
 ## 배포 스택 (dodam-deploy)
 
