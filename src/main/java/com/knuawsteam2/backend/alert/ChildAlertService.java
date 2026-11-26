@@ -62,6 +62,11 @@ public class ChildAlertService {
         return new ChildAlertDetailResponse(ChildAlertResponse.from(alert, reminder), myReply, actionCards);
     }
 
+    /** 음성으로 읽어 줄 문장. 판정은 단건 조회와 같고, 알림 응답의 쉬운 말 자리와 같은 문장이다. */
+    public String getSpokenText(Long childId, Long alertId) {
+        return ChildAlertResponse.spokenText(findReceivedAlert(findChild(childId), alertId));
+    }
+
     /**
      * 단건 조회와 응답 저장이 같이 쓰는 판정이다. 목록과 같은 최근 7일 안에 온 내 지역 알림만 찾는다.
      * 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이는 모두 AlertNotFoundException 이다.
@@ -81,6 +86,11 @@ public class ChildAlertService {
     /** 목록과 단건이 같은 기준을 쓴다. 정확히 7일 전 알림은 포함한다. */
     private Instant recentSince() {
         return Instant.now().minus(RECENT_PERIOD);
+    }
+
+    /** 토큰의 아이 계정이 아직 있는지만 확인한다. 없으면 401. */
+    public void requireChild(Long childId) {
+        findChild(childId);
     }
 
     private Child findChild(Long childId) {
