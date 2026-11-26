@@ -71,6 +71,17 @@ class QuestionGenerationServiceTest {
     }
 
     @Test
+    void 유형별_상한은_설정값을_따른다() {
+        QuestionGenerationService wider = new QuestionGenerationService(
+                lessonRepository, retriever, generatorProvider, new QuestionCandidateValidator(),
+                new QuizAiProperties(null, null, null, null, 5, 6));
+        when(generator.generate(any(), any(), any())).thenReturn(List.of(goodOx("탁자 아래로 들어갈까요")));
+
+        assertThat(wider.generate(1L, req(5, 0, 0)).requestedCount()).isEqualTo(5);
+        assertThatThrownBy(() -> wider.generate(1L, req(6, 0, 0))).isInstanceOf(InvalidQuestionCountException.class);
+    }
+
+    @Test
     void 레슨이_없으면_LessonNotFoundException() {
         assertThatThrownBy(() -> service.generate(99L, req(1, 0, 0))).isInstanceOf(LessonNotFoundException.class);
     }
