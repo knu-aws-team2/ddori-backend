@@ -18,6 +18,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
 | `dodam-deploy` | `deploy.yaml` | 배포 파일 버킷, GitHub OIDC 공급자, GitHub Actions 배포 역할, SSM 배포 문서 `dodam-deploy-backend`, EC2 역할의 배포 파일 읽기 권한 | [#53](https://github.com/knu-aws-team2/backend/issues/53) | 배포됨 (2026-11-24) |
 | `dodam-reminder` | `reminder.yaml` | 재알림 타이머 SQS 큐와 DLQ, Scheduler 역할, EC2 역할의 일정 만들기와 큐 수신 권한 | [#97](https://github.com/knu-aws-team2/ddori-backend/issues/97) | 배포됨 (2026-11-26) |
+| `dodam-voice` | `voice.yaml` | EC2 역할의 Polly 음성 합성 권한 | | 배포 전 |
 
 ### 앱 서버 스택 배포 순서
 
@@ -385,3 +386,21 @@ aws ssm put-parameter --name /dodam/backend/REMINDER_TIMER --type String --value
 - **Scheduler 역할:** `scheduler.amazonaws.com`만 맡을 수 있고 이 계정의 일정만 쓴다(`aws:SourceAccount`). 권한은 이 큐에 `sqs:SendMessage` 하나다.
 - **앱 정책:** `dodam-app`의 EC2 역할에 `AWS::IAM::RolePolicy`로 붙인다. 이름이 `dodam-reminder-`로 시작하는 `default` 그룹 일정만 만들 수 있고, `iam:PassRole`은 Scheduler 역할을 Scheduler에게 넘기는 것만 허용한다. 큐는 받기, 지우기, 가시성 변경만 한다.
 - 스택을 지워도 Spring이 만든 일정(`dodam-reminder-<알림 id>-<회차>`)은 남는다. 일정은 실행 뒤 스스로 지워지도록 만들어져 있다.
+
+## 음성 스택 (dodam-voice)
+
+아이 알림 안내 문장을 읽어 주는 음성(Amazon Polly)을 쓰려면 앱 서버 역할에 `polly:SynthesizeSpeech` 권한이 필요하다. Polly는 따로 만들 리소스가 없어서 이 스택은 `dodam-app`의 EC2 역할에 정책 하나만 붙인다. `dodam-app`을 먼저 배포한다. IAM 정책이 있어서 `CAPABILITY_IAM`이 필요하다.
+
+순서는 PR 머지, `dodam-voice` 스택 배포, 파라미터 입력, 앱 서비스 재시작이다. 앱이 먼저 `polly`로 바뀌면 권한이 없어 음성 요청이 실패한다.
+
+```
+aws cloudformation deploy --stack-name dodam-voice --template-file infra/voice.yaml --capabilities CAPABILITY_IAM --tags project=dodam --no-fail-on-empty-changeset
+aws ssm put-parameter --name /dodam/backend/VOICE_PROVIDER --type String --value polly --overwrite
+```
+
+파라미터를 넣은 뒤 앱 서비스를 재시작한다. 값 입력 방법은 [README.md의 서버 설정 값](../README.md#서버-설정-값)과 같다. 되돌리려면 `aws ssm delete-parameter --name /dodam/backend/VOICE_PROVIDER`로 지우고 재시작한다.
+
+### 템플릿 설명
+
+- **앱 정책:** `dodam-app`의 EC2 역할에 `AWS::IAM::RolePolicy`로 붙인다(`dodam-voice-access`). 허용하는 것은 `polly:SynthesizeSpeech` 하나다. 이 동작은 리소스를 지정할 수 없어 `Resource`는 `*`이다.
+- **실제 합성 확인(2026-11-27, ap-southeast-2):** 한국어 음성 Seoyeon은 generative, neural, standard를 지원하고, Jihye는 neural, Hyunduk은 generative만 지원한다. 기본 엔진은 neural로 정했다.
