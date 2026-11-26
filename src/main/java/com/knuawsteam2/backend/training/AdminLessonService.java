@@ -27,6 +27,7 @@ public class AdminLessonService {
     private final TrainingQuestionRepository questionRepository;
     private final QuestionCandidateValidator validator;
     private final QuestionSourceVerifier sourceVerifier;
+    private final AdminTopicSuggestionCatalog topicSuggestionCatalog;
 
     /** 섹션과 레슨을 각각 한 번씩 읽어 메모리에서 묶는다. 섹션마다 레슨을 따로 읽지 않는다(N+1 방지). */
     @Transactional(readOnly = true)
@@ -38,6 +39,30 @@ public class AdminLessonService {
                 .map(section -> AdminSectionResponse.of(
                         section, lessonsBySectionId.getOrDefault(section.getId(), List.of())))
                 .toList();
+    }
+
+    /**
+     * 섹션에 연결된 행동요령 원문의 추천 주제 목록을 돌려준다.
+     * 이미 이 섹션의 레슨 주제로 쓴 항목은 공백·정규화 차이를 무시하고 같은지 비교해 {@code used: true}로 표시한다.
+     */
+    @Transactional(readOnly = true)
+    public List<AdminTopicSuggestionResponse> getTopicSuggestions(Long sectionId) {
+        TrainingSection section = sectionRepository.findById(sectionId)
+                .orElseThrow(SectionNotFoundException::new);
+        Set<String> usedTopics = lessonRepository.findAllBySectionIdOrderByStepAsc(section.getId()).stream()
+                .map(lesson -> QuestionCandidateValidator.normalizeForMatch(lesson.getTopic()))
+                .collect(Collectors.toSet());
+        return topicSuggestionCatalog.suggestionsFor(section.getCode()).stream()
+                .map(entry -> new AdminTopicSuggestionResponse(
+                        entry.topic(),
+                        entry.sourceId(),
+                        isUsed(entry, usedTopics)))
+                .toList();
+    }
+
+    private static boolean isUsed(AdminTopicSuggestionCatalog.Entry entry, Set<String> usedTopics) {
+        return usedTopics.contains(QuestionCandidateValidator.normalizeForMatch(entry.topic()))
+                || usedTopics.contains(QuestionCandidateValidator.normalizeForMatch(entry.sourceHeading()));
     }
 
     @Transactional
