@@ -3,6 +3,7 @@ package com.knuawsteam2.backend.push;
 import com.knuawsteam2.backend.account.Child;
 import com.knuawsteam2.backend.account.ChildRepository;
 import com.knuawsteam2.backend.alert.AlertRemindedEvent;
+import com.knuawsteam2.backend.alert.AlertReplyRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -20,11 +21,16 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class AlertReminderPushListener {
 
     private final ChildRepository childRepository;
+    private final AlertReplyRepository alertReplyRepository;
     private final PushDeliveryService pushDeliveryService;
 
     @Async("pushExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onReminded(AlertRemindedEvent event) {
+        // fire 가 응답 목록을 읽은 뒤부터 여기까지 사이에 아이가 응답했을 수 있다. 응답했으면 "아직 응답하지 않았어요"를 보내지 않는다.
+        if (alreadyReplied(event)) {
+            return;
+        }
         try {
             pushDeliveryService.sendToChild(
                     event.childId(),
@@ -47,6 +53,17 @@ public class AlertReminderPushListener {
             log.warn("보호자 재알림 Web Push 발송 실패 alertId={} childId={} guardianId={} cause={}: {}",
                     event.alertId(), event.childId(), event.guardianId(),
                     e.getClass().getSimpleName(), e.getMessage());
+        }
+    }
+
+    /** 응답 여부를 읽지 못하면 재알림을 놓치지 않도록 보낸다. */
+    private boolean alreadyReplied(AlertRemindedEvent event) {
+        try {
+            return alertReplyRepository.findByChildIdAndAlertId(event.childId(), event.alertId()).isPresent();
+        } catch (Exception e) {
+            log.warn("재알림 전 응답 여부를 읽지 못했다 alertId={} childId={} cause={}: {}",
+                    event.alertId(), event.childId(), e.getClass().getSimpleName(), e.getMessage());
+            return false;
         }
     }
 }

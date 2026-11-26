@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.knuawsteam2.backend.TestcontainersConfiguration;
@@ -12,6 +15,7 @@ import com.knuawsteam2.backend.account.Child;
 import com.knuawsteam2.backend.account.ChildRepository;
 import com.knuawsteam2.backend.account.Guardian;
 import com.knuawsteam2.backend.account.GuardianRepository;
+import com.knuawsteam2.backend.alert.AlertRemindedEvent;
 import com.knuawsteam2.backend.alert.AlertReminder;
 import com.knuawsteam2.backend.alert.AlertReminderRepository;
 import com.knuawsteam2.backend.alert.AlertReminderService;
@@ -25,8 +29,10 @@ import com.knuawsteam2.backend.alert.DisasterAlertService;
 import com.knuawsteam2.backend.alert.DisasterMessage;
 import com.knuawsteam2.backend.alert.ReplyLocation;
 import com.knuawsteam2.backend.alert.ReplyStatus;
+import com.knuawsteam2.backend.global.security.Role;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
@@ -34,9 +40,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 커밋 뒤 pushExecutor 스레드에서 도는 Web Push 리스너 통합 테스트.
@@ -80,6 +88,15 @@ class AlertPushIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    PushSubscriptionService pushSubscriptionService;
+
+    @Autowired
+    ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
 
     @MockitoBean
     WebPushClient webPushClient;
@@ -195,8 +212,11 @@ class AlertPushIntegrationTest {
         receive("SN-PUSH-DUP", DAEGU);
         DisasterAlert next = receive("SN-PUSH-NEXT", DAEGU);
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
-                assertThat(sentPushes).anyMatch(s -> s.payloadJson().contains("\"alertId\":" + next.getId())));
+        // 두 알림의 아이와 보호자 발송(2 + 2)이 모두 끝날 때까지 기다린 뒤, 중복 발송이 늦게 오지 않는지 잠시 더 본다.
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(sentPushes).hasSize(4));
+        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(sentPushes).hasSize(4));
+        assertThat(sentPushes).filteredOn(s -> s.payloadJson().contains("\"alertId\":" + next.getId())).hasSize(2);
 
         long firstCount = sentPushes.stream()
                 .filter(s -> s.payloadJson().contains("\"alertId\":" + first.getId()))
@@ -294,8 +314,57 @@ class AlertPushIntegrationTest {
         DisasterAlert alert = receive("SN-PUSH-ERR", DAEGU);
         alertReplyService.reply(childA.getId(), alert.getId(), new AlertReplyRequest(ReplyStatus.SAFE, null));
 
+        // 비동기 리스너가 실제로 발송을 시도해 예외를 받을 때까지 기다린다(아이 1 + 보호자 1 + 응답 보호자 1).
+        verify(webPushClient, timeout(5000).atLeast(3)).send(any(), any(), any());
         assertThat(disasterAlertRepository.findById(alert.getId())).isPresent();
         assertThat(alertReplyRepository.findByChildIdAndAlertId(childA.getId(), alert.getId())).isPresent();
         assertThat(pushSubscriptionRepository.findByEndpoint("https://push.example/broken-device")).isPresent();
+    }
+
+    @Test
+    void 재알림을_보내기_전에_아이가_응답했으면_그_아이와_보호자에게는_보내지_않는다() {
+        Child lateReplier = childRepository.save(new Child(guardianB, "늦은응답", DAEGU));
+        DisasterAlert alert = disasterAlertRepository.save(new DisasterAlert(new DisasterMessage(
+                "SN-PUSH-RACE", "원문", DAEGU, "긴급재난", "지진", Instant.now())));
+        subscribeChild(childA, "https://push.example/child-a");
+        subscribeGuardian(guardianA, "https://push.example/guardian-a");
+        subscribeChild(lateReplier, "https://push.example/child-late");
+        subscribeGuardian(guardianB, "https://push.example/guardian-b");
+
+        // fire 가 응답 목록을 읽은 뒤 커밋 전에 아이가 응답한 상황: 이벤트는 났지만 응답이 이미 있다.
+        alertReplyRepository.save(new AlertReply(lateReplier, alert, ReplyStatus.SAFE, null, Instant.now()));
+        Instant now = Instant.now();
+        transactionTemplate.executeWithoutResult(status -> {
+            eventPublisher.publishEvent(new AlertRemindedEvent(
+                    alert.getId(), lateReplier.getId(), guardianB.getId(), 1, 2, now, false));
+            eventPublisher.publishEvent(new AlertRemindedEvent(
+                    alert.getId(), childA.getId(), guardianA.getId(), 1, 2, now, false));
+        });
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(sentPushes).hasSize(2));
+        await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(sentPushes).hasSize(2));
+        assertThat(sentPushes)
+                .extracting(SentPush::endpoint)
+                .containsExactlyInAnyOrder("https://push.example/child-a", "https://push.example/guardian-a");
+    }
+
+    @Test
+    void 보내는_사이_새_키로_다시_구독했으면_만료_구독으로_지우지_않는다() {
+        String endpoint = "https://push.example/resubscribed";
+        PushSubscription stale = subscribeChild(childA, endpoint);
+
+        byte[] newKey = new byte[65];
+        newKey[0] = 0x04;
+        newKey[1] = 0x07;
+        byte[] newAuth = new byte[16];
+        newAuth[0] = 0x07;
+        Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+        pushSubscriptionService.save(Role.CHILD, childA.getId(), new PushSubscriptionRequest(
+                endpoint, new PushSubscriptionRequest.Keys(encoder.encodeToString(newKey), encoder.encodeToString(newAuth))));
+
+        pushSubscriptionService.deleteExpired(stale);
+
+        assertThat(pushSubscriptionRepository.findByEndpoint(endpoint)).isPresent();
     }
 }
