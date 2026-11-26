@@ -24,9 +24,9 @@ class ActionCardServiceTest {
     void 지진이면_지진_카드를_step_순서로_돌려준다() {
         List<ActionCardResponse> cards = actionCardService.getCards("지진");
 
-        assertThat(cards).extracting(ActionCardResponse::step).containsExactly(1, 2, 3, 4, 5, 6);
-        assertThat(cards.getFirst().text()).isEqualTo("흔들리면 책상 밑으로 들어가 책상 다리를 꼭 잡아요.");
-        assertThat(cards.getLast().text()).isEqualTo("안내 방송을 잘 듣고 따라 해요.");
+        assertThat(cards).extracting(ActionCardResponse::step).containsExactly(1, 2, 3, 4);
+        assertThat(cards.getFirst().text()).isEqualTo("책상 밑으로 들어가 다리를 잡아요");
+        assertThat(cards.getLast().text()).isEqualTo("운동장처럼 넓은 곳으로 가요");
     }
 
     @Test
@@ -34,7 +34,7 @@ class ActionCardServiceTest {
         List<ActionCardResponse> heavyRain = actionCardService.getCards("호우");
         List<ActionCardResponse> typhoon = actionCardService.getCards("태풍");
 
-        assertThat(heavyRain).hasSize(9);
+        assertThat(heavyRain).hasSize(4);
         assertThat(typhoon).isEqualTo(heavyRain);
     }
 
@@ -52,6 +52,6 @@ class ActionCardServiceTest {
 
     @Test
     void 재난_종류_앞뒤_공백은_무시한다() {
-        assertThat(actionCardService.getCards(" 화재 ")).hasSize(8);
+        assertThat(actionCardService.getCards(" 화재 ")).hasSize(4);
     }
 }

@@ -178,7 +178,7 @@ GET /api/children/me/alerts               (아이 토큰)
 ```
 GET /api/children/me/alerts/3             (아이 토큰)
 → 200 {"id": 3, "disasterType": "지진", ..., "myReply": null,
-       "actionCards": [{"step": 1, "text": "흔들리면 책상 밑으로 들어가 책상 다리를 꼭 잡아요."}, ...]}
+       "actionCards": [{"step": 1, "text": "책상 밑으로 들어가 다리를 잡아요"}, ...]}
 ```
 
 - 카드는 재난 종류(`disasterType`)로만 고른다. 재난문자 내용은 보지 않는다.
