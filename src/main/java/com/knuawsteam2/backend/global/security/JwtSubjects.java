@@ -22,4 +22,19 @@ public final class JwtSubjects {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
     }
+
+    /**
+     * 토큰의 role 클레임을 역할로 바꾼다. 비어 있거나 알 수 없는 값이면 401로 본다.
+     */
+    public static Role role(Jwt jwt) {
+        String raw = jwt.getClaimAsString(JwtIssuer.ROLE_CLAIM);
+        if (raw == null || raw.isBlank()) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        try {
+            return Role.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+    }
 }

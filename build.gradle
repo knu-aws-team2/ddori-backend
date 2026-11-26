@@ -34,6 +34,10 @@ dependencies {
     implementation 'software.amazon.awssdk:bedrockruntime'
     runtimeOnly 'software.amazon.awssdk:signin'
     implementation 'com.google.auth:google-auth-library-oauth2-http:1.58.0'
+    implementation 'nl.martijndwars:web-push:5.1.2'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.80'
+    // web-push가 JoseException을 메서드 시그니처에 노출하지만 runtime 의존성으로 선언해 컴파일 클래스패스에 직접 올린다.
+    implementation 'org.bitbucket.b_c:jose4j:0.9.6'
     compileOnly 'org.projectlombok:lombok'
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'

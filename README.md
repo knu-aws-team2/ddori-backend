@@ -445,6 +445,61 @@ data:{"alertId":3,"childId":11,"remindCount":1,"maxRemindCount":2,"remindedAt":"
 - 같은 보호자가 탭을 여러 개 열면 모두 받는다. 서버 한 대의 메모리에 연결을 두므로 서버를 여러 대로 늘리면 다시 설계해야 한다.
 - Swagger의 Try it out은 스트림이 끝나지 않아 쓸 수 없다. `curl -N`으로 확인한다.
 
+### Web Push 알림
+
+앱 화면이 닫혀 있어도 아이와 보호자 기기에 재난 알림, 아이 응답, 무응답 재알림을 Web Push로 보낸다.
+
+```
+GET /api/push/public-key              (아이 또는 보호자 토큰)
+→ 200 {"publicKey": "BEl6..."}
+
+PUT /api/push/subscriptions           (아이 또는 보호자 토큰)
+{"endpoint": "https://fcm.googleapis.com/fcm/send/...",
+ "keys": {"p256dh": "...", "auth": "..."}}
+→ 204
+
+DELETE /api/push/subscriptions        (아이 또는 보호자 토큰)
+{"endpoint": "https://fcm.googleapis.com/fcm/send/..."}
+→ 204
+```
+
+- 아이 토큰과 보호자 토큰으로 부를 수 있고, 관리자 토큰은 `403`(`FORBIDDEN`), 토큰이 없거나 잘못되면 `401`(`UNAUTHORIZED`)이다.
+- 서버에 VAPID 키가 설정되지 않았으면 `GET /api/push/public-key`는 `503`(`PUSH_UNAVAILABLE`)이다. 구독 저장·삭제와 앱의 다른 기능은 키가 없어도 그대로 동작한다.
+- 한 사용자가 여러 기기를 등록할 수 있고, 같은 `endpoint`로 다시 등록하면 주인과 키(`p256dh`, `auth`)를 덮어쓴다. 로그인할 때마다 `PUT`으로 주인을 맞추고, 로그아웃할 때 `DELETE`로 지운다.
+- `endpoint`는 `https://` 주소만 허용한다. `DELETE`는 현재 토큰의 주인이 소유한 구독만 지우며, 이미 없거나 다른 사용자의 구독이어도 `204`를 돌려준다.
+- 푸시 서버가 `404` 또는 `410`을 돌려주면 만료된 구독으로 보고 DB에서 지운다. 그 밖의 실패는 로그만 남기고 넘어가며 알림 저장, 응답 저장, 재알림, SSE에 영향을 주지 않는다.
+
+**푸시 본문 형식**
+
+잠금 화면에 보일 수 있으므로 재난문자 원문과 위치 정보는 본문에 넣지 않는다. 서비스 워커는 `title`과 `body`로 알림을 띄우고, 알림을 누르면 `url`로 앱을 연다. `type`은 보호자 SSE 이벤트 이름과 같다.
+
+```json
+{
+  "type": "alert-received",
+  "alertId": 12,
+  "title": "재난 알림이 왔어요",
+  "body": "눌러서 할 일을 확인해요.",
+  "url": "/child"
+}
+```
+
+| 때 | 받는 사람 | `type` | `url` | `title` / `body` | `Urgency` |
+|---|---|---|---|---|---|
+| 새 재난 알림 | 대상 아이 | `alert-received` | `/child` | `재난 알림이 왔어요` / `눌러서 할 일을 확인해요.` | `high` |
+| 새 재난 알림 | 대상 아이의 보호자 (보호자마다 1번) | `alert-received` | `/guardian` | `재난 알림이 갔어요` / `{아이 이름}에게 재난 알림이 갔어요.` (2명 이상이면 `{첫째} 외 {N}명에게 ...`) | `high` |
+| 아이 응답 (`statusChanged == true`만) | 그 아이의 보호자 | `reply-changed` | `/guardian` | `아이가 응답했어요` / `{아이 이름}이(가) "괜찮아요"/"도와줘요"를 눌렀어요.` | `HELP`는 `high`, `SAFE`는 `normal` |
+| 재알림 (회차마다) | 그 아이 | `no-response` | `/child` | `아직 대답하지 않았어요` / `괜찮은지 알려 줘요.` | `high` |
+| 재알림 (회차마다) | 그 아이의 보호자 | `no-response` | `/guardian` | `아이가 아직 응답하지 않았어요` / `{아이 이름}이(가) 아직 응답하지 않았어요.` | `high` |
+
+- 대상은 알림 생성 시 지역이 맞는 아이(`alert_reminder` 대상)와 그 보호자다. 같은 일련번호로 다시 들어온 재난문자에는 보내지 않는다.
+- 아이가 `HELP`에서 위치만 다시 보낸 경우(`statusChanged == false`)에는 푸시를 보내지 않는다.
+
+**VAPID 키 설정**
+
+- 키 만들기: `npx web-push generate-vapid-keys`
+- 로컬은 `.env`의 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`(`mailto:` 또는 `https://`)에 넣는다. 셋 다 비우면 푸시 발송만 꺼진 채 서버가 뜬다.
+- 배포 서버는 Parameter Store `/dodam/backend/VAPID_PUBLIC_KEY`(String), `/dodam/backend/VAPID_PRIVATE_KEY`(SecureString), `/dodam/backend/VAPID_SUBJECT`(String)에 등록한 뒤 서비스를 재시작한다.
+
 ## 에러 응답
 
 에러는 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)의 `ProblemDetail` 형식에 `code` 필드를 더해 응답한다. 프론트엔드는 `detail` 문구가 아니라 `code`로 분기한다.
@@ -762,6 +817,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `DISASTER_SQS_*` | Parameter Store `/dodam/backend/DISASTER_SQS_ENABLED`, `/dodam/backend/DISASTER_SQS_QUEUE_URL` (String). 값 설명은 위 [Spring Boot SQS 수신](#spring-boot-sqs-수신)에 있다. |
 | `AWS_BEDROCK_*` | Parameter Store `/dodam/backend/AWS_BEDROCK_*` (String). 값 설명은 위 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다. `AWS_REGION`은 systemd 유닛이 `ap-southeast-2`로 주입한다. |
 | `AI_OPENAI_COMPATIBLE_*` | Parameter Store `/dodam/backend/AI_OPENAI_COMPATIBLE_*`. `AI_OPENAI_COMPATIBLE_API_KEY`는 `SecureString`, 나머지는 `String`. 값 설명은 위 [OpenAI 호환 API 설정](#openai-호환-api-설정)에 있다. |
+| `VAPID_*` | Parameter Store `/dodam/backend/VAPID_PUBLIC_KEY`(String), `/dodam/backend/VAPID_PRIVATE_KEY`(SecureString), `/dodam/backend/VAPID_SUBJECT`(String). 셋 다 없으면 Web Push만 꺼진다. 값 설명은 위 [Web Push 알림](#web-push-알림)에 있다. |
 
 `/dodam/backend/` 아래 파라미터 이름이 그대로 환경 변수 이름이 된다. 이름은 대문자, 숫자, `_`만 쓴다. 비밀 값은 `SecureString`, 아닌 값은 `String`으로 만든다.
 

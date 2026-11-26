@@ -51,6 +51,20 @@ public class AsyncConfig {
         return executor;
     }
 
+    /** Web Push 발송 전용 실행기. 푸시 서버가 느려도 SSE와 요청 처리에 영향이 없게 따로 둔다. */
+    @Bean(name = "pushExecutor")
+    public ThreadPoolTaskExecutor pushExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("push-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(10);
+        executor.setRejectedExecutionHandler(logAndDiscard("pushExecutor"));
+        return executor;
+    }
+
     /** 대기열이 가득 차면 예외를 던지지 않고 버린다. 저장은 이미 끝났으니 변환은 PENDING 으로, 스트림 전달은 건너뛴 채 남는다. */
     static RejectedExecutionHandler logAndDiscard(String executorName) {
         return (task, executor) -> log.warn("비동기 작업 대기열이 가득 차 작업을 버렸습니다. executor={}", executorName);
