@@ -145,6 +145,25 @@ class AdminLessonServiceTest {
     }
 
     @Test
+    void 모든_시드_섹션은_추천_주제를_돌려주고_다른_섹션의_레슨은_used에_영향을_주지_않는다() {
+        List<TrainingSection> sections = sectionRepository.findAllByOrderByDisplayOrderAsc();
+        assertThat(sections).hasSize(4);
+        for (TrainingSection section : sections) {
+            assertThat(service.getTopicSuggestions(section.getId())).as(section.getCode()).isNotEmpty();
+        }
+
+        Long fireId = sectionRepository.findByCode("FIRE").orElseThrow().getId();
+        service.create(new AdminLessonCreateRequest(
+                fireId, "엘리베이터 대피", "지진 - 엘리베이터에 있을 경우", fourQuestions()));
+
+        assertThat(service.getTopicSuggestions(earthquakeId()))
+                .filteredOn(s -> s.topic().equals("지진 - 엘리베이터에 있을 경우"))
+                .singleElement()
+                .extracting(AdminTopicSuggestionResponse::used)
+                .isEqualTo(false);
+    }
+
+    @Test
     void 추천_주제_조회도_없는_섹션이면_SectionNotFoundException() {
         assertThatThrownBy(() -> service.getTopicSuggestions(999_999L))
                 .isInstanceOf(SectionNotFoundException.class);

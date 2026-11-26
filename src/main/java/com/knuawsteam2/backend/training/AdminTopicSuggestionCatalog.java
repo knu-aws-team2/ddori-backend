@@ -27,6 +27,7 @@ public class AdminTopicSuggestionCatalog {
     private static final Pattern HEADING_LINE = Pattern.compile("^#{2,4}\\s+(.+)$");
     private static final Pattern NO_FORBIDDEN_CHARACTERS =
             Pattern.compile("^" + QuestionCandidateValidator.NO_FORBIDDEN_CHARACTERS_PATTERN + "$");
+    /** DB topic 상한은 200자지만, 관리자가 추천 주제를 레슨 title(최대 100자)로 그대로 복사할 수 있게 100자로 제한한다. */
     private static final int MAX_TOPIC_LENGTH = 100;
 
     public record Entry(String topic, String sourceId, String sourceHeading) {}
@@ -39,16 +40,23 @@ public class AdminTopicSuggestionCatalog {
     }
 
     AdminTopicSuggestionCatalog(ActionGuideCatalog guideCatalog, Map<String, List<Entry>> entriesBySectionCode) {
+        if (entriesBySectionCode == null) {
+            throw new IllegalStateException("추천 주제 카탈로그가 비어 있다.");
+        }
         Map<String, Set<String>> headingsByFile = extractHeadings(guideCatalog);
         Map<String, List<Entry>> validated = new LinkedHashMap<>();
         for (Map.Entry<String, List<Entry>> section : entriesBySectionCode.entrySet()) {
             String sectionCode = section.getKey();
-            List<Entry> entries = List.copyOf(section.getValue());
-            Set<String> seenTopics = new HashSet<>();
-            for (Entry entry : entries) {
-                validateEntry(sectionCode, entry, headingsByFile, seenTopics);
+            List<Entry> rawEntries = section.getValue();
+            if (sectionCode == null || sectionCode.isBlank() || rawEntries == null) {
+                throw new IllegalStateException("추천 주제 섹션 정의가 비어 있다: section=" + sectionCode);
             }
-            validated.put(sectionCode, entries);
+            Set<String> seenTopics = new HashSet<>();
+            Set<String> seenHeadings = new HashSet<>();
+            for (Entry entry : rawEntries) {
+                validateEntry(sectionCode, entry, headingsByFile, seenTopics, seenHeadings);
+            }
+            validated.put(sectionCode, List.copyOf(rawEntries));
         }
         this.entriesBySectionCode = Map.copyOf(validated);
     }
@@ -64,7 +72,8 @@ public class AdminTopicSuggestionCatalog {
             String sectionCode,
             Entry entry,
             Map<String, Set<String>> headingsByFile,
-            Set<String> seenTopics) {
+            Set<String> seenTopics,
+            Set<String> seenHeadings) {
         if (entry == null || entry.topic() == null || entry.topic().isBlank()
                 || entry.sourceId() == null || entry.sourceId().isBlank()
                 || entry.sourceHeading() == null || entry.sourceHeading().isBlank()) {
@@ -85,6 +94,11 @@ public class AdminTopicSuggestionCatalog {
         String normalizedTopic = QuestionCandidateValidator.normalizeForMatch(entry.topic());
         if (!seenTopics.add(normalizedTopic)) {
             throw new IllegalStateException("섹션에 중복된 추천 주제가 있다: section=" + sectionCode + ", topic=" + entry.topic());
+        }
+        String normalizedHeading = QuestionCandidateValidator.normalizeForMatch(entry.sourceHeading());
+        if (!seenHeadings.add(normalizedHeading)) {
+            throw new IllegalStateException(
+                    "섹션에 중복된 원문 소제목이 있다: section=" + sectionCode + ", heading=" + entry.sourceHeading());
         }
     }
 
@@ -111,7 +125,7 @@ public class AdminTopicSuggestionCatalog {
     private static Map<String, List<Entry>> defaultEntries() {
         Map<String, List<Entry>> map = new LinkedHashMap<>();
 
-        // 지진: 발생 시 대피 행동, 장소별 대피(운전·성인/보호자·장애별 제외), 대피 후, 아이가 함께할 수 있는 평소 대비
+        // 지진: 발생 시 대피 행동, 장소별 대피(운전·성인/보호자·장애별 및 본문 오기인 '집밖에 있을 경우' 제외), 대피 후, 아이가 함께할 수 있는 평소 대비
         map.put("EARTHQUAKE", List.of(
                 new Entry("지진으로 흔들릴 때는?", "earthquake.md", "지진으로 흔들릴 때는?"),
                 new Entry("지진 - 흔들림이 멈췄을 때는?", "earthquake.md", "흔들림이 멈췄을 때는?"),
@@ -120,7 +134,6 @@ public class AdminTopicSuggestionCatalog {
                 new Entry("지진 - 대피 장소를 찾을 때는?", "earthquake.md", "대피 장소를 찾을 때는?"),
                 new Entry("지진 - 대피 장소에 도착한 후에는?", "earthquake.md", "대피 장소에 도착한 후에는?"),
                 new Entry("지진 - 집안에 있을 경우", "earthquake.md", "집안에 있을 경우"),
-                new Entry("지진 - 집밖에 있을 경우", "earthquake.md", "집밖에 있을 경우"),
                 new Entry("지진 - 엘리베이터에 있을 경우", "earthquake.md", "엘리베이터에 있을 경우"),
                 new Entry("지진 - 학교에 있을 경우", "earthquake.md", "학교에 있을 경우"),
                 new Entry("지진 - 백화점, 마트에 있을 경우", "earthquake.md", "백화점, 마트에 있을 경우"),
@@ -149,9 +162,9 @@ public class AdminTopicSuggestionCatalog {
                 new Entry("산사태 발생 시", "landslide.md", "산사태 발생 시"),
                 new Entry("산사태 발생 후", "landslide.md", "산사태 발생 후")));
 
-        // 불: fire.md는 #### 5개가 모두 아이·생활 안전에 적합하다.
+        // 불: fire.md는 #### 5개가 모두 아이·생활 안전에 적합하다. 원문 오기('화재가 울릴 때')는 표시 topic만 다듬는다.
         map.put("FIRE", List.of(
-                new Entry("화재가 울릴 때", "fire.md", "화재가 울릴 때"),
+                new Entry("화재경보가 울릴 때", "fire.md", "화재가 울릴 때"),
                 new Entry("화재 - 불을 발견했을 때", "fire.md", "불을 발견했을 때"),
                 new Entry("화재 - 소화기 사용법", "fire.md", "소화기 사용법"),
                 new Entry("화재 - 옷에 불이 붙었을 때", "fire.md", "옷에 불이 붙었을 때"),
@@ -160,7 +173,7 @@ public class AdminTopicSuggestionCatalog {
         // 더위: 반복되는 핵심/상세 행동요령 대신 내용 단위 제목 4개
         map.put("HEAT", List.of(
                 new Entry("폭염 - 평상시 행동요령", "heat-wave.md", "평상시 행동요령"),
-                new Entry("폭염발생 시 행동요령", "heat-wave.md", "폭염발생 시 행동요령"),
+                new Entry("폭염 발생 시 행동요령", "heat-wave.md", "폭염발생 시 행동요령"),
                 new Entry("폭염 특보", "heat-wave.md", "폭염 특보"),
                 new Entry("폭염 - 더위 질병상식", "heat-wave.md", "더위 질병상식")));
 

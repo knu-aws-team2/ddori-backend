@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.knuawsteam2.backend.global.retrieval.ActionGuideCatalog;
 import com.knuawsteam2.backend.global.retrieval.ActionGuideLoader;
 import com.knuawsteam2.backend.global.retrieval.ActionGuideSection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -54,12 +55,17 @@ class AdminTopicSuggestionCatalogTest {
         assertThat(catalog.suggestionsFor("EARTHQUAKE"))
                 .extracting(AdminTopicSuggestionCatalog.Entry::sourceHeading)
                 .doesNotContain(
+                        "집밖에 있을 경우",
                         "운전을 하고 있는 경우",
                         "시력이 좋지 않거나 시각장애가 있는 경우",
                         "유아차 보다는 아기띠를 사용합니다.");
         assertThat(catalog.suggestionsFor("WATER"))
                 .extracting(AdminTopicSuggestionCatalog.Entry::sourceHeading)
                 .doesNotContain("물꼬", "노약자", "차량 침수", "Q & A");
+        assertThat(catalog.suggestionsFor("FIRE"))
+                .extracting(AdminTopicSuggestionCatalog.Entry::topic)
+                .contains("화재경보가 울릴 때")
+                .doesNotContain("화재가 울릴 때");
     }
 
     @Test
@@ -86,10 +92,10 @@ class AdminTopicSuggestionCatalogTest {
     }
 
     @Test
-    void 금지_문자나_중복_추천_주제는_기동_검증에서_실패한다() {
+    void 금지_문자나_중복_또는_비어있는_항목은_기동_검증에서_실패한다() {
         ActionGuideCatalog minimal = new ActionGuideCatalog(List.of(
                 new ActionGuideSection("earthquake.md", "지진", "https://eq", "지진 발생 시",
-                        "## 지진 발생 시\n#### 학교에 있을 경우\n- 책상 아래로 들어가요.")));
+                        "## 지진 발생 시\n#### 학교에 있을 경우\n- 책상 아래로 들어가요.\n#### 집에 있을 경우\n- 탁자 아래로 들어가요.")));
 
         assertThatThrownBy(() -> new AdminTopicSuggestionCatalog(minimal, Map.of(
                 "EARTHQUAKE", List.of(new AdminTopicSuggestionCatalog.Entry("지진\u00B7학교", "earthquake.md", "학교에 있을 경우")))))
@@ -98,7 +104,17 @@ class AdminTopicSuggestionCatalogTest {
         assertThatThrownBy(() -> new AdminTopicSuggestionCatalog(minimal, Map.of(
                 "EARTHQUAKE", List.of(
                         new AdminTopicSuggestionCatalog.Entry("지진 - 학교에 있을 경우", "earthquake.md", "학교에 있을 경우"),
-                        new AdminTopicSuggestionCatalog.Entry("지진 - 학교에있을경우", "earthquake.md", "학교에 있을 경우")))))
+                        new AdminTopicSuggestionCatalog.Entry("지진 - 학교에있을경우", "earthquake.md", "집에 있을 경우")))))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThatThrownBy(() -> new AdminTopicSuggestionCatalog(minimal, Map.of(
+                "EARTHQUAKE", List.of(
+                        new AdminTopicSuggestionCatalog.Entry("지진 - 학교에서", "earthquake.md", "학교에 있을 경우"),
+                        new AdminTopicSuggestionCatalog.Entry("지진 - 학교 대피", "earthquake.md", "학교에 있을 경우")))))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThatThrownBy(() -> new AdminTopicSuggestionCatalog(minimal, Map.of(
+                "EARTHQUAKE", Collections.singletonList(null))))
                 .isInstanceOf(IllegalStateException.class);
     }
 }
