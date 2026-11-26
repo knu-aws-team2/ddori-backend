@@ -6,7 +6,6 @@ import com.knuawsteam2.backend.global.ai.GoogleCredentialsTokenProvider;
 import com.knuawsteam2.backend.global.ai.VertexAiClient;
 import com.knuawsteam2.backend.global.ai.VertexAiProperties;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -29,6 +28,14 @@ class VertexRetrievalManualTest {
             "오늘 급식 뭐야?",
             "공룡은 왜 멸종했어?");
 
+    /** V11 시드 레슨의 topic 원문. 실제 레슨 질의의 상위 점수를 보려고 출력만 하고 단언하지 않는다. */
+    private static final List<String> SEED_TOPICS = List.of(
+            "지진 발생 시 집 안에서 흔들릴 때 행동요령",
+            "지진 흔들림이 멈춘 뒤 계단 대피와 넓은 장소 이동",
+            "호우 홍수 태풍 발생 시 실내 대피와 침수 전기 안전",
+            "화재 발생 시 알림, 문 손잡이 확인, 계단 대피",
+            "폭염 발생 시 물 마시기, 외출 준비, 온열 증상 휴식");
+
     @Test
     void 실제_임베딩으로_질문별_상위_파일과_점수를_출력한다() {
         String location = System.getenv("AI_VERTEX_LOCATION");
@@ -43,7 +50,11 @@ class VertexRetrievalManualTest {
                 properties,
                 new GoogleCredentialsTokenProvider(properties.credentialsBase64()),
                 JsonMapper.builder().build());
-        RetrievalProperties.Memory memory = new RetrievalProperties.Memory(null, null, null, 3, 0.0, null);
+        String embeddingLocation = System.getenv("AI_RETRIEVAL_EMBEDDING_LOCATION");
+        RetrievalProperties.Memory memory = new RetrievalProperties.Memory(
+                null,
+                embeddingLocation == null || embeddingLocation.isBlank() ? null : embeddingLocation,
+                null, 3, 0.0, null);
         InMemoryKnowledgeBaseRetriever retriever = new InMemoryKnowledgeBaseRetriever(
                 ActionGuideLoader.loadFromClasspath(),
                 new VertexTextEmbedder(client, memory),
@@ -57,6 +68,13 @@ class VertexRetrievalManualTest {
                     .map(c -> fileName(c.sourceUri()) + ":" + String.format("%.3f", c.score()))
                     .collect(Collectors.joining(" "));
             System.out.println(QUESTIONS.get(i) + " | " + line);
+        }
+
+        for (String topic : SEED_TOPICS) {
+            String line = retriever.retrieve(topic).stream()
+                    .map(c -> fileName(c.sourceUri()) + ":" + String.format("%.3f", c.score()))
+                    .collect(Collectors.joining(" "));
+            System.out.println("[레슨] " + topic + " | " + line);
         }
 
         assertThat(fileName(results.get(0).get(0).sourceUri())).isEqualTo("fire.md");

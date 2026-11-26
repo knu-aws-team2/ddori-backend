@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -82,6 +83,17 @@ class InMemoryKnowledgeBaseRetrieverTest {
         assertThat(retriever.retrieve("")).isEmpty();
         assertThat(retriever.retrieve("  ")).isEmpty();
         assertThat(embedder.calls.get()).isZero();
+    }
+
+    @Test
+    void 문서는_DOCUMENT와_제목_및_소제목으로_질문은_QUERY와_빈_제목으로_임베딩한다() {
+        retriever().retrieve("불이 나면");
+
+        assertThat(embedder.recorded).containsExactly(
+                new EmbedCall(EmbeddingTask.DOCUMENT, "화재 행동요령 > 불이 났을 때"),
+                new EmbedCall(EmbeddingTask.DOCUMENT, "화재 행동요령 > 엘리베이터"),
+                new EmbedCall(EmbeddingTask.DOCUMENT, "지진 행동요령 > 지진이 났을 때"),
+                new EmbedCall(EmbeddingTask.QUERY, null));
     }
 
     @Test
@@ -218,8 +230,11 @@ class InMemoryKnowledgeBaseRetrieverTest {
         assertThat(output.getAll()).doesNotContain("비밀질문").doesNotContain(FIRE_A).doesNotContain(QUAKE);
     }
 
+    private record EmbedCall(EmbeddingTask task, String title) {}
+
     private static final class FakeEmbedder implements TextEmbedder {
         final AtomicInteger calls = new AtomicInteger();
+        final List<EmbedCall> recorded = new CopyOnWriteArrayList<>();
         volatile boolean failAll;
         volatile String failOnText;
         volatile String zeroVectorFor;
@@ -229,6 +244,7 @@ class InMemoryKnowledgeBaseRetrieverTest {
         @Override
         public TextEmbedding embed(String text, EmbeddingTask task, String title) {
             calls.incrementAndGet();
+            recorded.add(new EmbedCall(task, title));
             if (failAll || text.equals(failOnText)) {
                 throw new IllegalStateException("임베딩 실패");
             }
