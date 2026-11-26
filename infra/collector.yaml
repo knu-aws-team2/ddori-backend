@@ -13,6 +13,10 @@ Parameters:
     Type: String
     Default: rate(30 minutes)
     Description: How often the schedule runs the collector
+  AppStackName:
+    Type: String
+    Default: dodam-app
+    Description: Stack that exports the app role name
 
 Resources:
   ReplayBucket:
@@ -133,6 +137,23 @@ Resources:
         RetryPolicy:
           MaximumRetryAttempts: 0
           MaximumEventAgeInSeconds: 60
+
+  # Attached to the app instance role exported by dodam-app (same way as dodam-ai and dodam-reminder).
+  AppDisasterQueuePolicy:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      RoleName:
+        Fn::ImportValue: !Sub ${AppStackName}-AppRoleName
+      PolicyName: dodam-disaster-queue-access
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ReceiveDisasterMessages
+            Effect: Allow
+            Action:
+              - sqs:ReceiveMessage
+              - sqs:DeleteMessage
+            Resource: !GetAtt DisasterQueue.Arn
 
 Outputs:
   DisasterQueueUrl:

@@ -665,7 +665,9 @@ python -m tools.make_replay_samples            # --since YYYYMMDD, --out 경로,
 | `DISASTER_SQS_QUEUE_URL` | `disaster-message.sqs.queue-url` | 없음 | 켤 때 없으면 서버가 뜨지 않는다. |
 | `AWS_REGION` | `disaster-message.sqs.region` | 없음 | 비우면 AWS SDK가 리전을 알아서 찾는다. (EC2 메타데이터 등) |
 
-자격 증명은 AWS SDK 기본 방식으로 찾는다. EC2에서는 인스턴스 역할에 큐의 `sqs:ReceiveMessage`, `sqs:DeleteMessage` 권한을 준다.
+자격 증명은 AWS SDK 기본 방식으로 찾는다. EC2에서는 인스턴스 역할에 큐의 `sqs:ReceiveMessage`, `sqs:DeleteMessage` 권한을 준다. 이 권한은 `dodam-collector` 스택이 붙인다([infra/README.md](infra/README.md#수집-스택-dodam-collector)).
+
+배포 서버는 Parameter Store에 `DISASTER_SQS_ENABLED=true`와 `DISASTER_SQS_QUEUE_URL`(`dodam-collector` 스택 출력의 `DisasterQueueUrl`)을 넣고 서비스를 재시작하면 수신을 시작한다. 수신을 켜도 큐에 넣는 쪽(수집 Lambda)이 돌지 않으면 알림은 생기지 않는다. 수집 일정은 기본으로 꺼져 있고, 켜고 끈 기록은 [#94](https://github.com/knu-aws-team2/ddori-backend/issues/94)에 남긴다.
 
 SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)로 직접 한다. Spring Cloud AWS 4.x의 [호환 표](https://github.com/awspring/spring-cloud-aws#compatibility-with-spring-project-versions)에 Spring Boot 4.0.x까지만 있고 이 프로젝트의 4.1.2는 없다. 큐 하나를 롱 폴링으로 읽는 일이라 SDK로도 코드가 짧다.
 
@@ -747,6 +749,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `AI_PROVIDER` | Parameter Store `/dodam/backend/AI_PROVIDER` (String). `vertex`로 바꾸면 Vertex AI를 쓴다. 키를 먼저 넣고 바꾼다. |
 | `GEMINI_MODEL` | Parameter Store `/dodam/backend/GEMINI_MODEL` (String). `AI_PROVIDER=gemini`일 때만 쓴다. 배포 서버는 `gemini-3.5-flash-lite`를 쓴다. 새로 만든 키로는 기본값 `gemini-2.5-flash`를 쓸 수 없다(404). |
 | `REMINDER_*` | Parameter Store `/dodam/backend/REMINDER_*` (String). 값과 순서는 위 [무응답 재알림](#무응답-재알림)과 [infra/README.md의 재알림 스택](infra/README.md#재알림-스택-dodam-reminder)에 있다. |
+| `DISASTER_SQS_*` | Parameter Store `/dodam/backend/DISASTER_SQS_ENABLED`, `/dodam/backend/DISASTER_SQS_QUEUE_URL` (String). 값 설명은 위 [Spring Boot SQS 수신](#spring-boot-sqs-수신)에 있다. |
 | `AWS_BEDROCK_*` | Parameter Store `/dodam/backend/AWS_BEDROCK_*` (String). 값 설명은 위 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다. `AWS_REGION`은 systemd 유닛이 `ap-southeast-2`로 주입한다. |
 | `AI_OPENAI_COMPATIBLE_*` | Parameter Store `/dodam/backend/AI_OPENAI_COMPATIBLE_*`. `AI_OPENAI_COMPATIBLE_API_KEY`는 `SecureString`, 나머지는 `String`. 값 설명은 위 [OpenAI 호환 API 설정](#openai-호환-api-설정)에 있다. |
 

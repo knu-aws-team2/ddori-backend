@@ -11,7 +11,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 | 스택 이름 | 템플릿 | 만드는 것 | 이슈 | 상태 |
 |---|---|---|---|---|
 | `dodam-artifacts` | `artifacts.yaml` | Lambda 코드 zip 버킷 | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
-| `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS | [#50](https://github.com/knu-aws-team2/backend/issues/50) | 배포됨 (2026-11-24) |
+| `dodam-collector` | `collector.yaml` | 재생 샘플용 S3, 수집 Lambda, EventBridge Scheduler, SQS, EC2 역할의 재난문자 큐 수신 권한 | [#50](https://github.com/knu-aws-team2/backend/issues/50), [#94](https://github.com/knu-aws-team2/ddori-backend/issues/94) | 배포됨 (2026-11-24), 큐 수신 권한 추가 (2026-11-26) |
 | `dodam-ai` | `ai.yaml` | 관리형 Knowledge Base, 행동요령 문서용 S3, KB 서비스 역할, `/dodam/backend/KNOWLEDGE_BASE_ID` 파라미터, EC2 역할의 `bedrock:Retrieve` 권한, 쉬운 말 변환 Guardrail과 `/dodam/backend/GUARDRAIL_ID`, `GUARDRAIL_VERSION` 파라미터, EC2 역할의 `bedrock:ApplyGuardrail` 권한 | [#35](https://github.com/knu-aws-team2/backend/issues/35), [#36](https://github.com/knu-aws-team2/backend/issues/36), [#6](https://github.com/knu-aws-team2/backend/issues/6) | 배포됨 (2026-11-25) |
 | `dodam-network` | `network.yaml` | VPC, 퍼블릭·프라이빗 서브넷, 인터넷 게이트웨이, 보안 그룹(앱, DB) | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
 | `dodam-app` | `app.yaml` | EC2(Spring Boot용), Elastic IP, EC2 역할, CloudFront | [#51](https://github.com/knu-aws-team2/backend/issues/51) | 배포됨 (2026-11-24) |
@@ -104,7 +104,7 @@ aws cloudformation wait stack-delete-complete --stack-name dodam-<이름>
 
 ## 수집 스택 (dodam-collector)
 
-재생 모드 수집 Lambda를 배포한다. `dodam-artifacts`(코드 버킷)를 먼저 만들고, Lambda 코드 zip을 올린 뒤 `dodam-collector`를 배포한다. `<코드버킷>`, `<ReplayBucketName>`, `<DisasterQueueUrl>`은 아래 단계에서 나오는 값으로 바꾼다.
+재생 모드 수집 Lambda를 배포한다. EC2 역할에 큐 권한을 붙이므로 `dodam-app`이 먼저 있어야 한다. `dodam-artifacts`(코드 버킷)를 먼저 만들고, Lambda 코드 zip을 올린 뒤 `dodam-collector`를 배포한다. `<코드버킷>`, `<ReplayBucketName>`, `<DisasterQueueUrl>`은 아래 단계에서 나오는 값으로 바꾼다.
 
 0. 코드 버킷 스택을 배포한다. 한 번만 하면 된다.
 
@@ -189,7 +189,7 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 3. 코드 버킷을 비운다: `aws s3 rm s3://<코드버킷> --recursive`
 4. `aws cloudformation delete-stack --stack-name dodam-artifacts`
 
-큐 URL과 ARN을 Export하므로, 이 값을 가져다 쓰는 스택(앱 서버 등)이 있으면 그 스택을 먼저 지워야 `dodam-collector`가 지워진다.
+큐 URL과 ARN을 Export하므로, 이 값을 가져다 쓰는 스택이 있으면 그 스택을 먼저 지워야 `dodam-collector`가 지워진다. 이 스택은 `dodam-app`의 EC2 역할 이름을 가져다 쓰므로, `dodam-app`보다 먼저 지운다.
 
 ### 템플릿 설명
 
@@ -199,8 +199,8 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **큐 보관 1시간:** 재난문자는 오래되면 쓸모가 없다. Spring이 수신을 켜기 전에 쌓인 메시지가 한꺼번에 알림이 되는 것도 막는다. 처리 실패용 보관 큐(DLQ)는 두지 않는다. 실패한 메시지는 가시성 제한 시간(30초) 뒤에 다시 오고, 1시간이 지나면 사라진다.
 - **일정 기본 꺼짐:** `ScheduleState` 기본은 `DISABLED`다. 처음 배포할 때 메시지가 계속 쌓이지 않게 한다. Scheduler 자체는 다시 시도하지 않는다(`MaximumRetryAttempts` 0). 다만 Scheduler는 Lambda를 비동기로 호출하므로 함수가 오류로 끝나면 Lambda가 기본값대로 최대 2번 다시 실행한다(약 1분, 2분 뒤). `REPLAY_COUNT`가 1이면 아무것도 보내지 못했을 때만 다시 실행되므로 알림이 중복되지 않는다(다른 분에 다시 실행되면 다른 문자가 뽑힐 수 있다).
 - **로그 그룹 7일:** 보관 기간을 정하려고 `/aws/lambda/dodam-collector`를 직접 만든다. 없으면 Lambda가 기간 없는 그룹을 만든다. 함수가 이 그룹에 의존하게 해서 먼저 만들어지게 한다.
-- **최소 권한:** Lambda 역할은 로그 쓰기, 이 큐에 `sqs:SendMessage`, 샘플 객체 하나(`replay/disaster-messages.json`)의 `s3:GetObject`만 갖는다. Scheduler 역할은 이 계정의 스케줄러만 맡을 수 있고 수집 함수 하나만 호출한다.
-- **큐 Export:** `DisasterQueueUrl`, `DisasterQueueArn`을 `dodam-collector-DisasterQueueUrl`, `dodam-collector-DisasterQueueArn`으로 내보낸다. 앱 서버 스택이 `!ImportValue`로 Spring 설정과 EC2 역할 권한에 쓴다. 가져다 쓰는 동안에는 큐를 교체하거나 이 스택을 지울 수 없다.
+- **최소 권한:** Lambda 역할은 로그 쓰기, 이 큐에 `sqs:SendMessage`, 샘플 객체 하나(`replay/disaster-messages.json`)의 `s3:GetObject`만 갖는다. Scheduler 역할은 이 계정의 스케줄러만 맡을 수 있고 수집 함수 하나만 호출한다. EC2 역할에는 이 큐의 `sqs:ReceiveMessage`, `sqs:DeleteMessage`만 붙인다. 서버의 `SqsDisasterMessagePoller`가 부르는 API가 이 둘뿐이다.
+- **큐 Export:** `DisasterQueueUrl`, `DisasterQueueArn`을 `dodam-collector-DisasterQueueUrl`, `dodam-collector-DisasterQueueArn`으로 내보낸다. 가져다 쓰는 스택이 있으면 그동안 큐를 교체하거나 이 스택을 지울 수 없다. EC2 역할 권한은 `dodam-app`을 고치지 않고 이 스택이 `AppRoleName`을 가져와 붙인다(`dodam-ai`, `dodam-reminder`와 같은 방식). Spring 설정의 큐 URL은 Parameter Store `DISASTER_SQS_QUEUE_URL`로 넣는다.
 - **cfn-lint W3002 끔:** `Code`에 로컬 zip 경로를 적으면 cfn-lint가 경고한다. `package`가 S3 위치로 바꿔 주므로 이 함수에서만 끈다.
 - **Lambda zip:** `package`는 단일 파일을 현재 폴더 기준 경로일 때만 묶는다. 레포 루트에서 실행해도 되도록 `lambda/tools/build_collector_zip.py`로 `collector.py`만 든 zip을 만든다. 시각과 권한을 고정해서 코드가 같으면 zip 바이트도 같고, 그래서 `package`가 다시 올리지 않는다.
 
@@ -353,6 +353,7 @@ aws cloudformation deploy --template-file infra/collector.packaged.yaml --stack-
 - **관리형 KB 검색 설정:** `Retrieve`에 `vectorSearchConfiguration`(결과 개수 등)을 넣으면 `ValidationException`이 난다. 관리형 KB는 `managedSearchConfiguration`을 쓴다. 설정 없이 부르면 질문마다 결과가 2~3개 온다.
 - **청크:** 청크는 AWS가 나눈다. 제목 단위가 아니라 길이 기준으로 보인다. 한 청크는 약 270~2,500자이고, 여러 `####` 절이 들어가거나 문장 중간에서 시작하기도 한다. 파일 머리의 출처 정보도 첫 청크 본문에 섞인다. "엘리베이터 타도 돼?"는 `earthquake.md`의 "건물 밖으로 나갈 때는?(엘리베이터 사용 금지)" 절이 든 청크를 1위(점수 0.88)로 찾았다.
 - **계정 정지 뒤 복구 (2026-11-26):** 계정이 정지된 동안 EC2 루트 볼륨이 지워지고, RDS는 KMS 키에 접근하지 못해 `inaccessible-encryption-credentials-recoverable` 상태로 멈췄다. RDS는 `aws rds start-db-instance`로 되살렸다. EC2는 AWS가 볼륨을 지우기 전에 남긴 스냅숏(`snap-00fc6198136c57218`)으로 볼륨 `vol-0cccfce7fc20fbc44`를 만들어 `/dev/xvda`에 붙였다. 인스턴스 ID, EIP, CloudFront는 그대로다. 이 볼륨은 템플릿 밖에서 만든 것이라 `dodam-app` 템플릿과 실제가 다르다. 인스턴스를 지우면 같이 지워지도록 `DeleteOnTermination`을 켜 두었다. `dodam-app`을 고쳐 EC2가 교체되면 템플릿대로 새 볼륨이 생긴다.
+- **수집 Lambda zip 바이트 (#94):** 2026-11-26 Linux(Python 3.13)에서 만든 zip은 `collector.py`가 같아도 처음 배포한 zip과 압축 바이트가 달랐다. 그래서 `package`가 새 zip을 올리고, 그대로 배포하면 내용이 같은 Lambda 코드가 교체된다. `collector.py`를 고치지 않았다면 `collector.packaged.yaml`의 `S3Key`를 배포된 값(`aws cloudformation get-template --stack-name dodam-collector`로 확인)으로 바꾸고, 새로 올라간 객체는 지운다. 배포 전에 `--no-execute-changeset`으로 바뀌는 리소스를 먼저 본다.
 
 ## 재알림 스택 (dodam-reminder)
 
