@@ -185,6 +185,32 @@ GET /api/children/me/alerts/3             (아이 토큰)
 - 카드 묶음은 지진(`지진`), 비·물(`호우`, `홍수`, `태풍`, `산사태`), 불(`화재`), 더위(`폭염`) 4개다. 그 밖의 재난 종류는 빈 배열이다.
 - 카드 문장과 근거 원문은 [data/action-cards/cards.md](data/action-cards/cards.md)에 있다. 카드를 바꿀 때는 이 파일과 `R__seed_action_cards.sql`을 같이 고친다.
 
+**음성 읽기**
+
+알림 안내 문장을 소리로 읽어 준다. 글을 읽기 어려운 아이를 위한 기능이다.
+
+```
+GET /api/children/me/alerts/3/voice       (아이 토큰)
+→ 200  Content-Type: audio/mpeg, Cache-Control: no-store, 본문은 MP3 바이트
+```
+
+- 읽는 문장은 알림의 `easyMessage`와 같다. 변환이 끝났으면 쉬운 말, `PENDING`이나 `FAILED`면 재난 종류별 기본 문장이다. 알림 단건과 같은 기준(최근 7일, 내 지역)으로 찾는다.
+- 같은 문장은 서버 메모리에 기억해서 다시 합성하지 않는다. 서버를 다시 띄우면 비워진다.
+- 오류는 아래 표와 같다.
+
+| 상태 | `code` | 언제 |
+|---|---|---|
+| `401` | `UNAUTHORIZED` | 토큰이 없거나 토큰의 아이가 없다. |
+| `403` | `FORBIDDEN` | 보호자나 관리자 토큰이다. |
+| `404` | `ALERT_NOT_FOUND` | 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이. |
+| `502` | `VOICE_SYNTHESIS_FAILED` | 음성을 만들지 못했다. |
+| `503` | `VOICE_UNAVAILABLE` | 음성 기능이 꺼져 있다(`VOICE_PROVIDER=none`). |
+
+- 프론트엔드: `<audio src>`에는 `Authorization` 헤더가 붙지 않아서 주소를 바로 꽂을 수 없다. API 클라이언트로 받아 `blob`으로 만든 뒤 `URL.createObjectURL`로 재생한다. `502`나 `503`이면 브라우저 음성(`speechSynthesis`)으로 읽는다. `Accept: audio/mpeg`로 불러도 오류는 JSON(`code`)으로 온다.
+- 로컬: `VOICE_PROVIDER` 기본값은 `none`이라 `503`이다. `fake`는 AWS 없이 짧은 가짜 MP3를 돌려준다. `polly`는 `aws login`으로 로컬 자격 증명을 만들고 `AWS_REGION`을 넣어야 한다. 자격 증명 설정은 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다.
+- 테스트는 설정 파일이 `fake`로 덮어쓴다. 그래도 수동 확인할 때는 셸에 `VOICE_PROVIDER=polly`를 export해 둔 채 테스트를 돌리지 않는다.
+- 문장은 로그에 남기지 않는다.
+
 **아이 응답**
 
 아이는 받은 알림에 "괜찮아요"(`SAFE`)나 "도와줘요"(`HELP`)로 답한다. 위치는 `HELP`에만 붙인다.
@@ -766,6 +792,8 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `DISASTER_SQS_*` | Parameter Store `/dodam/backend/DISASTER_SQS_ENABLED`, `/dodam/backend/DISASTER_SQS_QUEUE_URL` (String). 값 설명은 위 [Spring Boot SQS 수신](#spring-boot-sqs-수신)에 있다. |
 | `AWS_BEDROCK_*` | Parameter Store `/dodam/backend/AWS_BEDROCK_*` (String). 값 설명은 위 [AWS SDK 설정과 로컬 자격 증명](#aws-sdk-설정과-로컬-자격-증명)에 있다. `AWS_REGION`은 systemd 유닛이 `ap-southeast-2`로 주입한다. |
 | `AI_OPENAI_COMPATIBLE_*` | Parameter Store `/dodam/backend/AI_OPENAI_COMPATIBLE_*`. `AI_OPENAI_COMPATIBLE_API_KEY`는 `SecureString`, 나머지는 `String`. 값 설명은 위 [OpenAI 호환 API 설정](#openai-호환-api-설정)에 있다. |
+| `VOICE_PROVIDER` | Parameter Store `/dodam/backend/VOICE_PROVIDER` (String). `none`(기본, 음성 API가 503), `fake`, `polly`. `polly`는 `dodam-voice` 스택을 만든 뒤에 켠다. 값 설명은 위 [음성 읽기](#음성-읽기)에 있다. |
+| `POLLY_VOICE_ID`, `POLLY_ENGINE` | Parameter Store `/dodam/backend/POLLY_VOICE_ID`, `/dodam/backend/POLLY_ENGINE` (String). 기본 `Seoyeon`, `neural`. 안 넣어도 된다. |
 
 `/dodam/backend/` 아래 파라미터 이름이 그대로 환경 변수 이름이 된다. 이름은 대문자, 숫자, `_`만 쓴다. 비밀 값은 `SecureString`, 아닌 값은 `String`으로 만든다.
 
