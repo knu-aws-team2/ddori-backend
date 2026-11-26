@@ -41,6 +41,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/guardians/**").hasRole(Role.GUARDIAN.name())
                         // 아이 API는 아이 토큰만 부른다. 보호자 토큰의 sub(보호자 id)로 아이 정보를 보지 못하게 한다.
                         .requestMatchers("/api/children/**").hasRole(Role.CHILD.name())
+                        // Web Push 구독 API는 아이와 보호자 토큰만 부른다. 관리자 토큰은 403이다.
+                        .requestMatchers("/api/push/**").hasAnyRole(Role.GUARDIAN.name(), Role.CHILD.name())
                         .anyRequest().authenticated())
                 // Authorization: Bearer 헤더의 JWT를 JwtDecoder(JwtConfig)로 검증한다.
                 // 토큰이 잘못되면 기본 처리기 대신 우리 진입점이 ProblemDetail 401로 응답한다.

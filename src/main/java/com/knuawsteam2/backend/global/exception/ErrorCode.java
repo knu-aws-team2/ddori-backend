@@ -27,6 +27,7 @@ public enum ErrorCode {
     QUESTION_GENERATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 문제 생성을 쓸 수 없어요."),
     QA_ANSWER_FAILED(HttpStatus.BAD_GATEWAY, "답을 만들지 못했어요. 잠시 후 다시 물어봐요."),
     QA_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 또또에게 물어볼 수 없어요."),
+    PUSH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 푸시 알림을 쓸 수 없어요."),
     VOICE_SYNTHESIS_FAILED(HttpStatus.BAD_GATEWAY, "지금은 소리로 읽어 줄 수 없어요. 잠시 후 다시 눌러 봐요."),
     VOICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 소리로 읽어 줄 수 없어요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버에서 문제가 생겼어요. 잠시 후 다시 시도해 주세요.");

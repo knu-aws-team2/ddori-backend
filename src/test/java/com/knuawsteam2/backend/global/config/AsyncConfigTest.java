@@ -90,4 +90,14 @@ class AsyncConfigTest {
             executor.shutdown();
         }
     }
+
+    @Test
+    void 푸시_실행기는_별도_스레드풀과_대기열_1000을_쓴다() {
+        ThreadPoolTaskExecutor executor = new AsyncConfig().pushExecutor();
+
+        assertThat(executor.getCorePoolSize()).isEqualTo(2);
+        assertThat(executor.getMaxPoolSize()).isEqualTo(4);
+        assertThat(executor.getQueueCapacity()).isEqualTo(1000);
+        assertThat(executor.getThreadNamePrefix()).isEqualTo("push-");
+    }
 }
