@@ -55,7 +55,7 @@ class VertexQaManualTest {
         RetrievalProperties.Memory memory = new RetrievalProperties.Memory(
                 null,
                 embeddingLocation == null || embeddingLocation.isBlank() ? null : embeddingLocation,
-                null, 3, 0.0, null);
+                null, 3, null, null);
         List<ActionGuideSection> sections = ActionGuideLoader.loadFromClasspath();
         InMemoryKnowledgeBaseRetriever retriever = new InMemoryKnowledgeBaseRetriever(
                 sections,
@@ -87,6 +87,9 @@ class VertexQaManualTest {
             QaEvidenceSelector selector,
             QaAiProperties qaProperties) {
         List<RetrievedChunk> retrieved = retriever.retrieve(question);
+        double topScore = retrieved == null
+                ? 0
+                : retrieved.stream().mapToDouble(RetrievedChunk::score).max().orElse(0);
         List<RetrievedChunk> chunks = retrieved == null
                 ? List.of()
                 : retrieved.stream().filter(c -> c.score() >= qaProperties.minScore()).toList();
@@ -106,7 +109,7 @@ class VertexQaManualTest {
         }
 
         System.out.println("[질문] " + question);
-        System.out.println("  grounded=" + response.grounded() + " reason=" + reason);
+        System.out.println("  topScore=" + topScore + " grounded=" + response.grounded() + " reason=" + reason);
         System.out.println("  answer=" + response.answer());
         for (QaSource source : response.sources()) {
             System.out.println("  출처 " + source.fileName());
