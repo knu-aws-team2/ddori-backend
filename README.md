@@ -447,6 +447,7 @@ data:{"alertId":3,"childId":11,"remindCount":1,"maxRemindCount":2,"remindedAt":"
 1. `global/exception/ErrorCode`에 상태 코드와 메시지를 추가한다.
 2. `BusinessException`을 상속한 예외를 만들어 던진다. (예: `account/DuplicateLoginIdException`)
 3. 예외 처리기(`GlobalExceptionHandler`)는 고치지 않아도 된다.
+4. 응답에 값을 더해야 하면 예외에서 `getProperties()`를 덮어쓴다. 돌려준 값이 ProblemDetail에 그대로 들어간다. (예: `training/InvalidQuestionException`의 `rejections`)
 
 요청 객체나 예외 메시지(`e.getMessage()`)를 로그로 남길 때는 비밀번호 같은 입력값이 들어가지 않는지 확인한다.
 

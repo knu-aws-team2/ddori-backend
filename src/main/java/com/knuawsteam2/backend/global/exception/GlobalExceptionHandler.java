@@ -26,7 +26,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ProblemDetail handleBusinessException(BusinessException e) {
-        return createProblemDetail(e.getErrorCode());
+        ProblemDetail problemDetail = createProblemDetail(e.getErrorCode());
+        e.getProperties().forEach(problemDetail::setProperty);
+        return problemDetail;
     }
 
     // 로그인하지 않고 보호된 주소를 부르면 SecurityConfig의 진입점이 이 처리기로 넘긴다.
