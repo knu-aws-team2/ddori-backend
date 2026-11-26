@@ -178,6 +178,31 @@ class AlertReceivedStreamIntegrationTest {
     }
 
     @Test
+    void 같은_보호자의_연결_두_개_모두_alert_received_를_받는다() throws Exception {
+        MvcResult first = openStream(guardianA);
+        MvcResult second = openStream(guardianA);
+
+        DisasterAlert alert = receive("SN-RECV-9", DAEGU);
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            assertThat(body(first)).contains("event:alert-received").contains(alertIdOf(alert));
+            assertThat(body(second)).contains("event:alert-received").contains(alertIdOf(alert));
+        });
+    }
+
+    @Test
+    void 지역이_없는_아이는_childIds에서_빠진다() throws Exception {
+        childRepository.save(new Child(guardianA, "지역없는아이", null));
+        MvcResult stream = openStream(guardianA);
+
+        DisasterAlert alert = receive("SN-RECV-10", DAEGU);
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(body(stream))
+                .contains(alertIdOf(alert))
+                .contains("\"childIds\":[" + childA.getId() + "]"));
+    }
+
+    @Test
     void 본문에_원문과_아이_이름이_없다() throws Exception {
         MvcResult stream = openStream(guardianA);
 

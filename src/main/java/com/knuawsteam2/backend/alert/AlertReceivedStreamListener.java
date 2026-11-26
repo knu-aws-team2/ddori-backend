@@ -53,8 +53,8 @@ public class AlertReceivedStreamListener {
                 emitters.send(guardianId, EVENT_NAME, new AlertReceivedMessage(
                         alertId, message.disasterType(), message.issuedAt(), childIds.stream().sorted().toList()));
             } catch (Exception e) {
-                log.warn("보호자 스트림 알림 전달 실패 alertId={} guardianId={} cause={}",
-                        alertId, guardianId, e.getClass().getSimpleName());
+                log.warn("보호자 스트림 알림 전달 실패 alertId={} guardianId={} cause={}: {}",
+                        alertId, guardianId, e.getClass().getSimpleName(), e.getMessage());
             }
         });
     }
