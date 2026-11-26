@@ -96,6 +96,7 @@ class ChildTrainingControllerTest {
                 .andExpect(jsonPath("$[0].lessons[0].step").value(1))
                 .andExpect(jsonPath("$[0].lessons[0].status").value("AVAILABLE"))
                 .andExpect(jsonPath("$[0].lessons[0].topic").doesNotExist())
+                .andExpect(jsonPath("$[0].lessons[0].isNew").value(false))
                 .andExpect(jsonPath("$[0].lessons[1].step").value(2))
                 .andExpect(jsonPath("$[0].lessons[1].status").value("LOCKED"))
                 .andExpect(jsonPath("$[1].code").value("WATER"))
@@ -118,6 +119,28 @@ class ChildTrainingControllerTest {
                 .andExpect(jsonPath("$[0].totalLessonCount").value(2))
                 .andExpect(jsonPath("$[0].lessons[0].status").value("COMPLETED"))
                 .andExpect(jsonPath("$[0].lessons[1].status").value("AVAILABLE"));
+    }
+
+    @Test
+    void 섹션을_다_끝낸_뒤_더해진_레슨은_isNew가_true로_나간다() throws Exception {
+        TrainingSection earthquake = sectionRepository.findByCode("EARTHQUAKE").orElseThrow();
+        List<TrainingLesson> lessons = lessonRepository.findAllBySectionIdOrderByStepAsc(earthquake.getId());
+        // 시드 레슨 2개를 끝낸 뒤 관리자가 레슨 3을 더한다.
+        // 시드 레슨의 created_at은 테스트 컨테이너에서 마이그레이션이 돈 시각이라, 완료 시각은 그보다 뒤인 지금으로 둔다.
+        // 레슨 3의 created_at은 완료 기록을 저장한 다음 시각이므로 완료 시각보다 늦다.
+        Instant finishedAt = Instant.now();
+        for (TrainingLesson lesson : lessons) {
+            completionRepository.save(new TrainingLessonCompletion(child, lesson, 10, finishedAt));
+        }
+        lessonRepository.saveAndFlush(new TrainingLesson(earthquake, 3, "학교에서 흔들릴 때", "학교에서 지진이 났을 때"));
+
+        mockMvc.perform(get(SECTIONS_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].lessons[1].status").value("COMPLETED"))
+                .andExpect(jsonPath("$[0].lessons[1].isNew").value(false))
+                .andExpect(jsonPath("$[0].lessons[2].status").value("AVAILABLE"))
+                .andExpect(jsonPath("$[0].lessons[2].isNew").value(true))
+                .andExpect(jsonPath("$[0].lessons[2].new").doesNotExist());
     }
 
     @Test
