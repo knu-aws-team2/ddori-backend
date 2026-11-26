@@ -15,32 +15,29 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
 
-/** 레슨 주제로 근거를 찾고 문제 후보를 만들어 검증한다. 아무것도 저장하지 않는다. 로그에는 개수와 이름만 남긴다. */
+/** 주제로 근거를 찾고 문제 후보를 만들어 검증한다. 아무것도 저장하지 않는다. 로그에는 개수와 이름만 남긴다. */
 @Slf4j
 @Service
 public class QuestionGenerationService {
 
-    private final TrainingLessonRepository lessonRepository;
     private final KnowledgeBaseRetriever retriever;
     private final ObjectProvider<QuestionGenerator> generatorProvider;
     private final QuestionCandidateValidator validator;
     private final QuizAiProperties properties;
 
     public QuestionGenerationService(
-            TrainingLessonRepository lessonRepository,
             KnowledgeBaseRetriever retriever,
             ObjectProvider<QuestionGenerator> generatorProvider,
             QuestionCandidateValidator validator,
             QuizAiProperties properties) {
-        this.lessonRepository = lessonRepository;
         this.retriever = retriever;
         this.generatorProvider = generatorProvider;
         this.validator = validator;
         this.properties = properties;
     }
 
-    // 생성에 수십 초 걸리므로 트랜잭션을 잡지 않는다. 레슨은 한 번 읽기만 한다.
-    public QuestionCandidateResponse generate(Long lessonId, QuestionCandidateRequest request) {
+    // 생성에 수십 초 걸리므로 트랜잭션을 잡지 않는다. DB는 쓰지 않는다. 레슨은 관리자가 후보를 검수한 뒤 저장할 때 만든다.
+    public QuestionCandidateResponse generate(QuestionCandidateRequest request) {
         long start = System.nanoTime();
         QuestionCounts counts = request.toCounts();
         checkCounts(counts);
@@ -48,14 +45,13 @@ public class QuestionGenerationService {
         if (generator == null) {
             throw new QuestionGenerationUnavailableException();
         }
-        TrainingLesson lesson = lessonRepository.findWithSectionById(lessonId)
-                .orElseThrow(LessonNotFoundException::new);
+        String topic = request.topic().strip();
 
         List<RetrievedChunk> chunks;
         try {
-            chunks = retriever.retrieve(lesson.getTopic());
+            chunks = retriever.retrieve(topic);
         } catch (KnowledgeBaseRetrievalException e) {
-            logFailure(lessonId, "retriever", e);
+            logFailure("retriever", e);
             throw new QuestionGenerationFailedException(e);
         }
         if (chunks == null || chunks.isEmpty()) {
@@ -64,9 +60,9 @@ public class QuestionGenerationService {
 
         List<GeneratedQuestion> generated;
         try {
-            generated = generator.generate(lesson.getTopic(), counts, chunks);
+            generated = generator.generate(topic, counts, chunks);
         } catch (QuestionGenerationFailedException e) {
-            logFailure(lessonId, generator.name(), e);
+            logFailure(generator.name(), e);
             throw e;
         }
         List<QuestionCandidate> candidates = new ArrayList<>();
@@ -92,11 +88,11 @@ public class QuestionGenerationService {
             acceptedByType.merge(type, 1, Integer::sum);
         }
 
-        log.info("훈련 문제 후보 생성 lessonId={} requested={} generated={} accepted={} rejected={} generator={} elapsedMs={}",
-                lessonId, counts.total(), generated.size(), candidates.size(), rejections.size(),
+        log.info("훈련 문제 후보 생성 requested={} generated={} accepted={} rejected={} generator={} elapsedMs={}",
+                counts.total(), generated.size(), candidates.size(), rejections.size(),
                 generator.name(), (System.nanoTime() - start) / 1_000_000);
         return new QuestionCandidateResponse(
-                lessonId, lesson.getTopic(), counts.total(), generated.size(), rejections.size(), candidates, rejections);
+                topic, counts.total(), generated.size(), rejections.size(), candidates, rejections);
     }
 
     /**
@@ -104,7 +100,7 @@ public class QuestionGenerationService {
      * 메시지는 우리가 정한 고정 문구(VertexAiException, KnowledgeBaseRetrievalException)만 쓴다.
      * AWS 예외 메시지에는 요청 값이 섞일 수 있어서, 서비스 오류는 오류 코드와 상태 코드만, 그 밖의 SDK 오류는 종류만 남긴다.
      */
-    private static void logFailure(Long lessonId, String generatorName, Throwable failure) {
+    private static void logFailure(String generatorName, Throwable failure) {
         Throwable root = failure;
         while (root.getCause() != null && root.getCause() != root) {
             root = root.getCause();
@@ -117,7 +113,7 @@ public class QuestionGenerationService {
                 && root.getMessage() != null) {
             summary += ": " + root.getMessage();
         }
-        log.warn("훈련 문제 후보 생성 실패 lessonId={} generator={} cause={}", lessonId, generatorName, summary);
+        log.warn("훈련 문제 후보 생성 실패 generator={} cause={}", generatorName, summary);
     }
 
     private void checkCounts(QuestionCounts counts) {
