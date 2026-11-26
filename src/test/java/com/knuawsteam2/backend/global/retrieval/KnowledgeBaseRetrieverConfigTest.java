@@ -2,6 +2,7 @@ package com.knuawsteam2.backend.global.retrieval;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.knuawsteam2.backend.global.ai.VertexAiConfig;
 import com.knuawsteam2.backend.global.aws.AwsConfig;
 import com.knuawsteam2.backend.global.aws.BedrockClientConfig;
 import com.knuawsteam2.backend.global.aws.BedrockKnowledgeBaseRetriever;
@@ -15,7 +16,8 @@ class KnowledgeBaseRetrieverConfigTest {
     };
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(AwsConfig.class, BedrockClientConfig.class, KnowledgeBaseRetrieverConfig.class);
+            .withUserConfiguration(
+                    AwsConfig.class, BedrockClientConfig.class, VertexAiConfig.class, KnowledgeBaseRetrieverConfig.class);
 
     @Test
     void provider가_없거나_fake면_Fake_검색기를_쓴다() {
@@ -59,6 +61,30 @@ class KnowledgeBaseRetrieverConfigTest {
             assertThat(context).hasSingleBean(KnowledgeBaseRetriever.class);
             assertThat(context.getBean(KnowledgeBaseRetriever.class)).isInstanceOf(FakeKnowledgeBaseRetriever.class);
         });
+    }
+
+    @Test
+    void provider가_memory이고_AI_PROVIDER가_vertex면_메모리_검색기와_색인_준비를_등록하고_호출은_하지_않는다() {
+        runner.withPropertyValues("ai.retrieval.provider=memory", "ai.provider=vertex", "ai.vertex.project-id=p")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(KnowledgeBaseRetriever.class))
+                            .isInstanceOf(InMemoryKnowledgeBaseRetriever.class);
+                    assertThat(context).hasSingleBean(RetrievalWarmUp.class);
+                });
+    }
+
+    @Test
+    void provider가_memory인데_AI_PROVIDER가_fake면_서버가_뜨지_않는다() {
+        runner.withPropertyValues("ai.retrieval.provider=memory", "ai.provider=fake").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasStackTraceContaining("AI_PROVIDER=vertex");
+        });
+    }
+
+    @Test
+    void provider가_fake면_색인_준비를_등록하지_않는다() {
+        runner.run(context -> assertThat(context).doesNotHaveBean(RetrievalWarmUp.class));
     }
 
     @Test

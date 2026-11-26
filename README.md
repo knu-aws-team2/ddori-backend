@@ -450,12 +450,21 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 |---|---|---|---|
 | `AWS_REGION` | `aws.region` | 없음 | 공통 AWS 리전(시드니는 `ap-southeast-2`). 비우면 `~/.aws/config` 기본 리전이나 EC2 메타데이터 등 AWS SDK 기본 리전 체인을 따른다. |
 | `AI_RETRIEVAL_PROVIDER` | `ai.retrieval.provider` | `fake` | 훈련 문제 근거 검색기. `bedrock`, `memory`, `fake` 중 하나이고, 오타면 서버가 뜨지 않는다. `bedrock`은 `AWS_BEDROCK_ENABLED=true`와 `KNOWLEDGE_BASE_ID`가 필요하다. 배포 서버에서 Bedrock을 쓰려면 Parameter Store `/dodam/backend/AI_RETRIEVAL_PROVIDER=bedrock`을 넣어야 하고, 넣지 않으면 `fake`다. |
+| `AI_RETRIEVAL_PROVIDER=memory` | `ai.retrieval.provider` | `fake` | AWS 없이 행동요령 원문을 Vertex 임베딩으로 검색한다. `AI_PROVIDER=vertex`가 필요하고 아니면 서버가 뜨지 않는다. 서버가 뜬 뒤 백그라운드에서 원문 24조각을 임베딩하고, 실패해도 서버는 뜨며 1분 뒤 다시 시도한다. 색인이 끝나기 전에는 검색이 실패한다. |
+| `AI_RETRIEVAL_EMBEDDING_MODEL` | `ai.retrieval.memory.embedding-model` | `gemini-embedding-001` | `memory`가 쓰는 임베딩 모델. |
+| `AI_RETRIEVAL_EMBEDDING_LOCATION` | `ai.retrieval.memory.embedding-location` | 없음 | 임베딩 호출 위치. 비우면 `AI_VERTEX_LOCATION`을 따른다. |
+| `AI_RETRIEVAL_EMBEDDING_DIMENSIONS` | `ai.retrieval.memory.dimensions` | `768` | 임베딩 차원 수. 1 이상. |
+| `AI_RETRIEVAL_MAX_RESULTS` | `ai.retrieval.memory.max-results` | `3` | 질문마다 돌려주는 조각 수. 1 이상. |
+| `AI_RETRIEVAL_MIN_SCORE` | `ai.retrieval.memory.min-score` | `0.6` | 이 점수 미만 조각은 버린다. 0 이상 1 이하. |
+| `AI_RETRIEVAL_RETRY_INTERVAL` | `ai.retrieval.memory.retry-interval` | `1m` | 색인에 실패했을 때 다시 시도하기까지의 간격. 0보다 커야 한다. |
 | `AWS_BEDROCK_ENABLED` | `aws.bedrock.enabled` | `false` | `true`면 Knowledge Bases 검색용 `BedrockAgentRuntimeClient` 빈을 등록한다. 켰는데 `KNOWLEDGE_BASE_ID`나 리전을 찾을 수 없으면 서버가 뜨지 않는다. |
 | `KNOWLEDGE_BASE_ID` | `aws.bedrock.knowledge-base-id` | 없음 | 검색(`Retrieve`)에 쓰는 지식 베이스 ID. 서버는 `infra/ai.yaml`이 만든 Parameter Store `/dodam/backend/KNOWLEDGE_BASE_ID`를 같은 이름의 환경변수로 받는다. 기능마다 따로 받지 않고 `AwsBedrockProperties.knowledgeBaseId()`를 쓴다. |
 | `GUARDRAIL_ID` | `aws.bedrock.guardrail-id` | 없음 | 쉬운 말 변환 결과를 검사하는 Guardrail ID. 비어 있으면 Guardrail 검사를 건너뛴다. 검사는 `AWS_BEDROCK_ENABLED=true`일 때만 하고, 꺼져 있는데 ID가 있으면 서버가 뜰 때 경고를 남긴다. 서버는 `infra/ai.yaml`이 만든 Parameter Store `/dodam/backend/GUARDRAIL_ID`로 받는다. 기준은 [infra/README.md](infra/README.md#guardrail-기준). |
 | `GUARDRAIL_VERSION` | `aws.bedrock.guardrail-version` | 없음 | 검사에 쓰는 Guardrail 버전. Parameter Store `/dodam/backend/GUARDRAIL_VERSION`. |
 | `AWS_BEDROCK_ATTEMPT_TIMEOUT` | `aws.bedrock.attempt-timeout` | `10s` | HTTP 요청 한 번의 제한 시간(`apiCallAttemptTimeout`). 0보다 커야 한다. |
 | `AWS_BEDROCK_TOTAL_TIMEOUT` | `aws.bedrock.total-timeout` | `25s` | 재시도까지 포함한 전체 제한 시간(`apiCallTimeout`). `attempt-timeout` 이상이어야 하고, 크게 잡을수록 재시도가 들어갈 시간이 남는다. |
+
+`memory` 검색기의 실제 품질은 수동 테스트로 확인한다. Vertex를 실제로 호출해 비용이 들므로, `AI_VERTEX_CREDENTIALS_BASE64`와 `AI_VERTEX_PROJECT_ID`를 셸에 둔 채 `gradlew.bat test --tests "*.VertexRetrievalManualTest"`로 따로 돌린다. 두 값이 없으면 건너뛴다.
 
 ## Vertex AI 설정
 

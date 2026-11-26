@@ -1,10 +1,13 @@
 package com.knuawsteam2.backend.global.retrieval;
 
+import com.knuawsteam2.backend.global.ai.VertexAiClient;
 import com.knuawsteam2.backend.global.aws.AwsBedrockProperties;
 import com.knuawsteam2.backend.global.aws.BedrockKnowledgeBaseRetriever;
+import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,7 +33,8 @@ public class KnowledgeBaseRetrieverConfig {
             RetrievalProperties properties,
             ActionGuideCatalog catalog,
             ObjectProvider<BedrockAgentRuntimeClient> bedrockClient,
-            ObjectProvider<AwsBedrockProperties> bedrockProperties) {
+            ObjectProvider<AwsBedrockProperties> bedrockProperties,
+            ObjectProvider<VertexAiClient> vertexClient) {
         return switch (properties.provider()) {
             case "bedrock" -> {
                 BedrockAgentRuntimeClient client = bedrockClient.getIfAvailable();
@@ -41,10 +45,28 @@ public class KnowledgeBaseRetrieverConfig {
                 }
                 yield new BedrockKnowledgeBaseRetriever(client, bedrock.knowledgeBaseId(), catalog);
             }
-            default -> {
+            case "memory" -> {
+                VertexAiClient client = vertexClient.getIfAvailable();
+                if (client == null) {
+                    throw new IllegalStateException("ai.retrieval.provider=memory이면 AI_PROVIDER=vertex가 필요하다.");
+                }
+                yield new InMemoryKnowledgeBaseRetriever(
+                        catalog.sections(),
+                        new VertexTextEmbedder(client, properties.memory()),
+                        properties.memory(),
+                        Clock.systemUTC());
+            }
+            case "fake" -> {
                 log.warn("AI_RETRIEVAL_PROVIDER가 fake라 Knowledge Base 대신 고정 근거(fake://)를 쓴다.");
                 yield new FakeKnowledgeBaseRetriever();
             }
+            default -> throw new IllegalStateException("지원하지 않는 ai.retrieval.provider: " + properties.provider());
         };
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "ai.retrieval", name = "provider", havingValue = "memory")
+    RetrievalWarmUp retrievalWarmUp(KnowledgeBaseRetriever retriever) {
+        return new RetrievalWarmUp((InMemoryKnowledgeBaseRetriever) retriever);
     }
 }
