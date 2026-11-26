@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "관리자 훈련 문제", description = "행동요령 근거로 훈련 문제 후보 만들기")
+@Tag(name = "관리자 훈련 문제", description = "행동요령 근거로 훈련 문제 후보를 만들고, 검수한 레슨과 문제를 저장한다")
 @RestController
 @RequestMapping("/api/admin/training")
 @RequiredArgsConstructor
