@@ -153,8 +153,8 @@ def test_Guardrail_파라미터_이름은_기능별이다(ai_template):
     assert names["/dodam/backend/EASY_MESSAGE_GUARDRAIL_VERSION"] == {"Fn::GetAtt": ["EasyMessageGuardrailVersion", "Version"]}
     assert names["/dodam/backend/QA_GUARDRAIL_ID"] == {"Fn::GetAtt": ["QaGuardrail", "GuardrailId"]}
     assert names["/dodam/backend/QA_GUARDRAIL_VERSION"] == {"Fn::GetAtt": ["QaGuardrailVersion", "Version"]}
-    assert "/dodam/backend/GUARDRAIL_ID" not in names
-    assert "/dodam/backend/GUARDRAIL_VERSION" not in names
+    assert names["/dodam/backend/GUARDRAIL_ID"] == {"Fn::GetAtt": ["EasyMessageGuardrail", "GuardrailId"]}
+    assert names["/dodam/backend/GUARDRAIL_VERSION"] == {"Fn::GetAtt": ["EasyMessageGuardrailVersion", "Version"]}
 
 
 def test_앱_서버는_두_Guardrail과_프로필에_ApplyGuardrail을_할_수_있다(ai_template):
