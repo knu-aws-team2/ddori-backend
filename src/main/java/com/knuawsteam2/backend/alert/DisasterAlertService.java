@@ -1,5 +1,6 @@
 package com.knuawsteam2.backend.alert;
 
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -49,6 +50,11 @@ public class DisasterAlertService {
         disasterAlertRepository.findById(alertId).ifPresentOrElse(
                 DisasterAlert::failConversion,
                 () -> log.warn("변환 실패를 기록할 알림이 없다. alertId={}", alertId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<DisasterAlert> listRecentMockAlerts() {
+        return disasterAlertRepository.findTop20BySerialNumberStartingWithOrderByIssuedAtDescIdDesc("MOCK-");
     }
 
     /**

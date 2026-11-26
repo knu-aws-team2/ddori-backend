@@ -6,10 +6,12 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,6 +24,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class MockDisasterMessageController {
 
     private final DisasterAlertService disasterAlertService;
+
+    @Operation(
+            summary = "최근 모의 재난문자 목록 조회",
+            description = """
+                    일련번호가 MOCK-으로 시작하는 최근 모의 재난문자 최대 20건을 최신순으로 돌려준다.
+                    쉬운 말 변환 상태(PENDING, DONE, FAILED)와 변환된 쉬운 말, 단어 풀이를 함께 확인할 수 있다.
+                    관리자 토큰이 필요하다. 토큰이 없으면 401, 관리자가 아닌 토큰(보호자, 아이)이면 403을 돌려준다.""")
+    @GetMapping
+    public List<MockDisasterMessageItemResponse> listMockMessages() {
+        return disasterAlertService.listRecentMockAlerts().stream()
+                .map(MockDisasterMessageItemResponse::from)
+                .toList();
+    }
 
     @Operation(
             summary = "모의 재난문자 발생",
