@@ -336,7 +336,7 @@ PR 머지 → `dodam-ai` 스택 배포 → 앱 서비스 재시작 순서로 한
 
 `dodam-ai` 스택은 PR을 머지한 뒤에만 배포한다. 머지 전에 배포하면 `/dodam/backend/GUARDRAIL_ID`, `GUARDRAIL_VERSION`이 지워진다. 그 상태에서 옛 코드가 다시 시작되면(예: 다른 PR 머지로 자동 배포) 이 PR을 머지하기 전까지 쉬운 말 Guardrail 검사가 꺼진다.
 
-되돌리기: Q&A Guardrail이 정상 답을 막으면 QA 파라미터 없이 스택을 다시 배포하거나 `/dodam/backend/QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION`을 지우고 앱을 재시작한다. QA ID가 없으면 앱이 Q&A 검사를 건너뛴다. Parameter Store는 빈 값을 둘 수 없어서 "빈 값으로 바꾸기"는 쓸 수 없다.
+되돌리기: Q&A Guardrail이 정상 답을 막으면 `/dodam/backend/QA_GUARDRAIL_ID`, `QA_GUARDRAIL_VERSION`을 지우고 앱을 재시작한다. 이 스택을 다시 배포하면 두 파라미터가 다시 생기므로, 계속 끄려면 템플릿에서 `QaGuardrailIdParameter`, `QaGuardrailVersionParameter`를 뺀 뒤 배포한다. QA ID가 없으면 앱이 Q&A 검사를 건너뛴다. Parameter Store는 빈 값을 둘 수 없어서 "빈 값으로 바꾸기"는 쓸 수 없다.
 
 ## 배포 스택 (dodam-deploy)
 

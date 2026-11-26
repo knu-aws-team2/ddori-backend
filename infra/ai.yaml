@@ -201,7 +201,6 @@ Resources:
 
   # ── Q&A 답변 Guardrail (#39) ───────────────────────────
   # Q&A 답을 근거 문서에 비춰 검사한다. 근거에 없는 내용(GROUNDING)을 막고, 관련성 검사(RELEVANCE)는 쓰지 않는다(한국어 실측에서 바른 답을 막음).
-  #
   # 아이에게 맞지 않는 표현을 거른다. 쉬운 말 Guardrail과 기준이 달라 따로 둔다.
   # 기준과 정한 이유는 infra/README.md의 "Guardrail 기준" 절에 있다. 값을 바꾸면 그 절도 같이 고친다.
   QaGuardrail:
