@@ -120,4 +120,33 @@ class AdminLessonServiceTest {
         assertThat(last.step()).isEqualTo(created.step());
         assertThat(last.topic()).isEqualTo("엘리베이터에 있을 때");
     }
+
+    @Test
+    void 섹션별_추천_주제를_돌려주고_이미_쓴_주제는_used_true로_표시한다() {
+        List<AdminTopicSuggestionResponse> before = service.getTopicSuggestions(earthquakeId());
+        assertThat(before).isNotEmpty();
+        assertThat(before).filteredOn(s -> s.topic().equals("지진 - 엘리베이터에 있을 경우"))
+                .singleElement()
+                .satisfies(s -> {
+                    assertThat(s.sourceId()).isEqualTo("earthquake.md");
+                    assertThat(s.used()).isFalse();
+                });
+
+        // 추천 주제 그대로(띄어쓰기 차이 포함) 저장한 경우와 원문 소제목만으로 저장한 경우 모두 used=true
+        service.create(new AdminLessonCreateRequest(
+                earthquakeId(), "엘리베이터 대피", "지진 -  엘리베이터에있을경우", fourQuestions()));
+        service.create(new AdminLessonCreateRequest(
+                earthquakeId(), "학교 대피", "학교에 있을 경우", fourQuestions()));
+
+        List<AdminTopicSuggestionResponse> after = service.getTopicSuggestions(earthquakeId());
+        assertThat(after).filteredOn(AdminTopicSuggestionResponse::used)
+                .extracting(AdminTopicSuggestionResponse::topic)
+                .containsExactlyInAnyOrder("지진 - 엘리베이터에 있을 경우", "지진 - 학교에 있을 경우");
+    }
+
+    @Test
+    void 추천_주제_조회도_없는_섹션이면_SectionNotFoundException() {
+        assertThatThrownBy(() -> service.getTopicSuggestions(999_999L))
+                .isInstanceOf(SectionNotFoundException.class);
+    }
 }

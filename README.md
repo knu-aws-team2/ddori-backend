@@ -116,6 +116,8 @@ Authorization: Bearer eyJ...
 
 `GET /api/admin/training/sections`는 관리자 화면에서 레슨을 넣을 섹션을 고르고, 이미 있는 레슨과 주제를 볼 때 쓴다. 섹션(`id`, `code`, `title`, `disasterGroup`, `displayOrder`)마다 레슨 목록(`id`, `step`, `title`, `topic`)을 `step` 순서로 준다. 아이 진행 상태는 없다.
 
+`GET /api/admin/training/sections/{sectionId}/topic-suggestions`는 섹션에 연결된 행동요령 원문의 소제목 중 아이 훈련에 맞는 추천 주제를 `[{"topic", "sourceId", "used"}]` 목록으로 돌려준다. AI를 부르지 않고 서버가 들고 있는 원문 목록에서 바로 응답하며, 이미 이 섹션의 레슨 주제로 쓴 항목은 공백 차이를 무시하고 비교해 `used: true`로 표시한다. 없는 섹션은 `404`(`SECTION_NOT_FOUND`)다.
+
 `POST /api/admin/training/lessons`(`{"sectionId", "title", "topic", "questions"}`)는 검수를 끝낸 레슨과 문제 4개를 한 번에 저장하고 `201`을 돌려준다. 문제 4개를 다 갖춘 레슨만 생기므로, 문제가 없는 레슨이 아이 학습 경로에 보이지 않는다. `questions`의 항목은 후보 응답과 같은 이름(`type`, `question`, `options`, `answer`, `explanation`, `sourceId`, `sourceQuote`)을 쓴다.
 
 - 레슨은 섹션의 마지막 단계 다음(`step` = 마지막 단계 + 1)에 붙고, 저장하면 바로 아이에게 보인다. 같은 섹션에 동시에 저장해도 섹션 행을 잠가서 단계가 겹치지 않는다.

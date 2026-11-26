@@ -152,4 +152,40 @@ class AdminTrainingLessonControllerTest {
                     .andExpect(jsonPath("$.errors[0].field").value("title"));
         }
     }
+
+    @Test
+    void 관리자는_섹션별_추천_주제를_받고_저장하면_used가_true가_된다() throws Exception {
+        String token = adminToken();
+        String url = "/api/admin/training/sections/" + earthquakeId() + "/topic-suggestions";
+
+        mockMvc.perform(get(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].topic").value("지진으로 흔들릴 때는?"))
+                .andExpect(jsonPath("$[0].sourceId").value("earthquake.md"))
+                .andExpect(jsonPath("$[0].used").value(false));
+
+        call(new AdminLessonCreateRequest(
+                earthquakeId(), "지진으로 흔들릴 때", "지진으로 흔들릴 때는?", AdminLessonFixtures.fourQuestions()))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].used").value(true));
+    }
+
+    @Test
+    void 추천_주제_조회_없는_섹션이면_404_권한이_없으면_401과_403() throws Exception {
+        mockMvc.perform(get("/api/admin/training/sections/999999/topic-suggestions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SECTION_NOT_FOUND"));
+
+        String url = "/api/admin/training/sections/" + earthquakeId() + "/topic-suggestions";
+        mockMvc.perform(get(url))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get(url)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtIssuer.issueAccessToken(1L, Role.GUARDIAN)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
 }
