@@ -338,6 +338,7 @@ POST /api/children/me/qa   (아이 토큰)
 - `quotes`는 검색된 공식 원문 그대로의 문장이다. 한 번에 최대 3개, 한 개당 120자 이하이고, 같은 출처는 최대 2개다. 아이가 쓴 글이 아니라 공식 문서의 문장이므로 UI 문구 규칙(중간점과 em-dash 금지)에서 예외다.
 - 오류는 빈 질문이나 200자 초과가 `400`(`INVALID_INPUT`), 깨진 JSON이 `400`(`INVALID_REQUEST_BODY`), 토큰이 없거나 토큰의 아이가 없으면 `401`(`UNAUTHORIZED`), 보호자나 관리자 토큰이면 `403`(`FORBIDDEN`), 검색이나 생성이 실패하면 `502`(`QA_ANSWER_FAILED`), 생성기가 없으면 `503`(`QA_UNAVAILABLE`)이다.
 - 질문, 답, 인용은 로그에 남기지 않는다. 생성에 몇 초 걸릴 수 있다.
+- Q&A 근거는 `AI_RETRIEVAL_PROVIDER` 검색기를 쓴다. 기본값(`fake`)이면 지진 고정 근거만 있어서 다른 재난 질문은 근거 없음이 된다.
 
 **프론트엔드에서 지킬 것**
 
@@ -468,7 +469,7 @@ Bedrock 클라이언트는 Knowledge Bases 검색(`Retrieve`)용 `BedrockAgentRu
 | 환경변수 | 설정 | 기본값 | 설명 |
 |---|---|---|---|
 | `AWS_REGION` | `aws.region` | 없음 | 공통 AWS 리전(시드니는 `ap-southeast-2`). 비우면 `~/.aws/config` 기본 리전이나 EC2 메타데이터 등 AWS SDK 기본 리전 체인을 따른다. |
-| `AI_RETRIEVAL_PROVIDER` | `ai.retrieval.provider` | (비어 있음) | 훈련 문제 근거 검색기. 비워 두면 `AWS_BEDROCK_ENABLED=true`일 때 `bedrock`, 아니면 `fake`다. 적으면 그 값이 항상 이긴다. 그래서 Bedrock을 켜고 `fake`를 적으면 일부러 `fake`를 쓴다. 값은 `bedrock`, `memory`, `fake` 중 하나이고, 오타면 서버가 뜨지 않는다. `bedrock`은 `AWS_BEDROCK_ENABLED=true`와 `KNOWLEDGE_BASE_ID`가 필요하다. |
+| `AI_RETRIEVAL_PROVIDER` | `ai.retrieval.provider` | (비어 있음) | 근거 검색기(훈련 문제, Q&A). 비워 두면 `AWS_BEDROCK_ENABLED=true`일 때 `bedrock`, 아니면 `fake`다. 적으면 그 값이 항상 이긴다. 그래서 Bedrock을 켜고 `fake`를 적으면 일부러 `fake`를 쓴다. 값은 `bedrock`, `memory`, `fake` 중 하나이고, 오타면 서버가 뜨지 않는다. `bedrock`은 `AWS_BEDROCK_ENABLED=true`와 `KNOWLEDGE_BASE_ID`가 필요하다. |
 | `AI_RETRIEVAL_PROVIDER=memory` | `ai.retrieval.provider` | (비어 있음) | AWS 없이 행동요령 원문을 Vertex 임베딩으로 검색한다. `AI_PROVIDER=vertex`가 필요하고 아니면 서버가 뜨지 않는다. 서버가 뜬 뒤 백그라운드에서 원문 24조각을 임베딩하고, 실패해도 서버는 뜬다. 첫 색인이 진행 중일 때 검색은 색인이 끝나길 기다린 뒤 결과를 돌려준다. 색인에 실패하면 `retry-interval`이 지날 때까지 검색이 실패하고, 자동 재시도는 없다. 간격이 지난 뒤 처음 들어온 검색이 그 요청에서 색인을 다시 만든다. |
 | `AI_RETRIEVAL_EMBEDDING_MODEL` | `ai.retrieval.memory.embedding-model` | `gemini-embedding-001` | `memory`가 쓰는 임베딩 모델. |
 | `AI_RETRIEVAL_EMBEDDING_LOCATION` | `ai.retrieval.memory.embedding-location` | 없음 | 임베딩 호출 위치. 비우면 `AI_VERTEX_LOCATION`을 따른다. |
