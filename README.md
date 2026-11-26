@@ -365,7 +365,7 @@ POST /api/children/me/qa   (아이 토큰)
 - 근거를 찾지 못하거나 검증을 통과하지 못하면 `200`에 `grounded: false`, 고정 안내 문장(`answer`), 빈 `sources`(`[]`)를 돌려준다. 이것은 오류가 아니다. 프론트엔드는 `grounded`로 분기한다.
 - `quotes`는 검색된 공식 원문 그대로의 문장이다. 한 번에 최대 3개, 한 개당 120자 이하이고, 같은 출처는 최대 2개다. 아이가 쓴 글이 아니라 공식 문서의 문장이므로 UI 문구 규칙(중간점과 em-dash 금지)에서 예외다.
 - 오류는 빈 질문이나 200자 초과가 `400`(`INVALID_INPUT`), 깨진 JSON이 `400`(`INVALID_REQUEST_BODY`), 토큰이 없거나 토큰의 아이가 없으면 `401`(`UNAUTHORIZED`), 보호자나 관리자 토큰이면 `403`(`FORBIDDEN`), 검색이나 생성이 실패하면 `502`(`QA_ANSWER_FAILED`), 생성기가 없으면 `503`(`QA_UNAVAILABLE`)이다.
-- 근거와 맞지 않는 답은 Q&A 전용 Guardrail(`QA_GUARDRAIL_ID`가 있을 때)이 막아 근거 없음(`200`, `grounded: false`)으로 답한다. 검사를 못 하면 `502`(`QA_ANSWER_FAILED`)다.
+- 근거와 맞지 않는 답은 Q&A 전용 Guardrail(`QA_GUARDRAIL_ID`가 있을 때)이 막아 근거 없음(`200`, `grounded: false`)으로 답한다. 검사를 못 하면 `502`(`QA_ANSWER_FAILED`)다. 답 모델이 안전 이유로 답을 거절한 경우에도 `502`가 아니라 근거 없음(`200`, `grounded: false`)으로 답한다.
 - 질문, 답, 인용은 로그에 남기지 않는다. 생성에 몇 초 걸릴 수 있다.
 - Q&A 근거는 `AI_RETRIEVAL_PROVIDER` 검색기를 쓴다. 기본값(`fake`)이면 지진 고정 근거만 있어서 다른 재난 질문은 근거 없음이 된다.
 
@@ -539,7 +539,7 @@ Bedrock 검색 품질은 수동 테스트로 확인한다. 실제 Knowledge Base
 | `AI_QUIZ_MAX_TOTAL_QUESTIONS` | `ai.quiz.max-total-questions` | `6` | 한 번에 요청할 수 있는 전체 최대 문제 수. |
 | `AI_QA_MODEL` | `ai.qa.model` | `gemini-3.5-flash-lite` | 아이 질문 답변(Q&A) 모델. |
 | `AI_QA_THINKING_LEVEL` | `ai.qa.thinking-level` | `minimal` | Q&A 추론 수준. 모델마다 받는 값이 다르다. |
-| `AI_QA_MIN_SCORE` | `ai.qa.min-score` | `0.5` | 이 점수 미만 근거 조각은 답에 쓰지 않는다. 0 이상 1 이하. |
+| `AI_QA_MIN_SCORE` | `ai.qa.min-score` | `0.5` | 이 점수 미만 근거 조각은 답에 쓰지 않는다. 0 이상 1 이하. Bedrock KB에서 잰 값(#86)이다. 재난 질문의 1위 점수는 0.68~0.93(엘리베이터 0.93, 연기 0.83, 비 0.68, 더위 0.72, 밖으로 나가도 되나 0.92)이었다. 상관없는 질문도 0.62~0.99(급식 0.62, 숙제 0.64, 공룡 0.88, 좋아하는 색 0.99)가 나와 점수로는 가르지 못한다. 상관없는 질문은 답 모델의 근거 판단과 Q&A Guardrail 근거 검사가 거른다. |
 
 ### 로컬에서 키 넣기
 

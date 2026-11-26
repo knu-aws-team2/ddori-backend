@@ -118,10 +118,10 @@ def test_Q_A_Guardrail은_Standard_등급이고_APAC_프로필을_쓴다(ai_temp
     assert props["BlockedOutputsMessaging"] == "Blocked by the qa guardrail."
 
 
-def test_Q_A_Guardrail은_근거_0_7_관련성_0_5를_본다(ai_template):
+def test_Q_A_Guardrail은_근거_0_7만_보고_관련성_검사는_없다(ai_template):
     guardrail = resources(ai_template)["QaGuardrail"]
 
-    assert grounding_filters(guardrail) == {"GROUNDING": 0.7, "RELEVANCE": 0.5}
+    assert grounding_filters(guardrail) == {"GROUNDING": 0.7}
 
 
 def test_Q_A_Guardrail의_유해_내용_필터는_출력만_HIGH다(ai_template):

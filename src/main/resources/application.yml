@@ -81,7 +81,8 @@ aws:
     # infra/ai.yaml 이 만든 Parameter Store /dodam/backend/KNOWLEDGE_BASE_ID 를 서버가 같은 이름의 환경변수로 넘긴다.
     knowledge-base-id: ${KNOWLEDGE_BASE_ID:}
     # 기능별 Guardrail. 비어 있는 기능은 검사를 건너뛴다. ID가 있으면 버전도 필요하다.
-    # easy-message 는 옛 이름 GUARDRAIL_ID, GUARDRAIL_VERSION 도 읽는다. 운영 Parameter Store 가 아직 옛 이름이다.
+    # easy-message 는 옛 이름 GUARDRAIL_ID, GUARDRAIL_VERSION 도 대체값으로 읽는다.
+    # 스택 재배포 전 서버는 옛 이름만 가지고 있어서 이 대체값이 필요하고, 재배포 뒤에는 새 이름을 쓴다.
     guardrails:
       easy-message:
         id: ${EASY_MESSAGE_GUARDRAIL_ID:${GUARDRAIL_ID:}}

@@ -200,14 +200,15 @@ Resources:
       Description: Published version of the easy message guardrail
 
   # ── Q&A 답변 Guardrail (#39) ───────────────────────────
-  # Q&A 답을 근거 문서와 질문에 비춰 검사한다. 근거에 없는 내용(GROUNDING)과 질문과 상관없는 답(RELEVANCE)을 막고,
+  # Q&A 답을 근거 문서에 비춰 검사한다. 근거에 없는 내용(GROUNDING)을 막고, 관련성 검사(RELEVANCE)는 쓰지 않는다(한국어 실측에서 바른 답을 막음).
+  #
   # 아이에게 맞지 않는 표현을 거른다. 쉬운 말 Guardrail과 기준이 달라 따로 둔다.
   # 기준과 정한 이유는 infra/README.md의 "Guardrail 기준" 절에 있다. 값을 바꾸면 그 절도 같이 고친다.
   QaGuardrail:
     Type: AWS::Bedrock::Guardrail
     Properties:
       Name: dodam-qa
-      Description: Checks child-friendly Q&A answers against the retrieved action guide passages and the question
+      Description: Checks child-friendly Q&A answers against the retrieved action guide passages
       BlockedInputMessaging: Blocked by the qa guardrail.
       BlockedOutputsMessaging: Blocked by the qa guardrail.
       CrossRegionConfig:
@@ -229,8 +230,6 @@ Resources:
         FiltersConfig:
           - Type: GROUNDING
             Threshold: 0.7
-          - Type: RELEVANCE
-            Threshold: 0.5
 
   # 위 정책을 바꾸면 Description도 꼭 바꾼다. 그래야 새 버전이 만들어지고 QA_GUARDRAIL_VERSION이 바뀐다.
   # Description은 기준 요약이다. 기준을 바꿀 때 같이 고친다.
@@ -240,7 +239,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       GuardrailIdentifier: !GetAtt QaGuardrail.GuardrailId
-      Description: 'Q&A answer check: grounding 0.7, relevance 0.5, output harm filters HIGH'
+      Description: 'Q&A answer check: grounding 0.7, output harm filters HIGH'
 
   QaGuardrailIdParameter:
     Type: AWS::SSM::Parameter
