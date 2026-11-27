@@ -14,7 +14,7 @@ class AlertVoicePropertiesTest {
 
         assertThat(properties.provider()).isEqualTo("none");
         assertThat(properties.voiceId()).isEqualTo("Seoyeon");
-        assertThat(properties.engine()).isEqualTo("neural");
+        assertThat(properties.engine()).isEqualTo("generative");
         assertThat(properties.attemptTimeout()).isEqualTo(Duration.ofSeconds(5));
         assertThat(properties.totalTimeout()).isEqualTo(Duration.ofSeconds(10));
         assertThat(properties.cacheSize()).isEqualTo(200);

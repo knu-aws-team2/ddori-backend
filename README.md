@@ -867,7 +867,7 @@ SQS 연동은 Spring Cloud AWS 대신 AWS SDK v2(`software.amazon.awssdk:sqs`)�
 | `AI_OPENAI_COMPATIBLE_*` | Parameter Store `/dodam/backend/AI_OPENAI_COMPATIBLE_*`. `AI_OPENAI_COMPATIBLE_API_KEY`는 `SecureString`, 나머지는 `String`. 값 설명은 위 [OpenAI 호환 API 설정](#openai-호환-api-설정)에 있다. |
 | `VAPID_*` | Parameter Store `/dodam/backend/VAPID_PUBLIC_KEY`(String), `/dodam/backend/VAPID_PRIVATE_KEY`(SecureString), `/dodam/backend/VAPID_SUBJECT`(String). 셋 다 없으면 Web Push만 꺼진다. 값 설명은 위 [Web Push 알림](#web-push-알림)에 있다. |
 | `VOICE_PROVIDER` | Parameter Store `/dodam/backend/VOICE_PROVIDER` (String). `none`(기본, 음성 API가 503), `fake`, `polly`. `polly`는 `dodam-voice` 스택을 만든 뒤에 켠다. 값 설명은 위 [음성 읽기](#음성-읽기)에 있다. |
-| `POLLY_VOICE_ID`, `POLLY_ENGINE` | Parameter Store `/dodam/backend/POLLY_VOICE_ID`, `/dodam/backend/POLLY_ENGINE` (String). 기본 `Seoyeon`, `neural`. 안 넣어도 된다. |
+| `POLLY_VOICE_ID`, `POLLY_ENGINE` | Parameter Store `/dodam/backend/POLLY_VOICE_ID`, `/dodam/backend/POLLY_ENGINE` (String). 기본 `Seoyeon`, `generative`. 안 넣어도 된다. |
 
 `/dodam/backend/` 아래 파라미터 이름이 그대로 환경 변수 이름이 된다. 이름은 대문자, 숫자, `_`만 쓴다. 비밀 값은 `SecureString`, 아닌 값은 `String`으로 만든다.
 

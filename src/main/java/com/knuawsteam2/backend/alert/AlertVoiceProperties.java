@@ -24,7 +24,7 @@ public record AlertVoiceProperties(
     public AlertVoiceProperties {
         provider = provider == null || provider.isBlank() ? "none" : provider.trim().toLowerCase(Locale.ROOT);
         voiceId = voiceId == null || voiceId.isBlank() ? "Seoyeon" : voiceId.trim();
-        engine = engine == null || engine.isBlank() ? "neural" : engine.trim().toLowerCase(Locale.ROOT);
+        engine = engine == null || engine.isBlank() ? "generative" : engine.trim().toLowerCase(Locale.ROOT);
         if (attemptTimeout == null) {
             attemptTimeout = Duration.ofSeconds(5);
         }
