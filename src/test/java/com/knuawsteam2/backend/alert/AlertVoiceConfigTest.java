@@ -57,7 +57,7 @@ class AlertVoiceConfigTest {
                     PollyClient client = context.getBean(PollyClient.class);
                     assertThat(client.serviceClientConfiguration().region()).isEqualTo(Region.AP_SOUTHEAST_2);
                     assertThat(context.getBean(VoiceSynthesizer.class).cacheKeyPrefix())
-                            .isEqualTo("polly:Seoyeon:neural");
+                            .isEqualTo("polly:Seoyeon:generative");
                 });
     }
 
