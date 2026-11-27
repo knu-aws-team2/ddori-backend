@@ -27,4 +27,14 @@ class OpenApiConfigTest {
                 .andExpect(jsonPath("$.servers.length()").value(1))
                 .andExpect(jsonPath("$.servers[0].url").value("/"));
     }
+
+    @Test
+    void 아이와_보호자_대피소_API의_operationId를_구분한다() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/children/me/shelters'].get.operationId")
+                        .value("getShelters"))
+                .andExpect(jsonPath("$.paths['/api/guardians/me/children/{childId}/shelters'].get.operationId")
+                        .value("getSheltersForGuardian"));
+    }
 }

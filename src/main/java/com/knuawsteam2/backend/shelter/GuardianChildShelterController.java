@@ -27,7 +27,7 @@ public class GuardianChildShelterController {
                     지역이 없거나 데이터가 없는 지역의 아이는 빈 배열이다. 거리 계산과 가까운 순 정렬은 프론트엔드가 기기 안에서 한다.
                     내 아이가 아니거나 없는 아이면 404(CHILD_NOT_FOUND), 토큰이 없거나 토큰의 보호자가 없으면 401(UNAUTHORIZED), 아이나 관리자 토큰이면 403(FORBIDDEN)이다.""")
     @GetMapping
-    public List<ShelterResponse> getShelters(@AuthenticationPrincipal Jwt jwt, @PathVariable Long childId) {
+    public List<ShelterResponse> getSheltersForGuardian(@AuthenticationPrincipal Jwt jwt, @PathVariable Long childId) {
         return childShelterService.getSheltersForGuardian(JwtSubjects.userId(jwt), childId);
     }
 }
