@@ -18,7 +18,7 @@ AWS 리소스를 만드는 CloudFormation 템플릿을 둔다. CloudFormation을
 | `dodam-db` | `db.yaml` | RDS for PostgreSQL, DB 비밀(Secrets Manager), `/dodam/backend/DB_URL` 파라미터, EC2 역할의 DB 읽기 권한 | [#52](https://github.com/knu-aws-team2/backend/issues/52) | 배포됨 (2026-11-24) |
 | `dodam-deploy` | `deploy.yaml` | 배포 파일 버킷, GitHub OIDC 공급자, GitHub Actions 배포 역할, SSM 배포 문서 `dodam-deploy-backend`, EC2 역할의 배포 파일 읽기 권한 | [#53](https://github.com/knu-aws-team2/backend/issues/53) | 배포됨 (2026-11-24) |
 | `dodam-reminder` | `reminder.yaml` | 재알림 타이머 SQS 큐와 DLQ, Scheduler 역할, EC2 역할의 일정 만들기와 큐 수신 권한 | [#97](https://github.com/knu-aws-team2/ddori-backend/issues/97) | 배포됨 (2026-11-26) |
-| `dodam-voice` | `voice.yaml` | EC2 역할의 Polly 음성 합성 권한 | [#10](https://github.com/knu-aws-team2/ddori-backend/issues/10) | 배포 전 |
+| `dodam-voice` | `voice.yaml` | EC2 역할의 Polly 음성 합성 권한 | [#10](https://github.com/knu-aws-team2/ddori-backend/issues/10) | 배포됨 (2026-11-27) |
 
 ### 앱 서버 스택 배포 순서
 
