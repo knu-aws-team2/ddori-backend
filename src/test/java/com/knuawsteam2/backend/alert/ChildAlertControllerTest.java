@@ -12,6 +12,7 @@ import com.knuawsteam2.backend.account.Guardian;
 import com.knuawsteam2.backend.account.GuardianRepository;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -38,6 +39,9 @@ class ChildAlertControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Autowired
     JwtIssuer jwtIssuer;
@@ -68,8 +72,21 @@ class ChildAlertControllerTest {
     @BeforeEach
     void setUp() {
         guardian = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
-        child = childRepository.save(new Child(guardian, "김아이", DAEGU_BUKGU));
+        child = registeredChild("김아이", DAEGU_BUKGU, Instant.now().minus(Duration.ofDays(10)));
         childToken = jwtIssuer.issueAccessToken(child.getId(), Role.CHILD);
+    }
+
+    Child registeredChild(String name, String region, Instant createdAt) {
+        Child saved = childRepository.save(
+                new Child(guardianRepository.getReferenceById(guardian.getId()), name, region));
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE child SET created_at = :createdAt WHERE id = :id")
+                .setParameter("createdAt", createdAt)
+                .setParameter("id", saved.getId())
+                .executeUpdate();
+        entityManager.clear();
+        guardian = guardianRepository.findById(guardian.getId()).orElseThrow();
+        return childRepository.findById(saved.getId()).orElseThrow();
     }
 
     DisasterAlert pending(String region, String type, Instant issuedAt) {
@@ -424,5 +441,30 @@ class ChildAlertControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.remindCount").value(0))
                 .andExpect(jsonPath("$.lastRemindedAt").value(nullValue()));
+    }
+
+    @Test
+    void 아이_등록_이전에_발송된_알림은_목록과_단건에서_제외된다() throws Exception {
+        Instant registeredAt = Instant.now().minus(Duration.ofMinutes(10)).truncatedTo(ChronoUnit.MICROS);
+        Child newlyRegistered = registeredChild("신규아이", DAEGU_BUKGU, registeredAt);
+        String token = jwtIssuer.issueAccessToken(newlyRegistered.getId(), Role.CHILD);
+
+        DisasterAlert before = pending(DAEGU_BUKGU, "지진", registeredAt.minus(Duration.ofMinutes(30)));
+        DisasterAlert atSameTime = pending(DAEGU_BUKGU, "호우", registeredAt);
+        DisasterAlert after = pending(DAEGU_BUKGU, "태풍", registeredAt.plus(Duration.ofMinutes(5)));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(after.getId()))
+                .andExpect(jsonPath("$[1].id").value(atSameTime.getId()));
+
+        mockMvc.perform(get(LIST + "/" + before.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ALERT_NOT_FOUND"));
+
+        mockMvc.perform(get(LIST + "/" + atSameTime.getId()).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(atSameTime.getId()));
     }
 }

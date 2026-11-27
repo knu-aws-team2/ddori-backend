@@ -7,6 +7,8 @@ import com.knuawsteam2.backend.account.Child;
 import com.knuawsteam2.backend.account.ChildRepository;
 import com.knuawsteam2.backend.account.Guardian;
 import com.knuawsteam2.backend.account.GuardianRepository;
+import jakarta.persistence.EntityManager;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -43,6 +45,9 @@ class AlertReminderServiceTest {
 
     @Autowired
     AlertReminderService alertReminderService;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Autowired
     ApplicationEvents events;
@@ -94,6 +99,34 @@ class AlertReminderServiceTest {
         Long alertId = disasterAlertService.receive(message("rem-4")).alert().getId();
 
         assertThat(alertReminderRepository.existsByAlertId(alertId)).isFalse();
+    }
+
+    @Test
+    void 알림_발송_시각보다_늦게_등록된_아이는_재알림_대상에서_빠진다() {
+        Guardian guardian = guardianRepository.save(new Guardian("remind-g5", "encoded-password", "김보호"));
+        Instant issuedAt = Instant.now().minus(Duration.ofMinutes(10)).truncatedTo(ChronoUnit.MICROS);
+        Child registeredBefore = registeredChild(guardian, "먼저등록", "대구광역시 북구", issuedAt.minus(Duration.ofMinutes(20)));
+        Child registeredAtSame = registeredChild(guardian, "동시등록", "대구광역시 북구", issuedAt);
+        registeredChild(guardian, "나중등록", "대구광역시 북구", issuedAt.plus(Duration.ofMinutes(5)));
+
+        Long alertId = disasterAlertService.receive(message("rem-late", issuedAt)).alert().getId();
+
+        Set<Long> childIds = alertReminderRepository.findAllByAlertId(alertId).stream()
+                .map(r -> r.getChild().getId())
+                .collect(Collectors.toSet());
+        assertThat(childIds).containsExactlyInAnyOrder(registeredBefore.getId(), registeredAtSame.getId());
+    }
+
+    private Child registeredChild(Guardian guardian, String name, String region, Instant createdAt) {
+        Child saved = childRepository.save(
+                new Child(guardianRepository.getReferenceById(guardian.getId()), name, region));
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE child SET created_at = :createdAt WHERE id = :id")
+                .setParameter("createdAt", createdAt)
+                .setParameter("id", saved.getId())
+                .executeUpdate();
+        entityManager.clear();
+        return childRepository.findById(saved.getId()).orElseThrow();
     }
 
     private static final Instant T1 = Instant.parse("2026-11-25T03:10:00Z");
@@ -202,12 +235,16 @@ class AlertReminderServiceTest {
     }
 
     private DisasterMessage message(String serialNumber) {
+        return message(serialNumber, Instant.now());
+    }
+
+    private DisasterMessage message(String serialNumber, Instant issuedAt) {
         return new DisasterMessage(
                 serialNumber,
                 "[행정안전부] 대구 북구 지진 발생.",
                 "대구광역시 북구",
                 "긴급재난",
                 "지진",
-                Instant.parse("2026-11-20T01:15:00Z"));
+                issuedAt);
     }
 }

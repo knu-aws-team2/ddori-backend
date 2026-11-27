@@ -147,8 +147,12 @@ class AlertPushIntegrationTest {
     }
 
     private DisasterAlert receive(String serial, String region) {
+        return receive(serial, region, Instant.now());
+    }
+
+    private DisasterAlert receive(String serial, String region, Instant issuedAt) {
         return disasterAlertService.receive(new DisasterMessage(
-                serial, "원문 재난문자 비밀내용", region, "긴급재난", "지진", Instant.parse("2026-11-26T05:46:00Z"))).alert();
+                serial, "원문 재난문자 비밀내용", region, "긴급재난", "지진", issuedAt)).alert();
     }
 
     @Test
@@ -389,5 +393,19 @@ class AlertPushIntegrationTest {
         pushSubscriptionService.deleteExpired(stale);
 
         assertThat(pushSubscriptionRepository.findByEndpoint(endpoint)).isPresent();
+    }
+
+    @Test
+    void 아이_등록_이전에_발송된_알림이_뒤늦게_들어오면_푸시가_가지_않는다() {
+        subscribeChild(childA, "https://push.example/child-a");
+        subscribeGuardian(guardianA, "https://push.example/guardian-a");
+
+        DisasterAlert oldAlert = receive("SN-PUSH-OLD", DAEGU, Instant.now().minus(Duration.ofMinutes(30)));
+        DisasterAlert freshAlert = receive("SN-PUSH-NEW", DAEGU, Instant.now());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(sentPushes).hasSize(2));
+        assertThat(sentPushes).allSatisfy(sent -> assertThat(sent.payloadJson())
+                .contains("\"alertId\":" + freshAlert.getId())
+                .doesNotContain("\"alertId\":" + oldAlert.getId()));
     }
 }

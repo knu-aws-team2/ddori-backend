@@ -23,7 +23,7 @@ public class AlertReminderService {
     private final ApplicationEventPublisher eventPublisher;
 
     /**
-     * 알림 지역에 해당하는 아이마다 대상 줄을 만든다. 알림을 저장하는 트랜잭션 안에서 부른다.
+     * 알림 지역에 해당하고 알림 발송 시각 이전에 등록된 아이마다 대상 줄을 만든다. 알림을 저장하는 트랜잭션 안에서 부른다.
      *
      * @return 만든 줄 수
      */
@@ -31,6 +31,7 @@ public class AlertReminderService {
     public int createTargets(DisasterAlert alert) {
         List<AlertReminder> targets = childRepository.findAllByRegionNameIsNotNull().stream()
                 .filter(child -> RegionMatcher.matches(alert.getRegionName(), child.getRegionName()))
+                .filter(child -> ChildAlertService.isIssuedOnOrAfterRegistration(alert, child))
                 .map(child -> new AlertReminder(alert, child))
                 .toList();
         alertReminderRepository.saveAll(targets);

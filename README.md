@@ -165,8 +165,8 @@ GET /api/children/me/alerts               (아이 토큰)
         "remindCount": 1, "lastRemindedAt": "2026-11-25T03:20:00.123456Z"}]
 ```
 
-- `/api/children/me/alerts`는 최근 7일 안에 온 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. 지역이 없는 옛 아이는 빈 목록이다.
-- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 목록과 같이 최근 7일 안에 온 알림만 볼 수 있다. 목록과 같은 필드에 `myReply`(내가 남긴 응답, 없으면 `null`)와 `actionCards`(따라 하기 행동 카드)가 더해진다. 목록에는 둘 다 없다. 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
+- `/api/children/me/alerts`는 최근 7일 안에 아이 등록 이후로 발송된(`issuedAt >= max(현재 - 7일, child.createdAt)`) 알림 중 아이 지역에 해당하는 것을 최신순으로 최대 20건 돌려준다. 지역이 없는 옛 아이는 빈 목록이다.
+- `/api/children/me/alerts/{alertId}`는 한 건을 돌려준다. 목록과 같이 최근 7일 안에 아이 등록 이후로 발송된 알림만 볼 수 있다. 목록과 같은 필드에 `myReply`(내가 남긴 응답, 없으면 `null`)와 `actionCards`(따라 하기 행동 카드)가 더해진다. 목록에는 둘 다 없다. 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 아이 등록 이전에 발송된 알림, 지역이 없는 아이는 `404`(`code`: `ALERT_NOT_FOUND`)이다.
 - `remindCount`는 이 아이가 받은 재알림 횟수, `lastRemindedAt`은 마지막 재알림 시각이다. 재알림 대상 줄이 없으면 `0`과 `null`이다. 목록과 단건 모두 있다. 아이 앱은 `lastRemindedAt`이 전에 본 값보다 늦으면 알림을 다시 띄운다.
 - 수신 규칙: 알림의 수신 지역을 쉼표로 나눠 띄어쓰기 단위로 앞부분이 같으면 받는다. `전체`와 옛 시도 이름 별칭도 받는다.
 - 쉬운 말 변환이 끝나기 전(`PENDING`)이나 실패(`FAILED`)면 `easyMessage`에 재난 종류별 기본 문장을 넣고 `terms`는 빈 배열이다.
@@ -194,7 +194,7 @@ GET /api/children/me/alerts/3/voice       (아이 토큰)
 → 200  Content-Type: audio/mpeg, Cache-Control: no-store, 본문은 MP3 바이트
 ```
 
-- 읽는 문장은 알림의 `easyMessage`와 같다. 변환이 끝났으면 쉬운 말, `PENDING`이나 `FAILED`면 재난 종류별 기본 문장이다. 알림 단건과 같은 기준(최근 7일, 내 지역)으로 찾는다.
+- 읽는 문장은 알림의 `easyMessage`와 같다. 변환이 끝났으면 쉬운 말, `PENDING`이나 `FAILED`면 재난 종류별 기본 문장이다. 알림 단건과 같은 기준(최근 7일, 아이 등록 이후 발송, 내 지역)으로 찾는다.
 - 같은 문장은 서버 메모리에 기억해서 다시 합성하지 않는다. 서버를 다시 띄우면 비워진다.
 - 오류는 아래 표와 같다.
 
@@ -202,7 +202,7 @@ GET /api/children/me/alerts/3/voice       (아이 토큰)
 |---|---|---|
 | `401` | `UNAUTHORIZED` | 토큰이 없거나 토큰의 아이가 없다. |
 | `403` | `FORBIDDEN` | 보호자나 관리자 토큰이다. |
-| `404` | `ALERT_NOT_FOUND` | 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이. |
+| `404` | `ALERT_NOT_FOUND` | 없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 아이 등록 이전에 발송된 알림, 지역이 없는 아이. |
 | `502` | `VOICE_SYNTHESIS_FAILED` | 음성을 만들지 못했다. |
 | `503` | `VOICE_UNAVAILABLE` | 음성 기능이 꺼져 있다(`VOICE_PROVIDER=none`). |
 
@@ -228,7 +228,7 @@ PUT /api/children/me/alerts/3/reply       (아이 토큰)
 - 위치는 `HELP`에만 붙일 수 있다. `SAFE`에 위치를 보내면 `400`(`code`: `LOCATION_NOT_ALLOWED`)이다.
 - `HELP`를 위치 없이 다시 보내면 이전 위치가 남는다. `SAFE`로 바꾸면 위치가 지워진다.
 - 같은 값을 다시 보내도 안전하다. `respondedAt`은 바뀌지 않는다.
-- 응답할 수 있는 알림은 목록과 같이 최근 7일 안에 온 것이다(`issuedAt` 기준). 7일이 지난 알림에 보내면 저장하지 않고 `404`(`code`: `ALERT_NOT_FOUND`)이다. 이미 남긴 응답도 바꿀 수 없다.
+- 응답할 수 있는 알림은 목록과 같이 최근 7일 안에 아이 등록 이후로 발송된 것이다(`issuedAt` 기준). 7일이 지났거나 아이 등록 이전에 발송된 알림에 보내면 저장하지 않고 `404`(`code`: `ALERT_NOT_FOUND`)이다. 이미 남긴 응답도 바꿀 수 없다.
 - 없는 알림, 내 지역이 아닌 알림, 지역이 없는 아이도 `404`(`code`: `ALERT_NOT_FOUND`)이다.
 
 **아이 훈련 학습 경로**
@@ -424,10 +424,10 @@ GET /api/guardians/me/alerts       (보호자 토큰)
 ]
 ```
 
-- 최근 7일 안에 온 알림 중, 내 아이 가운데 한 명이라도 지역이 맞는 알림을 최신순으로 최대 20건 돌려준다.
-- `children`에는 그 알림 지역에 맞는 내 아이만 아이 id 오름차순으로 담긴다. 지역이 없는 아이는 빠진다.
+- 최근 7일 안에 아이 등록 이후로 발송된 알림 중, 내 아이 가운데 한 명이라도 지역이 맞는 알림을 최신순으로 최대 20건 돌려준다.
+- `children`에는 그 알림 지역에 맞고 알림 발송 시각 이전에 등록된 내 아이만 아이 id 오름차순으로 담긴다. 지역이 없는 아이와 알림 발송 뒤에 등록된 아이는 빠진다.
 - `reply`는 아이가 알림에 남긴 응답이다(아이의 `PUT` 응답과 같은 모양). 아직 응답하지 않았으면 `null`이다.
-- `remindCount`는 재알림 횟수, `noResponseSince`는 처음 응답 없음으로 올라간 시각(첫 재알림 시각), `lastRemindedAt`은 마지막 재알림 시각이다. 한 번만 재알림했으면 `noResponseSince`와 `lastRemindedAt`이 같다. 재알림 전이거나 재알림 대상 줄이 없는 아이(알림 뒤에 등록한 아이 등)는 `0`, `null`, `null`이다. 아이가 응답한 뒤에도 그때까지의 값은 그대로 나온다.
+- `remindCount`는 재알림 횟수, `noResponseSince`는 처음 응답 없음으로 올라간 시각(첫 재알림 시각), `lastRemindedAt`은 마지막 재알림 시각이다. 한 번만 재알림했으면 `noResponseSince`와 `lastRemindedAt`이 같다. 재알림 전이거나 재알림 대상 줄이 없는 아이는 `0`, `null`, `null`이다. 아이가 응답한 뒤에도 그때까지의 값은 그대로 나온다.
 - 아이 상태 판정: `reply`가 있으면 응답, `reply`가 `null`이고 `noResponseSince`가 있으면 응답 없음, 둘 다 `null`이면 응답 전이다.
 - 아이가 없거나 해당하는 알림이 없으면 빈 배열이다.
 - 토큰이 없거나 토큰의 보호자가 없으면 `401`(`code`: `UNAUTHORIZED`), 아이 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
