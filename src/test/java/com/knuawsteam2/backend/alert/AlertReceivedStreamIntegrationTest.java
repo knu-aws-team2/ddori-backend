@@ -14,6 +14,7 @@ import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
 import com.knuawsteam2.backend.guardian.GuardianEventEmitters;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
@@ -71,11 +72,20 @@ class AlertReceivedStreamIntegrationTest {
     Guardian guardianB;
     Child childA;
 
+    static final Instant ISSUED_AT = Instant.parse("2026-11-26T05:46:00Z");
+    static final Instant REGISTERED_BEFORE = ISSUED_AT.minus(Duration.ofHours(1));
+
     @BeforeEach
     void setUp() {
         guardianA = guardianRepository.save(new Guardian("recvstream-a", "encoded-password", "김보호"));
         guardianB = guardianRepository.save(new Guardian("recvstream-b", "encoded-password", "이보호"));
-        childA = childRepository.save(new Child(guardianA, "김아이", DAEGU));
+        childA = childRegisteredAt(guardianA, "김아이", DAEGU, REGISTERED_BEFORE);
+    }
+
+    Child childRegisteredAt(Guardian owner, String name, String region, Instant createdAt) {
+        Child saved = childRepository.save(new Child(owner, name, region));
+        jdbcTemplate.update("UPDATE child SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), saved.getId());
+        return childRepository.findById(saved.getId()).orElseThrow();
     }
 
     @AfterEach
@@ -103,8 +113,12 @@ class AlertReceivedStreamIntegrationTest {
     }
 
     DisasterAlert receive(String serial, String region) {
+        return receive(serial, region, ISSUED_AT);
+    }
+
+    DisasterAlert receive(String serial, String region, Instant issuedAt) {
         return disasterAlertService.receive(new DisasterMessage(
-                serial, "원문 재난문자", region, "긴급재난", "지진", Instant.parse("2026-11-26T05:46:00Z"))).alert();
+                serial, "원문 재난문자", region, "긴급재난", "지진", issuedAt)).alert();
     }
 
     static String alertIdOf(DisasterAlert alert) {
@@ -128,7 +142,7 @@ class AlertReceivedStreamIntegrationTest {
 
     @Test
     void 한_보호자의_아이_둘이_대상이면_이벤트_하나에_둘_다_들어간다() throws Exception {
-        Child sibling = childRepository.save(new Child(guardianA, "김동생", DAEGU));
+        Child sibling = childRegisteredAt(guardianA, "김동생", DAEGU, REGISTERED_BEFORE);
         MvcResult stream = openStream(guardianA);
 
         receive("SN-RECV-2", DAEGU);
@@ -140,7 +154,7 @@ class AlertReceivedStreamIntegrationTest {
 
     @Test
     void 지역이_맞지_않는_아이의_보호자에게는_오지_않는다() throws Exception {
-        Child seoulChild = childRepository.save(new Child(guardianB, "이아이", SEOUL));
+        Child seoulChild = childRegisteredAt(guardianB, "이아이", SEOUL, REGISTERED_BEFORE);
         MvcResult streamB = openStream(guardianB);
 
         DisasterAlert daegu = receive("SN-RECV-3", DAEGU);
@@ -214,5 +228,19 @@ class AlertReceivedStreamIntegrationTest {
                 .doesNotContain("원문 재난문자")
                 .doesNotContain("김아이")
                 .doesNotContain(DAEGU);
+    }
+
+    @Test
+    void 아이_등록_이전에_발송된_알림이_뒤늦게_들어오면_alert_received가_오지_않는다() throws Exception {
+        Child newlyRegistered = childRegisteredAt(guardianB, "신규아이", SEOUL, ISSUED_AT.plus(Duration.ofMinutes(5)));
+        MvcResult streamB = openStream(guardianB);
+
+        DisasterAlert oldAlert = receive("SN-RECV-OLD", SEOUL, ISSUED_AT);
+        DisasterAlert freshAlert = receive("SN-RECV-NEW", SEOUL, ISSUED_AT.plus(Duration.ofMinutes(10)));
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(body(streamB))
+                .contains(alertIdOf(freshAlert))
+                .contains("\"childIds\":[" + newlyRegistered.getId() + "]"));
+        assertThat(body(streamB)).doesNotContain(alertIdOf(oldAlert));
     }
 }

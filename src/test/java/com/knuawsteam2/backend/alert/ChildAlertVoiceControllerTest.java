@@ -13,6 +13,7 @@ import com.knuawsteam2.backend.account.Guardian;
 import com.knuawsteam2.backend.account.GuardianRepository;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +39,9 @@ class ChildAlertVoiceControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Autowired
     JwtIssuer jwtIssuer;
@@ -66,8 +70,21 @@ class ChildAlertVoiceControllerTest {
         fake.reset();
         easy = "위에서 물건이 떨어질 수 있어요. " + SEQ.incrementAndGet();
         guardian = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
-        child = childRepository.save(new Child(guardian, "김아이", DAEGU_BUKGU));
+        child = registeredChild("김아이", DAEGU_BUKGU, Instant.now().minus(Duration.ofDays(10)));
         childToken = jwtIssuer.issueAccessToken(child.getId(), Role.CHILD);
+    }
+
+    Child registeredChild(String name, String region, Instant createdAt) {
+        Child saved = childRepository.save(
+                new Child(guardianRepository.getReferenceById(guardian.getId()), name, region));
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE child SET created_at = :createdAt WHERE id = :id")
+                .setParameter("createdAt", createdAt)
+                .setParameter("id", saved.getId())
+                .executeUpdate();
+        entityManager.clear();
+        guardian = guardianRepository.findById(guardian.getId()).orElseThrow();
+        return childRepository.findById(saved.getId()).orElseThrow();
     }
 
     DisasterAlert alert(String region, String type, Instant issuedAt) {
@@ -159,6 +176,19 @@ class ChildAlertVoiceControllerTest {
         DisasterAlert a = done(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofDays(8)));
 
         mockMvc.perform(get(url(a)).header(HttpHeaders.AUTHORIZATION, "Bearer " + childToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ALERT_NOT_FOUND"));
+
+        assertThat(fake.calls()).isZero();
+    }
+
+    @Test
+    void 아이_등록_이전에_발송된_알림은_404이고_합성하지_않는다() throws Exception {
+        Child newlyRegistered = childRepository.save(new Child(guardian, "신규아이", DAEGU_BUKGU));
+        String token = jwtIssuer.issueAccessToken(newlyRegistered.getId(), Role.CHILD);
+        DisasterAlert a = done(DAEGU_BUKGU, "지진", Instant.now().minus(Duration.ofMinutes(30)));
+
+        mockMvc.perform(get(url(a)).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ALERT_NOT_FOUND"));
 

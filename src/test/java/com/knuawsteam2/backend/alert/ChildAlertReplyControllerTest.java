@@ -16,6 +16,7 @@ import com.knuawsteam2.backend.global.security.Role;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,12 +73,26 @@ class ChildAlertReplyControllerTest {
     @BeforeEach
     void setUp() {
         guardian = guardianRepository.save(new Guardian("parent01", "encoded-password", "김보호"));
-        childA = childRepository.save(new Child(guardian, "김아이", DAEGU_BUKGU));
-        childB = childRepository.save(new Child(guardian, "이아이", DAEGU_BUKGU));
+        Instant tenDaysAgo = Instant.now().minus(Duration.ofDays(10));
+        childA = registeredChild("김아이", DAEGU_BUKGU, tenDaysAgo);
+        childB = registeredChild("이아이", DAEGU_BUKGU, tenDaysAgo);
         tokenA = jwtIssuer.issueAccessToken(childA.getId(), Role.CHILD);
         tokenB = jwtIssuer.issueAccessToken(childB.getId(), Role.CHILD);
         alert = newAlert(DAEGU_BUKGU);
         busanAlert = newAlert("부산광역시 북구");
+    }
+
+    Child registeredChild(String name, String region, Instant createdAt) {
+        Child saved = childRepository.save(
+                new Child(guardianRepository.getReferenceById(guardian.getId()), name, region));
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE child SET created_at = :createdAt WHERE id = :id")
+                .setParameter("createdAt", createdAt)
+                .setParameter("id", saved.getId())
+                .executeUpdate();
+        entityManager.clear();
+        guardian = guardianRepository.findById(guardian.getId()).orElseThrow();
+        return childRepository.findById(saved.getId()).orElseThrow();
     }
 
     DisasterAlert newAlert(String region) {
@@ -196,6 +211,31 @@ class ChildAlertReplyControllerTest {
         DisasterAlert recent = newAlert(DAEGU_BUKGU, Instant.now().minus(Duration.ofDays(7).minusMinutes(1)));
 
         reply(tokenA, recent.getId(), "{\"status\":\"SAFE\"}")
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void 아이_등록_이전에_발송된_알림에_응답하면_404_ALERT_NOT_FOUND이고_저장하지_않는다() throws Exception {
+        Instant registeredAt = Instant.now().minus(Duration.ofMinutes(10)).truncatedTo(ChronoUnit.MICROS);
+        Child newlyRegistered = registeredChild("신규아이", DAEGU_BUKGU, registeredAt);
+        String token = jwtIssuer.issueAccessToken(newlyRegistered.getId(), Role.CHILD);
+        DisasterAlert before = newAlert(DAEGU_BUKGU, registeredAt.minus(Duration.ofMinutes(30)));
+
+        reply(token, before.getId(), "{\"status\":\"SAFE\"}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ALERT_NOT_FOUND"));
+
+        assertThat(alertReplyRepository.findByChildIdAndAlertId(newlyRegistered.getId(), before.getId())).isEmpty();
+    }
+
+    @Test
+    void 아이_등록_시각과_같은_시각에_발송된_알림에는_응답할_수_있다() throws Exception {
+        Instant registeredAt = Instant.now().minus(Duration.ofMinutes(10)).truncatedTo(ChronoUnit.MICROS);
+        Child newlyRegistered = registeredChild("동시각아이", DAEGU_BUKGU, registeredAt);
+        String token = jwtIssuer.issueAccessToken(newlyRegistered.getId(), Role.CHILD);
+        DisasterAlert atSameTime = newAlert(DAEGU_BUKGU, registeredAt);
+
+        reply(token, atSameTime.getId(), "{\"status\":\"SAFE\"}")
                 .andExpect(status().isOk());
     }
 

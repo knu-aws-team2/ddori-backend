@@ -25,7 +25,8 @@ public class GuardianAlertService {
     private final AlertReminderRepository alertReminderRepository;
 
     /**
-     * 최근 7일 안에 온 알림 중 내 아이 지역에 해당하는 것을 최신순으로 최대 20건, 알림마다 지역이 맞는 내 아이들의 응답과 함께 돌려준다.
+     * 최근 7일 안에 아이 등록 이후로 발송된 알림 중 내 아이 지역에 해당하는 것을 최신순으로 최대 20건,
+     * 알림마다 대상이 되는 내 아이들의 응답과 함께 돌려준다.
      */
     public List<GuardianAlertResponse> getAlerts(Long guardianId) {
         if (!guardianRepository.existsById(guardianId)) {
@@ -38,11 +39,15 @@ public class GuardianAlertService {
             return List.of();
         }
 
-        Instant since = Instant.now().minus(ChildAlertService.RECENT_PERIOD);
+        Instant recentSince = Instant.now().minus(ChildAlertService.RECENT_PERIOD);
+        Instant earliestSince = children.stream()
+                .map(child -> ChildAlertService.receivedSince(child, recentSince))
+                .min(Instant::compareTo)
+                .orElse(recentSince);
         List<DisasterAlert> alerts =
-                disasterAlertRepository.findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(since).stream()
+                disasterAlertRepository.findAllByIssuedAtGreaterThanEqualOrderByIssuedAtDescIdDesc(earliestSince).stream()
                         .filter(alert -> children.stream()
-                                .anyMatch(child -> RegionMatcher.matches(alert.getRegionName(), child.getRegionName())))
+                                .anyMatch(child -> ChildAlertService.isReceivedBy(alert, child, recentSince)))
                         .limit(ChildAlertService.MAX_ALERTS)
                         .toList();
         if (alerts.isEmpty()) {
@@ -73,7 +78,7 @@ public class GuardianAlertService {
                         alert.getIssuedAt(),
                         alert.getMessage(),
                         children.stream()
-                                .filter(child -> RegionMatcher.matches(alert.getRegionName(), child.getRegionName()))
+                                .filter(child -> ChildAlertService.isReceivedBy(alert, child, recentSince))
                                 .map(child -> childReply(
                                         child, replies.get(key(alert.getId(), child.getId())),
                                         reminders.get(key(alert.getId(), child.getId()))))

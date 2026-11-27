@@ -34,7 +34,7 @@ public class ChildAlertVoiceController {
                     알림 한 건의 안내 문장을 읽는 MP3 음성을 돌려준다. 아이 토큰이 필요하다.
                     읽는 문장은 알림 화면의 easyMessage 와 같다. 변환이 끝났으면 쉬운 말, 아직이거나 실패했으면 재난 종류별 기본 문장이다.
                     <audio src> 에는 Authorization 헤더가 붙지 않는다. API 클라이언트로 받아서 blob 으로 재생한다.
-                    없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 지역이 없는 아이는 404(ALERT_NOT_FOUND)이다.
+                    없는 알림, 내 지역이 아닌 알림, 7일이 지난 알림, 아이 등록 이전에 발송된 알림, 지역이 없는 아이는 404(ALERT_NOT_FOUND)이다.
                     토큰이 없거나 토큰의 아이가 없으면 401(UNAUTHORIZED), 보호자 토큰이면 403(FORBIDDEN)이다.
                     음성을 만들지 못하면 502(VOICE_SYNTHESIS_FAILED), 음성 기능이 꺼져 있으면 503(VOICE_UNAVAILABLE)이다.
                     502, 503 이면 브라우저 음성으로 읽는다.""")

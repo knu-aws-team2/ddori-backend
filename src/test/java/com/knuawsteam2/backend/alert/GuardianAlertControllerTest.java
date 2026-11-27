@@ -15,6 +15,7 @@ import com.knuawsteam2.backend.account.Guardian;
 import com.knuawsteam2.backend.account.GuardianRepository;
 import com.knuawsteam2.backend.global.security.JwtIssuer;
 import com.knuawsteam2.backend.global.security.Role;
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -41,6 +42,9 @@ class GuardianAlertControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Autowired
     JwtIssuer jwtIssuer;
@@ -76,7 +80,21 @@ class GuardianAlertControllerTest {
     }
 
     Child child(Guardian owner, String name, String region) {
-        return childRepository.save(new Child(owner, name, region));
+        return child(owner, name, region, Instant.now().minus(Duration.ofDays(10)));
+    }
+
+    Child child(Guardian owner, String name, String region, Instant createdAt) {
+        Child saved = childRepository.save(
+                new Child(guardianRepository.getReferenceById(owner.getId()), name, region));
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE child SET created_at = :createdAt WHERE id = :id")
+                .setParameter("createdAt", createdAt)
+                .setParameter("id", saved.getId())
+                .executeUpdate();
+        entityManager.clear();
+        guardian = guardianRepository.findById(guardian.getId()).orElseThrow();
+        other = guardianRepository.findById(other.getId()).orElseThrow();
+        return childRepository.findById(saved.getId()).orElseThrow();
     }
 
     DisasterAlert alert(String region, Instant issuedAt) {
@@ -305,5 +323,60 @@ class GuardianAlertControllerTest {
                 .andExpect(jsonPath("$[0].children[0].remindCount").value(0))
                 .andExpect(jsonPath("$[0].children[0].noResponseSince").value(nullValue()))
                 .andExpect(jsonPath("$[0].children[0].lastRemindedAt").value(nullValue()));
+    }
+
+    @Test
+    void 아이_등록_이전에_발송된_알림은_목록에_없다() throws Exception {
+        Instant registeredAt = Instant.now().minus(Duration.ofMinutes(10)).truncatedTo(ChronoUnit.MICROS);
+        child(guardian, "신규아이", DAEGU_BUKGU, registeredAt);
+        alert(DAEGU_BUKGU, registeredAt.minus(Duration.ofMinutes(30)));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void 기존_아이와_새_아이가_함께_있으면_알림마다_발송_전_등록된_아이만_children에_담긴다() throws Exception {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Child older = child(guardian, "기존아이", DAEGU_BUKGU, now.minus(Duration.ofHours(2)));
+        Child newer = child(guardian, "신규아이", DAEGU_BUKGU, now.minus(Duration.ofMinutes(20)));
+
+        DisasterAlert beforeBoth = alert(DAEGU_BUKGU, now.minus(Duration.ofHours(3)));
+        DisasterAlert onlyOlder = alert(DAEGU_BUKGU, now.minus(Duration.ofHours(1)));
+        DisasterAlert atNewerRegistration = alert(DAEGU_BUKGU, now.minus(Duration.ofMinutes(20)));
+        DisasterAlert forBoth = alert(DAEGU_BUKGU, now.minus(Duration.ofMinutes(5)));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[*].id", not(hasItem(beforeBoth.getId().intValue()))))
+                .andExpect(jsonPath("$[0].id").value(forBoth.getId()))
+                .andExpect(jsonPath("$[0].children[*].childId", contains(older.getId().intValue(), newer.getId().intValue())))
+                .andExpect(jsonPath("$[1].id").value(atNewerRegistration.getId()))
+                .andExpect(jsonPath("$[1].children[*].childId", contains(older.getId().intValue(), newer.getId().intValue())))
+                .andExpect(jsonPath("$[2].id").value(onlyOlder.getId()))
+                .andExpect(jsonPath("$[2].children[*].childId", contains(older.getId().intValue())));
+    }
+
+    @Test
+    void 등록_이전_알림을_제외한_뒤_최대_스무_건이_적용된다() throws Exception {
+        Instant registeredAt = Instant.now().minus(Duration.ofHours(2)).truncatedTo(ChronoUnit.MICROS);
+        child(guardian, "기존아이", DAEGU_BUKGU, registeredAt);
+        child(guardian, "신규아이", BUSAN_BUKGU, registeredAt.plus(Duration.ofHours(1)));
+        // 조회 하한 안에 있지만 부산 아이 등록 전인 알림이 유효한 대구 알림보다 최신이다.
+        alert(BUSAN_BUKGU, registeredAt.plus(Duration.ofMinutes(50)));
+        alert(DAEGU_BUKGU, registeredAt);
+        DisasterAlert oldestValid = alert(DAEGU_BUKGU, registeredAt.plus(Duration.ofMinutes(1)));
+        for (int i = 2; i < 20; i++) {
+            alert(DAEGU_BUKGU, registeredAt.plus(Duration.ofMinutes(i)));
+        }
+        DisasterAlert newestValid = alert(DAEGU_BUKGU, registeredAt.plus(Duration.ofMinutes(20)));
+
+        mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(20))
+                .andExpect(jsonPath("$[0].id").value(newestValid.getId()))
+                .andExpect(jsonPath("$[19].id").value(oldestValid.getId()));
     }
 }
