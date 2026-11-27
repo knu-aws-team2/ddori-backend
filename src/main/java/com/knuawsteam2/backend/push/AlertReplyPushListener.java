@@ -39,7 +39,7 @@ public class AlertReplyPushListener {
             }
             Long guardianId = reply.getChild().getGuardian().getId();
             PushPayload payload = PushMessageFactory.replyChangedForGuardian(
-                    event.alertId(), reply.getChild().getName(), reply.getStatus());
+                    event.alertId(), event.childId(), reply.getChild().getName(), reply.getStatus());
             PushUrgency urgency = reply.getStatus() == ReplyStatus.HELP ? PushUrgency.HIGH : PushUrgency.NORMAL;
             pushDeliveryService.sendToGuardian(guardianId, payload, urgency);
         } catch (Exception e) {
