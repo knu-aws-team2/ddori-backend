@@ -175,7 +175,8 @@ class AlertPushIntegrationTest {
                     .contains("\"type\":\"alert-received\"")
                     .contains("\"alertId\":" + alert.getId())
                     .doesNotContain("원문 재난문자")
-                    .doesNotContain(DAEGU);
+                    .doesNotContain(DAEGU)
+                    .doesNotContain("childId");
         });
         assertThat(sentPushes).filteredOn(s -> s.endpoint().contains("child-a"))
                 .allSatisfy(s -> assertThat(s.payloadJson())
@@ -238,6 +239,7 @@ class AlertPushIntegrationTest {
                 .contains("\"type\":\"reply-changed\"")
                 .contains("\"url\":\"/guardian\"")
                 .contains("도와줘요")
+                .contains("\"childId\":" + childA.getId())
                 .doesNotContain("35.8858")
                 .doesNotContain("128.5828");
 
@@ -249,6 +251,23 @@ class AlertPushIntegrationTest {
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(sentPushes).hasSize(2));
         assertThat(sentPushes.get(1).urgency()).isEqualTo(PushUrgency.NORMAL);
         assertThat(sentPushes.get(1).payloadJson()).contains("괜찮아요");
+    }
+
+    @Test
+    void 한_보호자의_아이_둘이_응답하면_보호자_푸시마다_어느_아이인지_담긴다() {
+        Child sibling = childRepository.save(new Child(guardianA, "김동생", DAEGU));
+        DisasterAlert alert = disasterAlertRepository.save(new DisasterAlert(new DisasterMessage(
+                "SN-PUSH-SIBLINGS", "원문", DAEGU, "긴급재난", "지진", Instant.now())));
+        subscribeGuardian(guardianA, "https://push.example/guardian-a");
+
+        alertReplyService.reply(childA.getId(), alert.getId(), new AlertReplyRequest(ReplyStatus.HELP, LOCATION));
+        alertReplyService.reply(sibling.getId(), alert.getId(), new AlertReplyRequest(ReplyStatus.SAFE, null));
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(sentPushes).hasSize(2));
+        assertThat(sentPushes)
+                .extracting(SentPush::payloadJson)
+                .anySatisfy(json -> assertThat(json).contains("\"childId\":" + childA.getId()).contains("도와줘요"))
+                .anySatisfy(json -> assertThat(json).contains("\"childId\":" + sibling.getId()).contains("괜찮아요"));
     }
 
     @Test
@@ -278,6 +297,10 @@ class AlertPushIntegrationTest {
             assertThat(sent.urgency()).isEqualTo(PushUrgency.HIGH);
             assertThat(sent.payloadJson()).contains("\"type\":\"no-response\"");
         });
+        assertThat(sentPushes).filteredOn(s -> s.endpoint().contains("guardian-a"))
+                .allSatisfy(s -> assertThat(s.payloadJson()).contains("\"childId\":" + childA.getId()));
+        assertThat(sentPushes).filteredOn(s -> s.endpoint().contains("child-a"))
+                .allSatisfy(s -> assertThat(s.payloadJson()).doesNotContain("childId"));
     }
 
     @Test

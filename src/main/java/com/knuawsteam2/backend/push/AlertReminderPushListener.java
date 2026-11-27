@@ -47,7 +47,7 @@ public class AlertReminderPushListener {
                     .orElse("아이");
             pushDeliveryService.sendToGuardian(
                     event.guardianId(),
-                    PushMessageFactory.noResponseForGuardian(event.alertId(), childName),
+                    PushMessageFactory.noResponseForGuardian(event.alertId(), event.childId(), childName),
                     PushUrgency.HIGH);
         } catch (Exception e) {
             log.warn("보호자 재알림 Web Push 발송 실패 alertId={} childId={} guardianId={} cause={}: {}",
