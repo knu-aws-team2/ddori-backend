@@ -454,4 +454,4 @@ aws ssm put-parameter --name /dodam/backend/VOICE_PROVIDER --type String --value
 ### 템플릿 설명
 
 - **앱 정책:** `dodam-app`의 EC2 역할에 `AWS::IAM::RolePolicy`로 붙인다(`dodam-voice-access`). 허용하는 것은 `polly:SynthesizeSpeech` 하나다. 이 동작은 리소스를 지정할 수 없어 `Resource`는 `*`이다.
-- **실제 합성 확인(2026-11-27, ap-southeast-2):** 한국어 음성 Seoyeon은 generative, neural, standard를 지원하고, Jihye는 neural, Hyunduk은 generative만 지원한다. 기본 엔진은 neural로 정했다가, 아이에게 더 자연스럽게 들리도록 generative로 바꿨다(#115).
+- **실제 합성 확인(2026-11-27, ap-southeast-2):** 한국어 음성 Seoyeon은 generative, neural, standard를 지원하고, Jihye는 neural, Hyunduk은 generative만 지원한다. 기본 엔진은 generative다. 처음에는 neural이었는데, 아이에게 더 자연스럽게 들리도록 바꿨다(#115).

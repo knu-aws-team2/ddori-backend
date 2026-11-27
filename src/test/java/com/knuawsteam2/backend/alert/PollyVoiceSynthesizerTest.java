@@ -60,4 +60,19 @@ class PollyVoiceSynthesizerTest {
     void 캐시_키_접두사에_목소리와_엔진이_들어간다() {
         assertThat(synthesizer.cacheKeyPrefix()).isEqualTo("polly:Seoyeon:neural");
     }
+
+    @Test
+    void 기본_엔진인_generative로_합성을_요청하고_캐시_키에도_넣는다() {
+        PollyVoiceSynthesizer generative = new PollyVoiceSynthesizer(pollyClient, "Seoyeon", "generative");
+        when(pollyClient.synthesizeSpeechAsBytes(any(SynthesizeSpeechRequest.class)))
+                .thenReturn(ResponseBytes.fromByteArray(SynthesizeSpeechResponse.builder().build(), new byte[] {1}));
+
+        generative.synthesize("지진이 났어요.");
+
+        ArgumentCaptor<SynthesizeSpeechRequest> captor = ArgumentCaptor.forClass(SynthesizeSpeechRequest.class);
+        verify(pollyClient).synthesizeSpeechAsBytes(captor.capture());
+        assertThat(captor.getValue().engine()).isEqualTo(Engine.GENERATIVE);
+        assertThat(captor.getValue().outputFormat()).isEqualTo(OutputFormat.MP3);
+        assertThat(generative.cacheKeyPrefix()).isEqualTo("polly:Seoyeon:generative");
+    }
 }
