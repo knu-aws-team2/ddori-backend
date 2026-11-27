@@ -362,20 +362,16 @@ class GuardianAlertControllerTest {
     @Test
     void 등록_이전_알림을_제외한_뒤_최대_스무_건이_적용된다() throws Exception {
         Instant registeredAt = Instant.now().minus(Duration.ofHours(2)).truncatedTo(ChronoUnit.MICROS);
-        child(guardian, "김아이", DAEGU_BUKGU, registeredAt);
-        // 등록 이전 알림(최신순 필터에서 제외돼야 함)과 등록 이후 알림 20건
-        for (int i = 0; i < 5; i++) {
-            alert(DAEGU_BUKGU, registeredAt.minus(Duration.ofMinutes(30 - i)));
+        child(guardian, "기존아이", DAEGU_BUKGU, registeredAt);
+        child(guardian, "신규아이", BUSAN_BUKGU, registeredAt.plus(Duration.ofHours(1)));
+        // 조회 하한 안에 있지만 부산 아이 등록 전인 알림이 유효한 대구 알림보다 최신이다.
+        alert(BUSAN_BUKGU, registeredAt.plus(Duration.ofMinutes(50)));
+        alert(DAEGU_BUKGU, registeredAt);
+        DisasterAlert oldestValid = alert(DAEGU_BUKGU, registeredAt.plus(Duration.ofMinutes(1)));
+        for (int i = 2; i < 20; i++) {
+            alert(DAEGU_BUKGU, registeredAt.plus(Duration.ofMinutes(i)));
         }
-        DisasterAlert oldestValid = null;
-        DisasterAlert newestValid = null;
-        for (int i = 0; i < 20; i++) {
-            DisasterAlert created = alert(DAEGU_BUKGU, registeredAt.plus(Duration.ofMinutes(i + 1)));
-            if (i == 0) {
-                oldestValid = created;
-            }
-            newestValid = created;
-        }
+        DisasterAlert newestValid = alert(DAEGU_BUKGU, registeredAt.plus(Duration.ofMinutes(20)));
 
         mockMvc.perform(get(LIST).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())

@@ -117,6 +117,19 @@ class AlertReminderServiceTest {
         assertThat(childIds).containsExactlyInAnyOrder(registeredBefore.getId(), registeredAtSame.getId());
     }
 
+    @Test
+    void 기존_대상_행이_있어도_등록_전_알림은_재알림하지_않는다() {
+        Guardian guardian = guardianRepository.save(new Guardian("remind-legacy", "encoded-password", "김보호"));
+        Child late = childRepository.save(new Child(guardian, "나중등록", "대구광역시 북구"));
+        Instant issuedAt = late.getCreatedAt().minusSeconds(60);
+        DisasterAlert alert = disasterAlertService.receive(message("rem-legacy", issuedAt)).alert();
+        AlertReminder legacy = alertReminderRepository.save(new AlertReminder(alert, late));
+
+        assertThat(alertReminderService.fire(alert.getId(), 1, Instant.now())).isZero();
+        assertThat(legacy.getRemindCount()).isZero();
+        assertThat(reminded()).isEmpty();
+    }
+
     private Child registeredChild(Guardian guardian, String name, String region, Instant createdAt) {
         Child saved = childRepository.save(
                 new Child(guardianRepository.getReferenceById(guardian.getId()), name, region));
