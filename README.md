@@ -374,6 +374,17 @@ GET /api/children/me/shelters   (아이 토큰)
 - `id`는 초기 데이터(`R__seed_shelters.sql`)를 고치면 바뀔 수 있다. 저장해 두고 쓰지 않는다.
 - 토큰의 아이가 없으면 `401`(`code`: `UNAUTHORIZED`), 보호자·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
 
+보호자는 내 아이 동네의 대피소를 같은 형식으로 본다.
+
+```
+GET /api/guardians/me/children/{childId}/shelters   (보호자 토큰)
+→ 200  아이용 GET /api/children/me/shelters 와 같은 형식, 같은 값
+```
+
+- 아이마다 그 아이의 지역 기준이다. 지역이 없거나 데이터가 없는 지역의 아이는 빈 배열이다.
+- 내 아이가 아니거나 없는 아이면 둘 다 `404`(`code`: `CHILD_NOT_FOUND`)다. 남의 아이 id가 있는지 알려 주지 않는다.
+- 토큰이 없거나 토큰의 보호자가 없으면 `401`(`code`: `UNAUTHORIZED`), 아이·관리자 토큰이면 `403`(`code`: `FORBIDDEN`)이다.
+
 **또또에게 질문하기**
 
 아이 질문에 행동요령 원문을 근거로 또또가 답한다. 아무것도 저장하지 않는다.

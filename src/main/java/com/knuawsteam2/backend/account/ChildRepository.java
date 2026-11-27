@@ -20,6 +20,9 @@ public interface ChildRepository extends JpaRepository<Child, Long> {
     // 내 아이인지만 확인한다. 조회 API에서 쓰므로 위 메서드와 달리 줄을 잠그지 않는다.
     boolean existsByIdAndGuardianId(Long id, Long guardianId);
 
+    // 내 아이를 잠그지 않고 찾는다. 확인만이 아니라 아이 정보(지역 등)도 필요한 조회 API에서 쓴다.
+    Optional<Child> findByIdAndGuardianId(Long id, Long guardianId);
+
     // 지역이 있는 아이 전부. 재알림 대상을 고를 때 쓴다.
     List<Child> findAllByRegionNameIsNotNull();
 
