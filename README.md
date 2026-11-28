@@ -18,10 +18,7 @@ AWS Career Launchpad 경북대학교 PBL, GenAI 서비스 트랙 2팀, 2026.11
 
 </div>
 
-<!-- 시연 영상: GitHub 웹 편집기에서 DdoriShowcase-github.mp4를 이 자리에 끌어다 놓으면 user-attachments 주소가 생긴다. 그 주소 한 줄로 아래 <p> 블록을 바꾼다. -->
-<p align="center">
-  <img src="./docs/images/hero.jpg" width="80%" alt="DDORI 로고와 도우미 캐릭터 또또, 리리" />
-</p>
+https://github.com/user-attachments/assets/78393eee-7883-4389-a138-96b5c926b5e5
 
 ---
 
